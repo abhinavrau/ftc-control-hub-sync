@@ -1,0 +1,972 @@
+#!/usr/bin/env python3
+"""FTC Control Hub Sync & Backup: local helper daemon (spec v1.1).
+
+Runs on a student laptop, listens on 127.0.0.1 only, and is driven by the
+browser extension popup. It pulls Blocks and OnBot Java files off the Control
+Hub with adb, commits them to the team's robot repo, and restores picked files
+from an old commit back onto the Hub under a new name.
+
+Python 3.10+ standard library only. Start it with:
+
+    python3 scripts/local_helper.py            (reads config.local.json)
+    python3 scripts/local_helper.py --config path/to/config.json
+"""
+from __future__ import annotations
+
+import argparse
+import contextlib
+import hmac
+import json
+import os
+import re
+import shlex
+import shutil
+import socket
+import stat
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import unquote, urlparse
+
+VERSION = "1.1.0"
+
+TOOL_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_CONFIG_PATH = TOOL_ROOT / "config.local.json"
+
+STATUSES = ("tested on bot", "compiles only", "untested draft")
+HUB_BLOCKS = "/sdcard/FIRST/blocks"
+HUB_JAVA = "/sdcard/FIRST/java"
+
+HASH_RE = re.compile(r"^[0-9a-f]{4,40}$")
+NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,29}$")
+TS_FORMAT = "%Y-%m-%dT%H-%M-%S"
+TS_DIR_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2})(?:-(\d+))?$")
+NOTE_MAX = 200
+MAX_BODY = 64 * 1024
+TOKEN_MIN = 24
+TOKEN_PLACEHOLDER = "REPLACE_ME"
+EXTENSION_SCHEMES = ("chrome-extension", "moz-extension")
+
+DEFAULTS: dict[str, Any] = {
+    "helper_token": None,
+    "code_repo_path": None,
+    "auto_wifi": False,
+    "hub_ssid": "",
+    "internet_ssid": "",
+    "macos_wifi_device": "en0",
+    "auto_push": False,
+    "backup_keep": 20,
+    "allowed_origins": [],
+    # Hooks for testing and unusual setups. Students never set these.
+    "helper_port": 47821,
+    "hub_host": "192.168.43.1",
+    "hub_http_port": 8080,
+    "hub_adb_port": 5555,
+    "adb_path": "adb",
+    "git_path": "git",
+    "wifi_tool_dir": "",
+    "backups_dir": "",
+    "wifi_settle_s": 1.5,
+    "hub_poll_tries": 8,
+    "hub_poll_interval_s": 1.0,
+    "push_wait_s": 5.0,
+    "command_timeout_s": 120.0,
+}
+
+
+# --------------------------------------------------------------------------
+# Errors
+# --------------------------------------------------------------------------
+
+class ConfigError(Exception):
+    """The config is unusable; the helper refuses to start."""
+
+
+class HelperError(Exception):
+    """An error that becomes a non-2xx JSON response."""
+
+    def __init__(self, status: int, code: str, message: str, **extra: Any):
+        super().__init__(message)
+        self.status = status
+        self.code = code
+        self.message = message
+        self.extra = extra
+
+    def body(self) -> dict:
+        return error_body(self.message, self.code, **self.extra)
+
+
+def error_body(message: str, code: str, **extra: Any) -> dict:
+    body = {"success": False, "error": message, "code": code}
+    body.update(extra)
+    return body
+
+
+# --------------------------------------------------------------------------
+# Small pure helpers (unit tested)
+# --------------------------------------------------------------------------
+
+def validate_note(note: Any) -> str:
+    if not isinstance(note, str) or not note.strip():
+        raise HelperError(400, "bad_request", "Note is required.")
+    note = note.strip()
+    if "\n" in note or "\r" in note:
+        raise HelperError(400, "bad_request", "Note must be one line.")
+    if len(note) > NOTE_MAX:
+        raise HelperError(400, "bad_request", f"Note must be at most {NOTE_MAX} characters.")
+    return note
+
+
+def validate_status(status: Any) -> str:
+    if status not in STATUSES:
+        raise HelperError(
+            400, "bad_request",
+            "Status must be one of: " + ", ".join(STATUSES) + ".")
+    return status
+
+
+def validate_hash(value: Any) -> str:
+    if not isinstance(value, str) or not HASH_RE.match(value):
+        raise HelperError(404, "unknown_commit",
+                          "Commit hash must be 4 to 40 lowercase hex characters.")
+    return value
+
+
+def validate_prefix(value: Any) -> str:
+    """Validate newName and return the prefix used to join names."""
+    if not isinstance(value, str) or not NAME_RE.match(value):
+        raise HelperError(
+            400, "bad_request",
+            "New name must start with a letter and use only letters, digits and "
+            "underscores (at most 30 characters).")
+    return value.rstrip("_")
+
+
+def joined_name(prefix: str, filename: str) -> str:
+    return f"{prefix}_{filename}"
+
+
+def make_timestamp(now: datetime | None = None) -> str:
+    return (now or datetime.now()).strftime(TS_FORMAT)
+
+
+def unique_backup_dir(backups: Path, ts: str) -> Path:
+    """backups/<ts>, or <ts>-N with N above any suffix already used for <ts>.
+
+    Picking above the highest suffix (not the first free one) matters because
+    pruning deletes the oldest folders: reusing a freed lower name would make
+    the newest backup sort as the oldest.
+    """
+    used = []
+    if backups.is_dir():
+        for p in backups.iterdir():
+            m = TS_DIR_RE.match(p.name)
+            if m and m.group(1) == ts:
+                used.append(int(m.group(2) or 1))
+    if not used:
+        return backups / ts
+    return backups / f"{ts}-{max(used) + 1}"
+
+
+def backup_sort_key(name: str) -> tuple[str, int]:
+    m = TS_DIR_RE.match(name)
+    if not m:
+        return ("", 0)
+    return (m.group(1), int(m.group(2) or 1))
+
+
+def backups_to_prune(names: list[str], keep: int) -> list[str]:
+    """Return backup folder names to delete, oldest first, keeping `keep` newest."""
+    ours = sorted((n for n in names if TS_DIR_RE.match(n)), key=backup_sort_key)
+    if keep <= 0:
+        return ours
+    return ours[:-keep] if len(ours) > keep else []
+
+
+_ANNOTATION_RE = re.compile(r"@(?:Autonomous|TeleOp)\s*\((?P<args>[^)]*)\)")
+_NAME_ARG_RE = re.compile(r'(\bname\s*=\s*)"((?:[^"\\\n]|\\.)*)"')
+
+
+def rename_java_sources(sources: dict[str, str], prefix: str) -> dict[str, str]:
+    """Rename every restored class X to <prefix>_X across the restored files.
+
+    `sources` maps original file paths (e.g. "java/src/.../AutoBlue.java") to
+    their text. Returns new text keyed by the same paths. Class names are the file
+    stems, replaced on Java identifier boundaries everywhere in the restored
+    files. The name in @Autonomous(name="...") and @TeleOp(name="...") gets
+    "<prefix> " in front instead, so the Driver Station label stays readable.
+    """
+    classes = sorted({Path(n).stem for n in sources if n.endswith(".java")},
+                     key=len, reverse=True)
+    if not classes:
+        return dict(sources)
+    class_re = re.compile(
+        r"(?<![\w$])(" + "|".join(re.escape(c) for c in classes) + r")(?![\w$])")
+    out: dict[str, str] = {}
+    for fname, text in sources.items():
+        saved: list[str] = []
+
+        def protect(m: re.Match) -> str:
+            def name_arg(nm: re.Match) -> str:
+                saved.append(f'{nm.group(1)}"{prefix} {nm.group(2)}"')
+                return f"\x00{len(saved) - 1}\x00"
+            return _NAME_ARG_RE.sub(name_arg, m.group(0))
+
+        work = _ANNOTATION_RE.sub(protect, text)
+        work = class_re.sub(lambda m: f"{prefix}_{m.group(1)}", work)
+        work = re.sub(r"\x00(\d+)\x00", lambda m: saved[int(m.group(1))], work)
+        out[fname] = work
+    return out
+
+
+# --------------------------------------------------------------------------
+# Config
+# --------------------------------------------------------------------------
+
+def load_config_file(path: Path) -> dict:
+    if not path.exists():
+        raise ConfigError(
+            f"Config file not found: {path}. Copy config.local.example.json to "
+            "config.local.json and fill it in.")
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError) as e:
+        raise ConfigError(f"Could not read {path}: {e}") from e
+    if not isinstance(data, dict):
+        raise ConfigError(f"{path} must hold a JSON object.")
+    return data
+
+
+def _git_toplevel(git: str, path: Path) -> Path | None:
+    rc, out, _ = run_cmd([git, "rev-parse", "--show-toplevel"], cwd=path, timeout=30)
+    if rc != 0 or not out:
+        return None
+    return Path(out).resolve()
+
+
+def _is_within(child: Path, parent: Path) -> bool:
+    try:
+        child.resolve().relative_to(parent.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def build_config(raw: dict, tool_root: Path = TOOL_ROOT) -> dict:
+    """Merge defaults, validate, and resolve paths. Raises ConfigError."""
+    cfg = dict(DEFAULTS)
+    cfg.update(raw)
+
+    token = cfg.get("helper_token")
+    if not isinstance(token, str) or not token:
+        raise ConfigError(
+            "helper_token is missing. Generate one with:\n"
+            '  python3 -c "import secrets; print(secrets.token_hex(16))"\n'
+            "and paste it into config.local.json and the extension settings.")
+    if token.startswith(TOKEN_PLACEHOLDER):
+        raise ConfigError("helper_token is still the placeholder. Replace it with a random token.")
+    if len(token) < TOKEN_MIN:
+        raise ConfigError(f"helper_token must be at least {TOKEN_MIN} characters.")
+
+    for key in ("auto_wifi", "auto_push"):
+        if not isinstance(cfg[key], bool):
+            raise ConfigError(f"{key} must be true or false.")
+    for key in ("hub_ssid", "internet_ssid", "macos_wifi_device", "hub_host",
+                "adb_path", "git_path", "wifi_tool_dir", "backups_dir"):
+        if not isinstance(cfg[key], str):
+            raise ConfigError(f"{key} must be a string.")
+    for key in ("backup_keep", "helper_port", "hub_http_port", "hub_adb_port", "hub_poll_tries"):
+        if not isinstance(cfg[key], int) or isinstance(cfg[key], bool) or cfg[key] < 0:
+            raise ConfigError(f"{key} must be a whole number.")
+    if cfg["backup_keep"] < 1:
+        raise ConfigError("backup_keep must be at least 1.")
+    for key in ("wifi_settle_s", "hub_poll_interval_s", "push_wait_s", "command_timeout_s"):
+        if not isinstance(cfg[key], (int, float)) or isinstance(cfg[key], bool) or cfg[key] < 0:
+            raise ConfigError(f"{key} must be a number of seconds.")
+    origins = cfg["allowed_origins"]
+    if not isinstance(origins, list) or not all(isinstance(o, str) for o in origins):
+        raise ConfigError("allowed_origins must be a list of strings.")
+    cfg["allowed_origins"] = [o.rstrip("/") for o in origins]
+
+    git = cfg["git_path"]
+    if shutil.which(git) is None:
+        raise ConfigError(f"Git was not found ({git}). Install Git and try again.")
+
+    repo_raw = cfg.get("code_repo_path")
+    if not isinstance(repo_raw, str) or not repo_raw.strip():
+        raise ConfigError("code_repo_path is missing. Set it to your robot code repo folder.")
+    repo = Path(repo_raw).expanduser()
+    if not repo.is_dir():
+        raise ConfigError(f"code_repo_path does not exist: {repo}")
+    top = _git_toplevel(git, repo)
+    if top is None:
+        raise ConfigError(f"code_repo_path is not a Git repository: {repo}")
+    tool_top = _git_toplevel(git, tool_root) if tool_root.is_dir() else None
+    if top == tool_root.resolve() or (tool_top is not None and top == tool_top):
+        raise ConfigError(
+            "code_repo_path points at this sync tool's own repo. Use the team's "
+            "separate robot code repo.")
+    cfg["code_repo_path"] = top
+
+    backups = Path(cfg["backups_dir"]).expanduser() if cfg["backups_dir"] else tool_root / "backups"
+    if _is_within(backups, top):
+        raise ConfigError(
+            f"backups_dir ({backups}) is inside the robot repo. It must live outside it "
+            "so backups are never committed.")
+    cfg["backups_dir"] = backups
+    return cfg
+
+
+# --------------------------------------------------------------------------
+# Processes
+# --------------------------------------------------------------------------
+
+def run_cmd(cmd: list[str], cwd: Path | None = None, timeout: float = 120.0,
+            binary: bool = False, env: dict | None = None) -> tuple[int, Any, str]:
+    """Run one external program. Never raises for ordinary failures.
+
+    Returns (returncode, stdout, stderr). stdout is bytes when binary is set.
+    127 means the program was not found and 124 means it timed out.
+    """
+    full_env = None
+    if env:
+        full_env = dict(os.environ)
+        full_env.update(env)
+    try:
+        proc = subprocess.run(
+            cmd,
+            cwd=str(cwd) if cwd else None,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=timeout,
+            env=full_env,
+        )
+    except FileNotFoundError:
+        return 127, (b"" if binary else ""), f"Program not found: {cmd[0]}"
+    except PermissionError as e:
+        return 126, (b"" if binary else ""), f"Cannot run {cmd[0]}: {e}"
+    except subprocess.TimeoutExpired:
+        return 124, (b"" if binary else ""), f"{Path(cmd[0]).name} timed out after {timeout:g} s"
+    err = proc.stderr.decode("utf-8", "replace").strip()
+    if binary:
+        return proc.returncode, proc.stdout, err
+    return proc.returncode, proc.stdout.decode("utf-8", "replace").strip(), err
+
+
+def _combined(out: str, err: str) -> str:
+    return "\n".join(s for s in (out, err) if s).strip()
+
+
+def _rmtree(path: Path) -> None:
+    def onerror(func, p, _exc):
+        os.chmod(p, stat.S_IWRITE)
+        func(p)
+    if not path.exists():
+        return
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=onerror)
+    else:
+        shutil.rmtree(path, onerror=onerror)
+
+
+def count_files(path: Path) -> int:
+    return sum(1 for p in path.rglob("*") if p.is_file())
+
+
+# --------------------------------------------------------------------------
+# The helper
+# --------------------------------------------------------------------------
+
+class Helper:
+    def __init__(self, cfg: dict, log=None):
+        self.cfg = cfg
+        self.repo: Path = cfg["code_repo_path"]
+        self.backups: Path = cfg["backups_dir"]
+        self.lock = threading.Lock()
+        self._busy_kind: str | None = None
+        self._last_op: dict | None = None
+        self._state_lock = threading.Lock()
+        self._log = log or (lambda msg: print(msg, file=sys.stderr, flush=True))
+
+    # ---- plumbing -------------------------------------------------------
+
+    def log(self, msg: str) -> None:
+        self._log(f"[{datetime.now().strftime('%H:%M:%S')}] {msg}")
+
+    @property
+    def adb_target(self) -> str:
+        return f"{self.cfg['hub_host']}:{self.cfg['hub_adb_port']}"
+
+    def adb(self, *args: str, device: bool = True) -> tuple[int, str, str]:
+        cmd = [self.cfg["adb_path"]]
+        if device:
+            cmd += ["-s", self.adb_target]
+        cmd += list(args)
+        return run_cmd(cmd, timeout=self.cfg["command_timeout_s"])
+
+    def git(self, *args: str, binary: bool = False, env: dict | None = None):
+        return run_cmd([self.cfg["git_path"], *args], cwd=self.repo,
+                       timeout=self.cfg["command_timeout_s"], binary=binary, env=env)
+
+    def git_ok(self, *args: str, what: str) -> str:
+        rc, out, err = self.git(*args)
+        if rc != 0:
+            raise HelperError(500, "git_failed", f"{what} failed: {_combined(out, err) or f'exit {rc}'}")
+        return out
+
+    @contextlib.contextmanager
+    def operation(self, kind: str):
+        if not self.lock.acquire(blocking=False):
+            raise HelperError(409, "busy",
+                              f"The helper is busy with a {self._busy_kind or 'task'}. Try again when it finishes.")
+        self._busy_kind = kind
+        record: dict = {}
+        try:
+            yield record
+        except HelperError as e:
+            self._record(kind, e.body())
+            raise
+        except Exception as e:  # unexpected: still report it
+            self._record(kind, error_body(f"Unexpected error: {e}", "internal_error"))
+            raise
+        else:
+            self._record(kind, record)
+        finally:
+            self._busy_kind = None
+            self.lock.release()
+
+    def _record(self, kind: str, result: dict) -> None:
+        with self._state_lock:
+            self._last_op = {"kind": kind, "finishedAt": make_timestamp(), "result": result}
+
+    # ---- network --------------------------------------------------------
+
+    def hub_reachable(self, timeout: float = 0.8) -> bool:
+        try:
+            with socket.create_connection((self.cfg["hub_host"], self.cfg["hub_http_port"]), timeout=timeout):
+                return True
+        except OSError:
+            return False
+
+    def wifi_command(self, ssid: str) -> list[str] | None:
+        plat = sys.platform
+        if plat == "win32":
+            name, args = "netsh", ["wlan", "connect", f"name={ssid}"]
+        elif plat == "darwin":
+            name, args = "networksetup", ["-setairportnetwork", self.cfg["macos_wifi_device"], ssid]
+        elif plat.startswith("linux"):
+            name, args = "nmcli", ["device", "wifi", "connect", ssid]
+        else:
+            return None
+        tool_dir = self.cfg["wifi_tool_dir"]
+        if tool_dir:
+            found = shutil.which(name, path=tool_dir)
+            name = found or str(Path(tool_dir) / name)
+        return [name, *args]
+
+    def switch_wifi(self, ssid: str) -> tuple[bool, str]:
+        cmd = self.wifi_command(ssid)
+        if cmd is None:
+            return False, f"Wi-Fi switching is not supported on {sys.platform}."
+        self.log(f"Switching Wi-Fi to '{ssid}'")
+        rc, out, err = run_cmd(cmd, timeout=self.cfg["command_timeout_s"])
+        if rc != 0:
+            detail = _combined(out, err) or f"exit {rc}"
+            self.log(f"Wi-Fi switch to '{ssid}' failed: {detail}")
+            return False, detail
+        return True, ""
+
+    def ensure_hub(self, auto_wifi: bool, hub_ssid: str) -> None:
+        if self.hub_reachable(0.8) or not auto_wifi:
+            return
+        if not hub_ssid:
+            raise HelperError(502, "hub_unreachable",
+                              "The Hub is not reachable and no Hub Wi-Fi name is set, so the helper "
+                              "cannot switch to it.")
+        ok, detail = self.switch_wifi(hub_ssid)
+        time.sleep(self.cfg["wifi_settle_s"])
+        for _ in range(self.cfg["hub_poll_tries"]):
+            if self.hub_reachable(1.0):
+                return
+            time.sleep(self.cfg["hub_poll_interval_s"])
+        msg = (f"Switched Wi-Fi to '{hub_ssid}' but the Hub at "
+               f"{self.cfg['hub_host']}:{self.cfg['hub_http_port']} did not answer.")
+        if not ok:
+            msg = f"Could not switch Wi-Fi to '{hub_ssid}': {detail}"
+        raise HelperError(502, "hub_unreachable", msg)
+
+    def connect_adb(self) -> None:
+        rc, out, err = self.adb("connect", self.adb_target, device=False)
+        text = _combined(out, err)
+        if rc in (124, 126, 127):
+            raise HelperError(502, "adb_failed",
+                              f"{text}. Install Android Platform Tools or set adb_path in the config.")
+        if "connected to" in text:
+            return
+        if not self.hub_reachable(0.8):
+            raise HelperError(502, "hub_unreachable",
+                              f"Cannot reach the Control Hub at {self.cfg['hub_host']}. "
+                              "Join the Hub's Wi-Fi network and try again.")
+        raise HelperError(502, "adb_failed", f"adb connect {self.adb_target} failed: {text or f'exit {rc}'}")
+
+    # ---- read-only endpoints -------------------------------------------
+
+    def status(self) -> dict:
+        with self._state_lock:
+            last = self._last_op
+        return {
+            "helper": "online",
+            "version": VERSION,
+            "hubReachable": self.hub_reachable(0.8),
+            "busy": self.lock.locked(),
+            "tokenConfigured": True,
+            "lastOperation": last,
+        }
+
+    def commits(self) -> dict:
+        rc, out, err = self.git("rev-parse", "--verify", "-q", "HEAD")
+        if rc != 0:
+            rc2, _, err2 = self.git("rev-parse", "--git-dir")
+            if rc2 != 0:
+                raise HelperError(500, "git_failed", f"Robot repo is not readable: {err2}")
+            return {"commits": []}
+        out = self.git_ok("log", "-n", "15", "--pretty=format:%h|%s", what="git log")
+        commits = []
+        for line in out.splitlines():
+            if "|" in line:
+                h, m = line.split("|", 1)
+                commits.append({"hash": h.strip(), "message": m.strip()})
+        return {"commits": commits}
+
+    def resolve_commit(self, value: Any) -> str:
+        h = validate_hash(value)
+        rc, out, _ = self.git("rev-parse", "--verify", "-q", f"{h}^{{commit}}")
+        if rc != 0 or not out:
+            raise HelperError(404, "unknown_commit", f"No commit {h} in the robot repo.")
+        return out.strip()
+
+    def restorable_files(self, full_hash: str) -> list[dict]:
+        rc, out, err = self.git("ls-tree", "-r", "-z", "--name-only", full_hash,
+                                "--", "blocks", "java/src", "src/src", binary=True)
+        if rc != 0:
+            raise HelperError(500, "git_failed", f"git ls-tree failed: {err}")
+        paths = [p for p in out.decode("utf-8", "surrogateescape").split("\0") if p]
+        blocks = [p for p in paths if p.startswith("blocks/") and p.endswith(".blk")]
+        java = [p for p in paths if p.startswith("java/src/") and p.endswith(".java")]
+        if not java:  # commits made before v1.1 kept /sdcard/FIRST/java under src/
+            java = [p for p in paths if p.startswith("src/src/") and p.endswith(".java")]
+        return ([{"path": p, "kind": "blk"} for p in sorted(blocks)]
+                + [{"path": p, "kind": "java"} for p in sorted(java)])
+
+    def commit_files(self, value: str) -> dict:
+        return {"files": self.restorable_files(self.resolve_commit(value))}
+
+    # ---- sync -----------------------------------------------------------
+
+    def _req_bool(self, body: dict, key: str, default: bool) -> bool:
+        v = body.get(key, default)
+        if not isinstance(v, bool):
+            raise HelperError(400, "bad_request", f"{key} must be true or false.")
+        return v
+
+    def _req_str(self, body: dict, key: str, default: str) -> str:
+        v = body.get(key, default)
+        if v is None:
+            v = default
+        if not isinstance(v, str):
+            raise HelperError(400, "bad_request", f"{key} must be a string.")
+        return v.strip()
+
+    def sync(self, body: dict) -> dict:
+        note = validate_note(body.get("note"))
+        status = validate_status(body.get("status"))
+        push = self._req_bool(body, "push", self.cfg["auto_push"])
+        auto_wifi = self._req_bool(body, "autoWifi", self.cfg["auto_wifi"])
+        hub_ssid = self._req_str(body, "hubSsid", self.cfg["hub_ssid"])
+        internet_ssid = self._req_str(body, "internetSsid", self.cfg["internet_ssid"])
+
+        with self.operation("sync") as record:
+            self.log(f"Sync started: {note} - {status}")
+            self.ensure_hub(auto_wifi, hub_ssid)
+            self.connect_adb()
+            self.backups.mkdir(parents=True, exist_ok=True)
+            ts = make_timestamp()
+            dest = unique_backup_dir(self.backups, ts)
+            dest.mkdir(parents=True)
+            try:
+                for remote in (HUB_BLOCKS, HUB_JAVA):
+                    rc, out, err = self.adb("pull", remote, str(dest))
+                    local = dest / remote.rsplit("/", 1)[1]
+                    if rc != 0 or not local.is_dir():
+                        raise HelperError(
+                            502, "adb_failed",
+                            f"adb pull {remote} failed: {_combined(out, err) or f'exit {rc}'}. "
+                            "Nothing was committed.")
+                files = count_files(dest)
+                self._mirror_into_repo(dest)
+                committed, commit_hash, message = self._commit(f"{note} - {status}")
+                pushed, push_error = False, None
+                if push:
+                    pushed, push_error = self._push(auto_wifi, hub_ssid, internet_ssid)
+            finally:
+                self._prune_backups()
+            record.update({
+                "success": True,
+                "timestamp": dest.name,
+                "filesTransferred": files,
+                "committed": committed,
+                "commitHash": commit_hash,
+                "commitMessage": message,
+                "pushed": pushed,
+                "pushError": push_error,
+            })
+            self.log(f"Sync done: {files} files, committed={committed}, pushed={pushed}")
+            return dict(record)
+
+    def _mirror_into_repo(self, pulled: Path) -> None:
+        for name in ("blocks", "java"):
+            target = self.repo / name
+            try:
+                _rmtree(target)
+                shutil.copytree(pulled / name, target)
+            except OSError as e:
+                raise HelperError(500, "git_failed",
+                                  f"Could not update {target} in the robot repo: {e}") from e
+
+    def _commit(self, message: str) -> tuple[bool, str | None, str | None]:
+        tracked = self.git_ok("ls-files", "-z", "--", "blocks", "java", what="git ls-files")
+        paths = []
+        for name in ("blocks", "java"):
+            has_files = any(p.is_file() for p in (self.repo / name).rglob("*"))
+            was_tracked = any(t.startswith(name + "/") for t in tracked.split("\0") if t)
+            if has_files or was_tracked:
+                paths.append(name)
+        if not paths:
+            return False, None, None
+        self.git_ok("add", "-A", "--", *paths, what="git add")
+        rc, out, err = self.git("diff", "--cached", "--quiet", "--", *paths)
+        if rc == 0:
+            return False, None, None
+        if rc != 1:
+            raise HelperError(500, "git_failed", f"git diff failed: {_combined(out, err)}")
+        self.git_ok("commit", "-q", "-m", message, "--", *paths, what="git commit")
+        short = self.git_ok("rev-parse", "--short", "HEAD", what="git rev-parse")
+        return True, short, message
+
+    def _push(self, auto_wifi: bool, hub_ssid: str, internet_ssid: str) -> tuple[bool, str | None]:
+        rc, branch, _ = self.git("symbolic-ref", "--short", "-q", "HEAD")
+        if rc != 0 or not branch:
+            return False, "The robot repo is on a detached HEAD, so there is no branch to push. Check out a branch first."
+        switched = False
+        try:
+            if auto_wifi and internet_ssid:
+                ok, detail = self.switch_wifi(internet_ssid)
+                switched = True
+                if not ok:
+                    return False, f"Could not switch Wi-Fi to '{internet_ssid}': {detail}"
+                time.sleep(self.cfg["push_wait_s"])
+            rc, out, err = self.git("push", "origin", f"HEAD:{branch}",
+                                    env={"GIT_TERMINAL_PROMPT": "0"})
+            if rc != 0:
+                return False, _combined(out, err) or f"git push exited {rc}"
+            return True, None
+        finally:
+            if switched and hub_ssid:
+                self.switch_wifi(hub_ssid)
+
+    def _prune_backups(self) -> None:
+        try:
+            names = [p.name for p in self.backups.iterdir() if p.is_dir()]
+        except OSError:
+            return
+        for name in backups_to_prune(names, self.cfg["backup_keep"]):
+            try:
+                _rmtree(self.backups / name)
+            except OSError as e:
+                self.log(f"Could not delete old backup {name}: {e}")
+
+    # ---- restore --------------------------------------------------------
+
+    def restore(self, body: dict) -> dict:
+        raw_hash = validate_hash(body.get("commitHash"))
+        prefix = validate_prefix(body.get("newName"))
+        files = body.get("files")
+        if not isinstance(files, list) or not files or not all(isinstance(f, str) for f in files):
+            raise HelperError(400, "bad_request", "Pick at least one file to restore.")
+        files = list(dict.fromkeys(files))
+        auto_wifi = self._req_bool(body, "autoWifi", self.cfg["auto_wifi"])
+        hub_ssid = self._req_str(body, "hubSsid", self.cfg["hub_ssid"])
+
+        with self.operation("restore") as record:
+            full = self.resolve_commit(raw_hash)
+            available = {f["path"] for f in self.restorable_files(full)}
+            bad = [f for f in files if f not in available]
+            if bad:
+                raise HelperError(400, "bad_request",
+                                  "These files are not restorable from that commit: " + ", ".join(bad))
+
+            # Plan: (source path, remote dir, original file name, new file name)
+            plan = []
+            for path in files:
+                rel = path.split("/", 1)[1]  # blocks/X.blk -> X.blk ; java/src/a/X.java -> src/a/X.java
+                base = HUB_BLOCKS if path.startswith("blocks/") else HUB_JAVA
+                rdir, _, fname = (base + "/" + rel).rpartition("/")
+                plan.append((path, rdir, fname, joined_name(prefix, fname)))
+
+            contents: dict[str, bytes] = {}
+            for path, *_ in plan:
+                rc, data, err = self.git("cat-file", "blob", f"{full}:{path}", binary=True)
+                if rc != 0:
+                    raise HelperError(500, "git_failed", f"Could not read {path}: {err}")
+                contents[path] = data
+
+            java_src = {path: contents[path].decode("utf-8", "surrogateescape")
+                        for path, _, fname, _ in plan if fname.endswith(".java")}
+            renamed = rename_java_sources(java_src, prefix)
+            java_rewritten = []
+            for path, _, _, new in plan:
+                if path in renamed and renamed[path] != java_src[path]:
+                    contents[path] = renamed[path].encode("utf-8", "surrogateescape")
+                    java_rewritten.append(new)
+
+            self.ensure_hub(auto_wifi, hub_ssid)
+            self.connect_adb()
+
+            missing_dirs = set()
+            clashes = []
+            for rdir in sorted({p[1] for p in plan}):
+                existing = self._list_remote_dir(rdir)
+                if existing is None:
+                    missing_dirs.add(rdir)
+                    continue
+                clashes += [new for _, d, _, new in plan if d == rdir and new in existing]
+            if clashes:
+                raise HelperError(
+                    409, "name_collision",
+                    "These files already exist on the Hub: " + ", ".join(clashes)
+                    + ". Pick a different name prefix. Nothing was changed.",
+                    collisions=clashes)
+
+            restored: list[str] = []
+            with tempfile.TemporaryDirectory(prefix="ftc-restore-") as tmp:
+                for rdir in sorted(missing_dirs):
+                    rc, out, err = self.adb("shell", "mkdir", "-p", shlex.quote(rdir))
+                    if rc != 0:
+                        raise HelperError(502, "push_failed",
+                                          f"Could not create {rdir} on the Hub: {_combined(out, err)}",
+                                          restoredFiles=restored)
+                for i, (path, rdir, _, new) in enumerate(plan):
+                    local = Path(tmp) / str(i) / new
+                    local.parent.mkdir(parents=True)
+                    local.write_bytes(contents[path])
+                    rc, out, err = self.adb("push", str(local), f"{rdir}/{new}")
+                    if rc != 0:
+                        raise HelperError(
+                            502, "push_failed",
+                            f"adb push of {new} failed: {_combined(out, err) or f'exit {rc}'}. "
+                            f"{len(restored)} of {len(plan)} files were restored before the failure.",
+                            restoredFiles=restored)
+                    restored.append(new)
+
+            record.update({
+                "success": True,
+                "restoredCount": len(restored),
+                "restoredFiles": restored,
+                "javaRenamed": java_rewritten,
+            })
+            self.log(f"Restore done: {', '.join(restored)}")
+            return dict(record)
+
+    def _list_remote_dir(self, rdir: str) -> set[str] | None:
+        """Names in a Hub folder, or None if the folder does not exist."""
+        rc, out, err = self.adb("shell", "ls", "-1", shlex.quote(rdir))
+        text = _combined(out, err)
+        if rc != 0:
+            if "No such file" in text:
+                return None
+            raise HelperError(502, "adb_failed", f"Could not list {rdir} on the Hub: {text or f'exit {rc}'}")
+        return {line.strip() for line in out.splitlines() if line.strip()}
+
+
+# --------------------------------------------------------------------------
+# HTTP
+# --------------------------------------------------------------------------
+
+class HelperServer(ThreadingHTTPServer):
+    daemon_threads = True
+    # On Windows SO_REUSEADDR lets a second helper bind the same port silently.
+    allow_reuse_address = sys.platform != "win32"
+
+    def __init__(self, addr, handler, helper: Helper):
+        self.helper = helper
+        super().__init__(addr, handler)
+
+    @property
+    def port(self) -> int:
+        return self.server_address[1]
+
+
+class Handler(BaseHTTPRequestHandler):
+    server: HelperServer
+    server_version = "FTCSyncHelper/" + VERSION
+    sys_version = ""
+
+    def log_message(self, fmt, *args):  # quiet: the helper logs operations itself
+        pass
+
+    # ---- responses ------------------------------------------------------
+
+    def _send(self, status: int, payload: dict | None) -> None:
+        body = b"" if payload is None else json.dumps(payload).encode("utf-8")
+        self.send_response(status)
+        if payload is not None:
+            self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        if body and self.command != "HEAD":
+            self.wfile.write(body)
+
+    def _fail(self, status: int, code: str, message: str) -> None:
+        self._send(status, error_body(message, code))
+
+    # ---- gatekeeping ----------------------------------------------------
+
+    def _gate(self) -> bool:
+        """Host and Origin checks, run before routing. False means a 403 was sent."""
+        port = self.server.port
+        host = (self.headers.get("Host") or "").strip().lower()
+        if host not in (f"127.0.0.1:{port}", f"localhost:{port}"):
+            self._fail(403, "bad_origin", "Requests must be addressed to 127.0.0.1 or localhost.")
+            return False
+        origin = self.headers.get("Origin")
+        if origin is not None:
+            scheme = urlparse(origin).scheme.lower()
+            allowed = self.server.helper.cfg["allowed_origins"]
+            if scheme not in EXTENSION_SCHEMES or (allowed and origin.rstrip("/") not in allowed):
+                self._fail(403, "bad_origin", "Only the FTC sync extension may use the helper.")
+                return False
+        return True
+
+    def _authorized(self) -> bool:
+        given = self.headers.get("X-FTC-Token") or ""
+        expected = self.server.helper.cfg["helper_token"]
+        return hmac.compare_digest(given.encode("utf-8"), expected.encode("utf-8"))
+
+    def _read_json(self) -> dict:
+        length = self.headers.get("Content-Length")
+        try:
+            n = int(length) if length is not None else 0
+        except ValueError:
+            raise HelperError(400, "bad_request", "Bad Content-Length.")
+        if n > MAX_BODY:
+            raise HelperError(400, "bad_request", "Request body is too large.")
+        raw = self.rfile.read(n) if n else b""
+        if not raw:
+            return {}
+        try:
+            data = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            raise HelperError(400, "bad_request", "Request body must be JSON.")
+        if not isinstance(data, dict):
+            raise HelperError(400, "bad_request", "Request body must be a JSON object.")
+        return data
+
+    def _dispatch(self, fn) -> None:
+        try:
+            self._send(200, fn())
+        except HelperError as e:
+            self._send(e.status, e.body())
+        except Exception as e:  # report real errors instead of a dropped connection
+            self.server.helper.log(f"Unexpected error: {e!r}")
+            self._fail(500, "internal_error", f"Unexpected error: {e}")
+
+    # ---- methods --------------------------------------------------------
+
+    def do_OPTIONS(self):
+        if not self._gate():  # non-extension origins already got 403
+            return
+        self._send(204, None)
+
+    def do_GET(self):
+        if not self._gate():
+            return
+        path = urlparse(self.path).path
+        helper = self.server.helper
+        if path == "/status":
+            return self._dispatch(helper.status)
+        if path == "/commits":
+            return self._dispatch(helper.commits)
+        m = re.fullmatch(r"/commits/([^/]+)/files", path)
+        if m:
+            return self._dispatch(lambda: helper.commit_files(unquote(m.group(1))))
+        self._fail(404, "not_found", f"No endpoint GET {path}")
+
+    def do_POST(self):
+        if not self._gate():
+            return
+        path = urlparse(self.path).path
+        helper = self.server.helper
+        routes = {"/sync": helper.sync, "/restore": helper.restore}
+        if path not in routes:
+            self._fail(404, "not_found", f"No endpoint POST {path}")
+            return
+        if not self._authorized():
+            self._fail(401, "unauthorized", "Missing or wrong X-FTC-Token. Check the helper token in the extension settings.")
+            return
+        self._dispatch(lambda: routes[path](self._read_json()))
+
+    def _not_allowed(self):
+        if self._gate():
+            self._fail(405, "bad_request", f"Method {self.command} is not allowed.")
+
+    do_PUT = do_DELETE = do_PATCH = _not_allowed
+
+
+def make_server(helper: Helper, port: int | None = None) -> HelperServer:
+    return HelperServer(("127.0.0.1", helper.cfg["helper_port"] if port is None else port), Handler, helper)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="FTC Control Hub sync helper")
+    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG_PATH,
+                        help="config file (default: config.local.json in the tool folder)")
+    args = parser.parse_args(argv)
+    if sys.version_info < (3, 10):
+        print("[ERROR] Python 3.10 or newer is required.", file=sys.stderr)
+        return 2
+    try:
+        cfg = build_config(load_config_file(args.config))
+    except ConfigError as e:
+        print(f"[ERROR] {e}", file=sys.stderr)
+        return 2
+    helper = Helper(cfg)
+    try:
+        server = make_server(helper)
+    except OSError as e:
+        print(f"[ERROR] Cannot listen on 127.0.0.1:{cfg['helper_port']}: {e}. "
+              "Is the helper already running?", file=sys.stderr)
+        return 2
+    helper.log(f"FTC sync helper {VERSION} listening on http://127.0.0.1:{server.port}")
+    helper.log(f"Robot repo: {helper.repo}")
+    helper.log(f"Backups: {helper.backups} (keeping newest {cfg['backup_keep']})")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        helper.log("Stopping.")
+    finally:
+        server.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
