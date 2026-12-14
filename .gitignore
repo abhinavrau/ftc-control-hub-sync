@@ -1,0 +1,23 @@
+# Local machine config (holds helper_token)
+config.local.json
+
+# Local raw pull per sync; Git history is the real backup
+backups/
+
+# Real-Hub session: safety copies of /sdcard/FIRST and run summaries
+hub-backups/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.env
+.venv/
+env/
+.pytest_cache/
+
+# OS and editors
+.DS_Store
+Thumbs.db
+*.swp
+*~
