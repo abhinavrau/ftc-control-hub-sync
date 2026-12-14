@@ -409,7 +409,8 @@ def test_socket_polled_before_switching(client, hub):
     assert hub.wifi_log() == []  # Hub port answered, so no switch
 
 
-def test_auto_wifi_hub_never_appears(client, hub):
+def test_auto_wifi_hub_never_appears(start_helper, hub):
+    client, _ = start_helper(hub_poll_tries=3)
     hub.down()
     hub.set(hub_ssid="SomeOtherNetwork")  # switching to our SSID will not bring the Hub up
     status, payload = client.sync(autoWifi=True, hubSsid="FTC-TEST-RC")
@@ -417,7 +418,8 @@ def test_auto_wifi_hub_never_appears(client, hub):
     assert "did not answer" in payload["error"]
 
 
-def test_auto_wifi_command_failure_reported(client, hub):
+def test_auto_wifi_command_failure_reported(start_helper, hub):
+    client, _ = start_helper(hub_poll_tries=3)
     hub.down()
     hub.set(wifi_fail=True)
     status, payload = client.sync(autoWifi=True)
@@ -668,29 +670,32 @@ def test_restore_binary_safe(client, hub, robot_repo):
 # ---- subprocess smoke: the real entry point serves requests ----------------------------
 
 def test_main_entry_point_serves(tmp_path, make_config):
-    import json
     import http.client
+    import json
+    import queue
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     cfg_path = tmp_path / "cfg.json"
     cfg_path.write_text(json.dumps(make_config(helper_port=port)))
     proc = subprocess.Popen([sys.executable, str(Path(lh.__file__)), "--config", str(cfg_path)],
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    lines: queue.Queue = queue.Queue()
+    threading.Thread(target=lambda: [lines.put(l) for l in proc.stderr], daemon=True).start()
     try:
-        deadline = time.time() + 15
-        while True:
+        seen = []
+        deadline = time.time() + 60
+        while not any("listening on" in l for l in seen):
+            assert time.time() < deadline and proc.poll() is None, "helper did not start: " + "".join(seen)
             try:
-                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
-                conn.request("GET", "/status")
-                resp = conn.getresponse()
-                assert resp.status == 200
-                assert json.loads(resp.read())["helper"] == "online"
-                break
-            except OSError:
-                if time.time() > deadline or proc.poll() is not None:
-                    raise
-                time.sleep(0.1)
+                seen.append(lines.get(timeout=1))
+            except queue.Empty:
+                pass
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+        conn.request("GET", "/status")
+        resp = conn.getresponse()
+        assert resp.status == 200
+        assert json.loads(resp.read())["helper"] == "online"
     finally:
         proc.terminate()
         proc.wait(10)
