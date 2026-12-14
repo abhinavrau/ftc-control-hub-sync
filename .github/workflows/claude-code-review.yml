@@ -2,9 +2,7 @@ name: Claude Code Review
 
 # Reviews each pull request with Claude and posts findings as inline comments.
 # Needs the Claude GitHub App installed on this repo and one repository secret:
-#   CLAUDE_CODE_OAUTH_TOKEN  (from `claude setup-token`; bills your Claude subscription)
-# To bill the API instead, add ANTHROPIC_API_KEY and swap the auth line below for
-#   anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+#   ANTHROPIC_API_KEY  (from the Claude Console; billed to your API credits)
 
 on:
   pull_request:
@@ -29,7 +27,7 @@ jobs:
           fetch-depth: 1
       - uses: anthropics/claude-code-action@v1
         with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           plugin_marketplaces: "https://github.com/anthropics/claude-plugins-official.git"
           plugins: "code-review@claude-plugins-official"
           prompt: "/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}"
