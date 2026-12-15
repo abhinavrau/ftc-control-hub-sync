@@ -32,3 +32,19 @@ jobs:
       - run: dnf install -y python3 python3-pytest git-core
       - uses: actions/checkout@v4
       - run: python3 -m pytest -q
+
+  extension:
+    name: extension / Chromium + web-ext lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: python -m pip install pytest playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m pytest -q tests/test_extension.py
+      - run: npx --yes web-ext@10 lint --source-dir extension --self-hosted --warnings-as-errors

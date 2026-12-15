@@ -12,6 +12,7 @@ ftc-control-hub-sync/
 ├── scripts/
 │   ├── local_helper.py     the helper daemon (Python 3.10+, standard library only)
 │   └── hub_smoke.py        real-Hub test session
+├── extension/              Manifest V3 popup for Chrome and Firefox
 ├── tests/                  pytest suite with a fake Hub (no Control Hub needed)
 ├── config.local.example.json
 └── backups/                ignored: raw pull per sync, newest 20 kept
@@ -26,7 +27,7 @@ the passwords are saved.
 1. Clone this repo, and clone the team's robot code repo somewhere else.
 2. Copy `config.local.example.json` to `config.local.json`.
 3. Make a token and paste it into `helper_token` and into the extension's
-   settings:
+   settings (see [Browser extension](#browser-extension)):
 
    ```
    python3 -c "import secrets; print(secrets.token_hex(16))"
@@ -103,6 +104,42 @@ What restore guarantees:
   front. Other string literals, such as hardware-map names, are left alone.
 * Collision checks ignore case, because the Hub's storage does.
 
+## Browser extension
+
+The `extension/` folder is the popup students use from the Hub's web page. The
+same folder loads in both browsers; Chrome ignores the Firefox-only
+`browser_specific_settings` key without a warning.
+
+**Chrome / Edge:** open `chrome://extensions`, turn on Developer mode, click
+**Load unpacked** and pick the `extension` folder. Pin the extension.
+
+**Firefox 140 or newer:** open `about:debugging#/runtime/this-firefox`, click
+**Load Temporary Add-on** and pick `extension/manifest.json`. A temporary
+add-on is removed when Firefox restarts; for a permanent install it has to be
+signed through addons.mozilla.org (unlisted is fine).
+
+Then open the popup, expand **Settings**, and paste the same token as
+`helper_token`. The token is stored in the browser's extension storage on this
+laptop only.
+
+What the popup does:
+
+* Polls `GET /status` every 3 seconds: Helper Online/Busy/Offline, Hub
+  Reachable/Offline, and a "Token not set" warning until a token is saved.
+* Sync is disabled while the note is blank, the token is missing, the helper
+  is offline, or another operation is running. The note and status are kept
+  as a draft if the popup closes before you sync.
+* The restore drawer lists the last 15 commits, then the `.blk` and `.java`
+  files of the picked commit (none ticked). The prefix defaults to
+  `Restored_<hash>`. Restore asks for an inline Confirm, never a browser
+  dialog.
+* If the popup closes during a sync or restore (it does when you click back
+  into the Hub page), reopening it shows a spinner until the helper finishes,
+  then the result from `lastOperation`.
+
+The extension asks only for `storage` and for `http://127.0.0.1:47821/*`.
+Opening the Hub's page in a tab needs no permission.
+
 ## Tests
 
 ```
@@ -121,10 +158,24 @@ or off. Git is real, with a local bare repo as `origin`.
 * `tests/test_integration.py`: the helper over real HTTP against the fake Hub,
   one test or more per acceptance-checklist item.
 * `tests/test_hub_smoke.py`: runs the real-Hub script against the fake Hub.
+* `tests/test_extension.py`: loads the extension in Chromium with Playwright
+  and drives the popup against the helper and fake Hub (badges, token field,
+  sync, restore picker and confirm, 401 and 409 messages, popup closed
+  mid-sync). It also fails on any Chrome manifest warning. Skipped unless
+  Playwright is installed; needs port 47821 free:
+
+  ```
+  python3 -m pip install playwright
+  python3 -m playwright install chromium
+  python3 -m pytest tests/test_extension.py
+  ```
 * `tests/test_recordings.py`: checks the fake adb against output recorded from
   a real Hub (skips until the first real-Hub session).
 
 CI runs the suite on Windows, macOS and Ubuntu, plus Fedora in a container.
+A separate Ubuntu job runs the extension tests and `web-ext lint` (Firefox's
+manifest checker). The Firefox popup itself is checked by hand; see
+`extension/FIREFOX_CHECKLIST.md`.
 
 ## Real-Hub session
 
