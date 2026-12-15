@@ -1,195 +1,379 @@
-# FTC Control Hub Sync & Backup
+# 🤖 FTC Control Hub Sync & Backup
 
-A small helper that runs on a student laptop and lets the browser extension
-back up the Control Hub's Blocks and OnBot Java programs into the team's robot
-code repo, and restore picked files from an old commit back onto the Hub.
+**Never lose working robot code again.** One click saves every Blocks and
+OnBot Java program on your Control Hub into Git, with a note about what you
+changed. Another click brings an old version back onto the Hub, side by side
+with what's there now.
 
-This repo holds the tool. The team's robot code lives in its own repo, which
-the helper commits into (`code_repo_path`). Built from the revised spec v1.1.
+<p align="center">
+  <img src="docs/images/popup-sync.png" alt="The extension popup: Helper Online, Hub Reachable, a Test Status menu set to tested on bot, a commit note, and a blue Sync Code to Git button" width="340">
+</p>
+
+---
+
+## Why you want this
+
+You know the story. Your autonomous scored 40 points on Saturday. On Tuesday
+someone "just tweaked one number", and now the robot drives into the wall. The
+Control Hub only keeps the **latest** copy of each program, so Saturday's
+version is gone.
+
+This tool fixes that:
+
+| Without it | With it |
+| --- | --- |
+| The Hub keeps only the newest copy | Every sync is a saved snapshot in Git |
+| "Who changed this, and why?" | Each snapshot has a note and a test status |
+| Old code is gone after a bad save | Pick any snapshot and restore the files you want |
+| Backups mean copying files by hand | One button in your browser |
+
+You keep coding exactly the way you do now, in the Hub's own Blocks and OnBot
+Java editors. This tool just adds **Save** and **Undo** on top.
+
+## How it works
+
+There are three pieces. Two of them run on your laptop.
+
+```mermaid
+flowchart LR
+    subgraph laptop["💻 Your laptop"]
+        ext["🧩 Browser extension<br/>(the popup you click)"]
+        helper["🐍 Helper<br/>local_helper.py"]
+        repo[("📁 Robot code repo<br/>(Git)")]
+    end
+    hub["🤖 Control Hub<br/>Blocks + OnBot Java"]
+    gh["☁️ GitHub"]
+
+    ext -- "Sync / Restore" --> helper
+    helper -- "adb over the Hub's Wi-Fi" --> hub
+    helper -- "git commit" --> repo
+    repo -. "git push (optional)" .-> gh
+```
+
+* **The browser extension** is the button panel. It only talks to the helper on
+  your own laptop.
+* **The helper** is a small Python program you leave running in a terminal
+  window. It does the real work: copies files off the Hub with `adb`, then
+  saves them with `git`.
+* **The robot code repo** is your team's Git repository for robot code. It's a
+  different repo from this one, so your robot's history stays clean.
+
+### What happens when you click Sync
+
+```mermaid
+sequenceDiagram
+    actor You
+    participant Ext as 🧩 Extension
+    participant Helper as 🐍 Helper
+    participant Hub as 🤖 Control Hub
+    participant Repo as 📁 Robot repo
+    participant GH as ☁️ GitHub
+
+    You->>Ext: Write a note, pick a test status, click Sync
+    Ext->>Helper: Sync request
+    Helper->>Hub: Is the Hub there?
+    Helper->>Hub: adb pull blocks/ and java/
+    Hub-->>Helper: All your programs
+    Helper->>Repo: Copy files in and commit "note - status"
+    opt Push to GitHub is ticked
+        Helper->>GH: git push
+    end
+    Helper-->>Ext: Done, commit a70221c
+    Ext-->>You: ✅ Sync complete
+```
+
+If copying from the Hub fails partway, **nothing is committed**, so a
+half-copied mess never ends up in your history.
+
+<p align="center">
+  <img src="docs/images/popup-synced.png" alt="The popup after a sync: the log says Sync complete. Commit a70221c: Tuned intake servo rest position - tested on bot (3 files pulled)" width="340">
+</p>
+
+### What happens when you Restore
+
+Restoring **never overwrites** what's on the Hub. It copies the old files back
+under a new name, so the old and new versions sit side by side and you can
+test the old one.
+
+```mermaid
+flowchart TD
+    A["Open 'Restore Historical Revision'"] --> B["Pick a snapshot<br/>(last 15 syncs)"]
+    B --> C["Tick the files you want back"]
+    C --> D["Choose a name prefix<br/>default: Restored_a70221c"]
+    D --> E{"Any of those names<br/>already on the Hub?"}
+    E -- "Yes" --> F["❌ Stop. Nothing is copied.<br/>Pick a different prefix."]
+    E -- "No" --> G["✅ Copy files to the Hub<br/>with the new names"]
+    G --> H["Java class names and OpMode names<br/>get the prefix too, so it still builds"]
+```
+
+For example, restoring `AutoBlue.java` with the prefix `Restored_a70221c`
+gives you:
+
+```java
+// Before (from the old snapshot)
+@Autonomous(name = "Auto Blue")
+public class AutoBlue extends LinearOpMode { ... }
+
+// After (the new file on the Hub: Restored_a70221c_AutoBlue.java)
+@Autonomous(name = "Restored_a70221c Auto Blue")
+public class Restored_a70221c_AutoBlue extends LinearOpMode { ... }
+```
+
+Your hardware-map names like `"leftDrive"` are left alone, so the restored
+OpMode still finds your motors. Build it in OnBot Java, and it shows up on the
+Driver Station as **Restored_a70221c Auto Blue**.
+
+<p align="center">
+  <img src="docs/images/popup-restore.png" alt="The restore drawer: a snapshot picked, AutoBlue.java ticked, prefix Restored_a70221c, and a yellow confirm box with Confirm and Cancel buttons" width="340">
+</p>
+
+---
+
+## One-time setup (per laptop)
+
+Plan on about 20 minutes. A mentor can do this once for each team laptop.
+
+### Step 1: Install Python, Git and adb
+
+You need **Python 3.10 or newer**, **Git**, and **adb** (Android Platform
+Tools, which talks to the Hub). Pick your laptop:
+
+<details>
+<summary><b>🪟 Windows</b></summary>
+
+Open **PowerShell** and run:
+
+```powershell
+winget install Python.Python.3.12
+winget install Git.Git
+winget install Google.PlatformTools
+```
+
+Close PowerShell and open a new one so it finds the new programs. On Windows,
+type `py` wherever this README says `python3`.
+
+</details>
+
+<details>
+<summary><b>🍎 macOS</b></summary>
+
+Install [Homebrew](https://brew.sh) if you don't have it, then in
+**Terminal**:
+
+```bash
+brew install python git
+brew install --cask android-platform-tools
+```
+
+</details>
+
+<details>
+<summary><b>🎩 Fedora Linux</b></summary>
+
+```bash
+sudo dnf install python3 git android-tools
+```
+
+</details>
+
+Check that all three work:
+
+```bash
+python3 --version     # 3.10 or higher
+git --version
+adb version
+```
+
+> **Chromebook?** Not supported yet. It's on the list for later.
+
+### Step 2: Get the code
+
+You need **two** repos on the laptop: this tool, and your team's robot code
+repo.
+
+```bash
+git clone https://github.com/abhinavrau/ftc-control-hub-sync.git
+git clone https://github.com/YOUR-TEAM/YOUR-ROBOT-CODE.git
+```
+
+Then push once to the robot code repo by hand (or run `git fetch`). If Git asks
+you to sign in, do it now. The helper can't type a password for you later, so
+it needs Git to remember you.
+
+### Step 3: Make your config file
+
+In the `ftc-control-hub-sync` folder, copy the example config:
+
+```bash
+cp config.local.example.json config.local.json      # macOS / Fedora
+copy config.local.example.json config.local.json    # Windows
+```
+
+Make a secret **token**. This is a password the extension and the helper share,
+so random websites can't talk to your helper:
+
+```bash
+python3 -c "import secrets; print(secrets.token_hex(16))"
+```
+
+Open `config.local.json` in any text editor and fill in two things:
+
+```json
+{
+    "helper_token": "paste-the-token-you-just-made",
+    "code_repo_path": "C:/Users/you/robotics/team-robot-code"
+}
+```
+
+`code_repo_path` is the folder of your **robot code** repo from Step 2.
+Forward slashes work on Windows too. Keep the other lines as they are for now.
+
+### Step 4: Start the helper
+
+```bash
+python3 scripts/local_helper.py
+```
+
+Leave this window open while you work. If something's wrong with the config,
+the helper tells you what and stops.
+
+### Step 5: Add the browser extension
+
+<details open>
+<summary><b>Chrome or Edge</b></summary>
+
+1. Go to `chrome://extensions` (or `edge://extensions`).
+2. Turn on **Developer mode** (top right).
+3. Click **Load unpacked** and pick the `extension` folder.
+4. Click the puzzle-piece icon and **pin** FTC Control Hub Sync.
+
+</details>
+
+<details>
+<summary><b>Firefox (140 or newer)</b></summary>
+
+1. Go to `about:debugging#/runtime/this-firefox`.
+2. Click **Load Temporary Add-on** and pick `extension/manifest.json`.
+
+⚠️ Firefox removes temporary add-ons when it restarts, so you'll need to load
+it again each time. A permanent install needs the extension to be signed by
+Mozilla, which hasn't been done yet.
+
+</details>
+
+### Step 6: Paste the token
+
+Open the extension popup, click **Settings**, and paste the **same token**
+from Step 3. Both badges at the top should turn green:
+**Helper: Online** and **Hub: Reachable** (when you're on the Hub's Wi-Fi).
+
+🎉 You're set up.
+
+---
+
+## Everyday use
+
+1. Start the helper (`python3 scripts/local_helper.py`) if it isn't running.
+2. Join the Hub's Wi-Fi and code like normal. The **Open Hub Web** button
+   takes you to the Hub's editor.
+3. When you reach a good stopping point, open the popup:
+   * Pick a **Test Status**.
+   * Write a short **Commit Note** saying what you changed, like
+     `Slowed arm near the top`.
+   * Tick **Push to GitHub** if you want it online too.
+   * Click **Sync Code to Git**.
+4. Read the log at the bottom. ✅ means it's saved.
+
+Sync often. Before a big change, after something works, and always before you
+leave the build room.
+
+### Pick an honest test status
+
+| Status | Use it when |
+| --- | --- |
+| `tested on bot` | You ran it on the real robot and it did what you wanted. |
+| `compiles only` | It builds, but nobody has tried it on the robot yet. |
+| `untested draft` | Work in progress. It might not even build. |
+
+Future you, hunting for "the last version that actually worked", will thank
+you.
+
+### Optional: let the helper switch Wi-Fi for you
+
+The Hub has its own Wi-Fi with no internet, but pushing to GitHub needs
+internet. If you tick **Auto-manage Wi-Fi switching** in Settings and fill in
+both Wi-Fi names, the helper hops networks for you:
+
+```mermaid
+flowchart LR
+    A["📶 Hub Wi-Fi<br/>pull code with adb"] --> B["💾 Commit<br/>(no network needed)"]
+    B --> C["🌐 Internet Wi-Fi<br/>git push"]
+    C --> D["📶 Back to Hub Wi-Fi"]
+```
+
+Join both networks once by hand first, so the laptop remembers their
+passwords. Wi-Fi switching is off by default.
+
+---
+
+## Troubleshooting
+
+| You see | Try this |
+| --- | --- |
+| **Helper: Offline** | The helper window isn't running. Start it (Setup Step 4). |
+| **Token not set** | Paste the token in the popup's Settings (Setup Step 6). |
+| **Token mismatch** | The token in Settings doesn't match `helper_token` in `config.local.json`. Copy it again. |
+| **Hub: Offline** | Join the Hub's Wi-Fi, and make sure the Hub is powered on. |
+| **No changes on the Hub** | Nothing changed since your last sync, so there's nothing new to save. That's fine. |
+| **Push to GitHub failed** | Your code is still saved on the laptop. Get on internet Wi-Fi, then push from a terminal, or sync again with Push ticked. |
+| **Names already exist on the Hub** | A restore with that prefix was already done. Pick a different prefix. |
+| **Busy** | Another sync or restore is still running. Wait for it to finish. |
+| The popup closed during a sync | That's normal when you click the Hub page. Reopen the popup and it shows the result. |
+
+Still stuck? The helper's terminal window prints the real `adb` or `git`
+error. Show it to a mentor.
+
+## What this tool never does
+
+* ❌ Overwrite a program on the Hub. Restores always use a new name.
+* ❌ Commit a half-copied backup. If any copy fails, nothing is committed.
+* ❌ Touch other files in your robot repo. It only commits `blocks/` and `java/`.
+* ❌ Listen to other computers. The helper only accepts connections from your
+  own laptop, and it only does anything when the extension sends the right token.
+
+## Words you'll see
+
+| Word | Meaning |
+| --- | --- |
+| **Control Hub** | The robot's brain. It stores and runs your OpModes. |
+| **OpMode** | One program you can pick on the Driver Station, like an autonomous or a TeleOp. |
+| **Blocks / OnBot Java** | The two editors built into the Hub's web page. |
+| **adb** | Android Debug Bridge. The Hub runs Android, and adb copies files to and from it. |
+| **Repo** | A Git repository: a folder that remembers every saved version of its files. |
+| **Commit** | One saved snapshot in Git, with a note. |
+| **Push** | Upload your commits to GitHub so the whole team has them. |
+
+---
+
+## For mentors and developers
 
 ```
 ftc-control-hub-sync/
 ├── scripts/
-│   ├── local_helper.py     the helper daemon (Python 3.10+, standard library only)
+│   ├── local_helper.py     the helper (Python 3.10+, standard library only)
 │   └── hub_smoke.py        real-Hub test session
 ├── extension/              Manifest V3 popup for Chrome and Firefox
 ├── tests/                  pytest suite with a fake Hub (no Control Hub needed)
+├── docs/                   reference, development notes, screenshots
 ├── config.local.example.json
 └── backups/                ignored: raw pull per sync, newest 20 kept
 ```
 
-## Set up a laptop
+* [Reference](docs/reference.md): every config key, the helper's HTTP API,
+  and exactly what sync and restore guarantee.
+* [Development and testing](docs/development.md): running the tests (no Hub
+  needed), CI, and the real-Hub session.
+* [Firefox manual checklist](extension/FIREFOX_CHECKLIST.md).
 
-You need Python 3.10 or newer, Git, and Android Platform Tools (`adb`) on your
-PATH. Connect the laptop once to both the Hub's Wi-Fi and the pit hotspot so
-the passwords are saved.
-
-1. Clone this repo, and clone the team's robot code repo somewhere else.
-2. Copy `config.local.example.json` to `config.local.json`.
-3. Make a token and paste it into `helper_token` and into the extension's
-   settings (see [Browser extension](#browser-extension)):
-
-   ```
-   python3 -c "import secrets; print(secrets.token_hex(16))"
-   ```
-4. Set `code_repo_path` to the robot repo folder (forward slashes work on
-   Windows too).
-5. Start the helper and leave the window open:
-
-   ```
-   python3 scripts/local_helper.py
-   ```
-
-The helper refuses to start if the token is missing, too short or still the
-placeholder, or if `code_repo_path` is not a Git repo or is this tool's repo.
-
-### Config keys
-
-| Key | Default | Meaning |
-| --- | --- | --- |
-| `helper_token` | required | At least 24 characters. Same value goes in the extension. |
-| `code_repo_path` | required | The robot code repo. |
-| `auto_wifi` | `false` | Default for the extension's auto-switch toggle. |
-| `hub_ssid`, `internet_ssid` | `""` | Default Wi-Fi names. |
-| `macos_wifi_device` | `en0` | Wi-Fi interface for `networksetup`. |
-| `auto_push` | `false` | Default for "Push to GitHub" when a request leaves it out. |
-| `backup_keep` | `20` | How many `backups/` folders to keep. |
-| `allowed_origins` | `[]` | Optional: pin exact extension origins. |
-
-Testing hooks that students never set: `hub_host`, `hub_http_port`,
-`hub_adb_port`, `adb_path`, `git_path`, `wifi_tool_dir`, `backups_dir`,
-`helper_port`, `wifi_settle_s`, `hub_poll_tries`, `hub_poll_interval_s`,
-`push_wait_s`, `command_timeout_s`.
-
-## API
-
-The helper listens on `127.0.0.1:47821` only. It sends no CORS headers,
-rejects any request whose `Host` is not `127.0.0.1:47821` or
-`localhost:47821`, and rejects any `Origin` that is not a `chrome-extension://`
-or `moz-extension://` page. Both POSTs need the `X-FTC-Token` header.
-
-| Endpoint | Does |
-| --- | --- |
-| `GET /status` | Helper online, Hub reachable, busy, and the last operation's result. |
-| `GET /commits` | Last 15 commits of the robot repo. |
-| `GET /commits/<hash>/files` | The `.blk` and `.java` files that commit can restore. |
-| `POST /sync` | Pull blocks/ and java/ from the Hub, commit `"<note> - <status>"`, optionally push. |
-| `POST /restore` | Push the picked files from a commit back to the Hub as `<prefix>_<name>`, renaming Java classes. |
-
-Errors always look like
-`{"success": false, "error": "<what went wrong>", "code": "<code>"}` with codes
-`unauthorized`, `bad_origin`, `bad_request`, `busy`, `hub_unreachable`,
-`adb_failed`, `git_failed`, `unknown_commit`, `name_collision`, `push_failed`,
-`not_found` and `internal_error`. The `error` text carries the real adb or git
-message.
-
-What sync guarantees:
-
-* If either adb pull fails, nothing is committed.
-* Files deleted on the Hub are deleted in the commit.
-* Only `blocks/` and `java/` are committed; other files in the robot repo,
-  staged or not, are left alone. `backups/` lives outside the robot repo.
-* No Hub changes means `committed: false` and no empty commit.
-* A failed push still returns 200 with `pushed: false` and `pushError`, since
-  the local commit is safe.
-
-What restore guarantees:
-
-* Only the picked files, only from `blocks/` and `java/src/`, each to its
-  matching Hub folder.
-* If any target name already exists on the Hub, nothing is pushed (409
-  `name_collision`).
-* Every restored class `X` becomes `<prefix>_X` in the code and comments of
-  all restored files, and `@Autonomous`/`@TeleOp` names get `<prefix> ` in
-  front. Other string literals, such as hardware-map names, are left alone.
-* Collision checks ignore case, because the Hub's storage does.
-
-## Browser extension
-
-The `extension/` folder is the popup students use from the Hub's web page. The
-same folder loads in both browsers; Chrome ignores the Firefox-only
-`browser_specific_settings` key without a warning.
-
-**Chrome / Edge:** open `chrome://extensions`, turn on Developer mode, click
-**Load unpacked** and pick the `extension` folder. Pin the extension.
-
-**Firefox 140 or newer:** open `about:debugging#/runtime/this-firefox`, click
-**Load Temporary Add-on** and pick `extension/manifest.json`. A temporary
-add-on is removed when Firefox restarts; for a permanent install it has to be
-signed through addons.mozilla.org (unlisted is fine).
-
-Then open the popup, expand **Settings**, and paste the same token as
-`helper_token`. The token is stored in the browser's extension storage on this
-laptop only.
-
-What the popup does:
-
-* Polls `GET /status` every 3 seconds: Helper Online/Busy/Offline, Hub
-  Reachable/Offline, and a "Token not set" warning until a token is saved.
-* Sync is disabled while the note is blank, the token is missing, the helper
-  is offline, or another operation is running. The note and status are kept
-  as a draft if the popup closes before you sync.
-* The restore drawer lists the last 15 commits, then the `.blk` and `.java`
-  files of the picked commit (none ticked). The prefix defaults to
-  `Restored_<hash>`. Restore asks for an inline Confirm, never a browser
-  dialog.
-* If the popup closes during a sync or restore (it does when you click back
-  into the Hub page), reopening it shows a spinner until the helper finishes,
-  then the result from `lastOperation`.
-
-The extension asks only for `storage` and for `http://127.0.0.1:47821/*`.
-Opening the Hub's page in a tab needs no permission.
-
-## Tests
-
-```
-python3 -m pip install pytest
-python3 -m pytest
-```
-
-No Control Hub is needed. The tests fake the Hub at the three places the
-helper touches it: a fake `adb` backed by a temp folder playing `/sdcard`, a
-local TCP listener playing the Hub's port 8080, and fake `netsh`,
-`networksetup` and `nmcli` that log their arguments and turn the fake Hub on
-or off. Git is real, with a local bare repo as `origin`.
-
-* `tests/test_unit.py`: validation, timestamps, backup pruning, the Java
-  renamer (golden files in `tests/golden/rename/`).
-* `tests/test_integration.py`: the helper over real HTTP against the fake Hub,
-  one test or more per acceptance-checklist item.
-* `tests/test_hub_smoke.py`: runs the real-Hub script against the fake Hub.
-* `tests/test_extension.py`: loads the extension in Chromium with Playwright
-  and drives the popup against the helper and fake Hub (badges, token field,
-  sync, restore picker and confirm, 401 and 409 messages, popup closed
-  mid-sync). It also fails on any Chrome manifest warning. Skipped unless
-  Playwright is installed; needs port 47821 free:
-
-  ```
-  python3 -m pip install playwright
-  python3 -m playwright install chromium
-  python3 -m pytest tests/test_extension.py
-  ```
-* `tests/test_recordings.py`: checks the fake adb against output recorded from
-  a real Hub (skips until the first real-Hub session).
-
-CI runs the suite on Windows, macOS and Ubuntu, plus Fedora in a container.
-A separate Ubuntu job runs the extension tests and `web-ext lint` (Firefox's
-manifest checker). The Firefox popup itself is checked by hand; see
-`extension/FIREFOX_CHECKLIST.md`.
-
-## Real-Hub session
-
-With the laptop on the Hub's Wi-Fi and a throwaway robot repo (never the
-team's real one):
-
-```
-python3 scripts/hub_smoke.py --robot-repo ~/zz-throwaway-robot
-```
-
-It backs up the Hub's `/sdcard/FIRST` to `hub-backups/` first, records adb
-output into `tests/recordings/` (commit those), checks the folder layout, runs
-a sync and restore round trip with `ZZTest_` files, and deletes them at the
-end. Add `--wifi --hub-ssid ... --internet-ssid ...` to test Wi-Fi switching,
-or `--keep-restored` to leave the restored OpMode for the OnBot Java Build and
-Driver Station checks (then `--cleanup-only`). It prints the manual checks at
-the end.
+The helper keeps a raw copy of each pull in `backups/` (newest 20), in this
+tool's folder, as a safety net outside Git.
