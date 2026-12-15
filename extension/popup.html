@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>FTC Control Hub Sync</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="status-banner">
+    <div>
+      <div>Helper: <span id="helperBadge" class="badge badge-offline">Offline</span></div>
+      <div class="badge-row">Hub: <span id="hubBadge" class="badge badge-offline">Offline</span></div>
+    </div>
+    <button id="openHubBtn" type="button">Open Hub Web</button>
+  </div>
+  <div id="tokenWarning" class="warning" hidden>Token not set. Open Settings and paste the helper token.</div>
+
+  <details id="settingsDrawer">
+    <summary>Settings</summary>
+    <div class="drawer-body">
+      <div class="form-group">
+        <label for="tokenInput">Helper token</label>
+        <div class="row">
+          <input type="password" id="tokenInput" autocomplete="off" spellcheck="false"
+                 placeholder="Same value as helper_token in config.local.json">
+          <button id="tokenShowBtn" type="button" class="small" aria-pressed="false">Show</button>
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="hubSsidInput">Control Hub SSID</label>
+        <input type="text" id="hubSsidInput" placeholder="FTC-12345-RC">
+      </div>
+      <div class="form-group">
+        <label for="internetSsidInput">Internet/Hotspot SSID</label>
+        <input type="text" id="internetSsidInput" placeholder="TeamHotspot_5G">
+      </div>
+      <div class="form-group">
+        <label class="check"><input type="checkbox" id="autoWifiCheck"> Auto-manage Wi-Fi switching</label>
+      </div>
+      <div id="settingsSaved" class="muted" aria-live="polite"></div>
+    </div>
+  </details>
+
+  <div class="form-group">
+    <label for="statusSelect">Test Status</label>
+    <select id="statusSelect">
+      <option value="tested on bot">tested on bot</option>
+      <option value="compiles only">compiles only</option>
+      <option value="untested draft">untested draft</option>
+    </select>
+  </div>
+
+  <div class="form-group">
+    <label for="noteInput">Commit Note</label>
+    <input type="text" id="noteInput" maxlength="200" placeholder="e.g., Set intake servo rest position">
+  </div>
+
+  <div class="form-group">
+    <label class="check"><input type="checkbox" id="pushCheck"> Push to GitHub after commit</label>
+  </div>
+
+  <button id="syncBtn" type="button" class="primary" disabled>
+    <span class="spinner" hidden></span><span class="label">Sync Code to Git</span>
+  </button>
+  <div id="syncHint" class="muted hint"></div>
+
+  <details id="restoreDrawer">
+    <summary>Restore Historical Revision</summary>
+    <div class="drawer-body">
+      <div class="form-group">
+        <label for="commitSelect">Target Snapshot</label>
+        <select id="commitSelect">
+          <option value="">Open this drawer to load commits</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <div class="label-row">
+          <span class="label-text">Files to restore</span>
+          <span id="fileCount" class="muted"></span>
+        </div>
+        <div id="fileList" class="file-list"><div class="muted">Pick a snapshot first.</div></div>
+      </div>
+      <div class="form-group">
+        <label for="restorePrefixInput">New Name Prefix on Hub</label>
+        <input type="text" id="restorePrefixInput" value="Restored" maxlength="30" spellcheck="false">
+        <div id="prefixError" class="error-text" hidden></div>
+      </div>
+      <button id="restoreBtn" type="button" class="primary secondary" disabled>
+        <span class="spinner" hidden></span><span class="label">Restore to Hub Under New Name</span>
+      </button>
+      <div id="restoreConfirm" class="confirm-row" hidden>
+        <div id="restoreConfirmText"></div>
+        <div class="row">
+          <button id="restoreConfirmBtn" type="button" class="danger">Confirm</button>
+          <button id="restoreCancelBtn" type="button">Cancel</button>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <div id="logConsole" class="console" aria-live="polite">Ready. Check helper daemon.</div>
+  <script src="popup.js"></script>
+</body>
+</html>
