@@ -98,8 +98,10 @@ What restore guarantees:
   matching Hub folder.
 * If any target name already exists on the Hub, nothing is pushed (409
   `name_collision`).
-* Every restored class `X` becomes `<prefix>_X` in all restored files, and
-  `@Autonomous`/`@TeleOp` names get `<prefix> ` in front.
+* Every restored class `X` becomes `<prefix>_X` in the code and comments of
+  all restored files, and `@Autonomous`/`@TeleOp` names get `<prefix> ` in
+  front. Other string literals, such as hardware-map names, are left alone.
+* Collision checks ignore case, because the Hub's storage does.
 
 ## Tests
 

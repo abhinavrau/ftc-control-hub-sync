@@ -189,8 +189,58 @@ def backups_to_prune(names: list[str], keep: int) -> list[str]:
     return ours[:-keep] if len(ours) > keep else []
 
 
-_ANNOTATION_RE = re.compile(r"@(?:Autonomous|TeleOp)\s*\((?P<args>[^)]*)\)")
-_NAME_ARG_RE = re.compile(r'(\bname\s*=\s*)"((?:[^"\\\n]|\\.)*)"')
+_JAVA_TOKEN_RE = re.compile(
+    r'(?P<textblock>"""[\s\S]*?""")'
+    r'|(?P<string>"(?:[^"\\\n]|\\.)*")'
+    r"|(?P<char>'(?:[^'\\\n]|\\.)*')"
+    r"|(?P<comment>//[^\n]*|/\*[\s\S]*?\*/)"
+    r"|(?P<opmode>@(?:Autonomous|TeleOp)\s*\()"
+)
+_NAME_ASSIGN_RE = re.compile(r"\bname\s*=\s*$")
+
+
+def _annotation_end(text: str, start: int) -> int:
+    """Index just past the ')' closing the annotation whose '(' ends at start."""
+    depth, i = 1, start
+    while i < len(text):
+        m = _JAVA_TOKEN_RE.match(text, i)
+        if m and m.lastgroup in ("textblock", "string", "char", "comment"):
+            i = m.end()
+            continue
+        if text[i] == "(":
+            depth += 1
+        elif text[i] == ")":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+        i += 1
+    return len(text)
+
+
+def _rename_java_text(text: str, class_re: re.Pattern, prefix: str, in_opmode: bool = False) -> str:
+    rename = lambda code: class_re.sub(lambda m: f"{prefix}_{m.group(1)}", code)  # noqa: E731
+    out: list[str] = []
+    pos = 0
+    for m in _JAVA_TOKEN_RE.finditer(text):
+        if m.start() < pos:
+            continue
+        out.append(rename(text[pos:m.start()]))
+        kind = m.lastgroup
+        if kind == "opmode":
+            end = _annotation_end(text, m.end())
+            out.append(m.group(0))
+            out.append(_rename_java_text(text[m.end():end], class_re, prefix, in_opmode=True))
+            pos = end
+            continue
+        if kind == "comment":
+            out.append(rename(m.group(0)))
+        elif kind == "string" and in_opmode and _NAME_ASSIGN_RE.search(text[:m.start()]):
+            out.append(f'"{prefix} {m.group(0)[1:]}')
+        else:  # string and char literals are data: hardware names, telemetry labels
+            out.append(m.group(0))
+        pos = m.end()
+    out.append(rename(text[pos:]))
+    return "".join(out)
 
 
 def rename_java_sources(sources: dict[str, str], prefix: str) -> dict[str, str]:
@@ -198,9 +248,11 @@ def rename_java_sources(sources: dict[str, str], prefix: str) -> dict[str, str]:
 
     `sources` maps original file paths (e.g. "java/src/.../AutoBlue.java") to
     their text. Returns new text keyed by the same paths. Class names are the file
-    stems, replaced on Java identifier boundaries everywhere in the restored
-    files. The name in @Autonomous(name="...") and @TeleOp(name="...") gets
-    "<prefix> " in front instead, so the Driver Station label stays readable.
+    stems, replaced on Java identifier boundaries in code and comments. String
+    and char literals are left alone, because they hold hardware-map names and
+    telemetry labels, except the name in @Autonomous(name="...") and
+    @TeleOp(name="..."), which gets "<prefix> " in front so the Driver Station
+    does not list two OpModes with the same name.
     """
     classes = sorted({Path(n).stem for n in sources if n.endswith(".java")},
                      key=len, reverse=True)
@@ -208,21 +260,7 @@ def rename_java_sources(sources: dict[str, str], prefix: str) -> dict[str, str]:
         return dict(sources)
     class_re = re.compile(
         r"(?<![\w$])(" + "|".join(re.escape(c) for c in classes) + r")(?![\w$])")
-    out: dict[str, str] = {}
-    for fname, text in sources.items():
-        saved: list[str] = []
-
-        def protect(m: re.Match) -> str:
-            def name_arg(nm: re.Match) -> str:
-                saved.append(f'{nm.group(1)}"{prefix} {nm.group(2)}"')
-                return f"\x00{len(saved) - 1}\x00"
-            return _NAME_ARG_RE.sub(name_arg, m.group(0))
-
-        work = _ANNOTATION_RE.sub(protect, text)
-        work = class_re.sub(lambda m: f"{prefix}_{m.group(1)}", work)
-        work = re.sub(r"\x00(\d+)\x00", lambda m: saved[int(m.group(1))], work)
-        out[fname] = work
-    return out
+    return {fname: _rename_java_text(text, class_re, prefix) for fname, text in sources.items()}
 
 
 # --------------------------------------------------------------------------
@@ -315,7 +353,9 @@ def build_config(raw: dict, tool_root: Path = TOOL_ROOT) -> dict:
             "separate robot code repo.")
     cfg["code_repo_path"] = top
 
-    backups = Path(cfg["backups_dir"]).expanduser() if cfg["backups_dir"] else tool_root / "backups"
+    backups = Path(cfg["backups_dir"]).expanduser() if cfg["backups_dir"] else Path("backups")
+    if not backups.is_absolute():
+        backups = tool_root / backups
     if _is_within(backups, top):
         raise ConfigError(
             f"backups_dir ({backups}) is inside the robot repo. It must live outside it "
@@ -492,16 +532,16 @@ class Helper:
                               "The Hub is not reachable and no Hub Wi-Fi name is set, so the helper "
                               "cannot switch to it.")
         ok, detail = self.switch_wifi(hub_ssid)
+        if not ok:
+            raise HelperError(502, "hub_unreachable", f"Could not switch Wi-Fi to '{hub_ssid}': {detail}")
         time.sleep(self.cfg["wifi_settle_s"])
         for _ in range(self.cfg["hub_poll_tries"]):
             if self.hub_reachable(1.0):
                 return
             time.sleep(self.cfg["hub_poll_interval_s"])
-        msg = (f"Switched Wi-Fi to '{hub_ssid}' but the Hub at "
-               f"{self.cfg['hub_host']}:{self.cfg['hub_http_port']} did not answer.")
-        if not ok:
-            msg = f"Could not switch Wi-Fi to '{hub_ssid}': {detail}"
-        raise HelperError(502, "hub_unreachable", msg)
+        raise HelperError(502, "hub_unreachable",
+                          f"Switched Wi-Fi to '{hub_ssid}' but the Hub at "
+                          f"{self.cfg['hub_host']}:{self.cfg['hub_http_port']} did not answer.")
 
     def connect_adb(self) -> None:
         rc, out, err = self.adb("connect", self.adb_target, device=False)
@@ -578,12 +618,12 @@ class Helper:
         return v
 
     def _req_str(self, body: dict, key: str, default: str) -> str:
-        v = body.get(key, default)
+        v = body.get(key)
         if v is None:
-            v = default
+            return default
         if not isinstance(v, str):
             raise HelperError(400, "bad_request", f"{key} must be a string.")
-        return v.strip()
+        return v.strip() or default
 
     def sync(self, body: dict) -> dict:
         note = validate_note(body.get("note"))
@@ -601,6 +641,7 @@ class Helper:
             ts = make_timestamp()
             dest = unique_backup_dir(self.backups, ts)
             dest.mkdir(parents=True)
+            ok = False
             try:
                 for remote in (HUB_BLOCKS, HUB_JAVA):
                     rc, out, err = self.adb("pull", remote, str(dest))
@@ -616,7 +657,11 @@ class Helper:
                 pushed, push_error = False, None
                 if push:
                     pushed, push_error = self._push(auto_wifi, hub_ssid, internet_ssid)
+                ok = True
             finally:
+                if not ok:  # a failed or partial pull must not push good backups out
+                    with contextlib.suppress(OSError):
+                        _rmtree(dest)
                 self._prune_backups()
             record.update({
                 "success": True,
@@ -747,7 +792,9 @@ class Helper:
                 if existing is None:
                     missing_dirs.add(rdir)
                     continue
-                clashes += [new for _, d, _, new in plan if d == rdir and new in existing]
+                # The Hub's /sdcard is case-insensitive, so Test_X and test_X clash.
+                existing_lower = {e.lower() for e in existing}
+                clashes += [new for _, d, _, new in plan if d == rdir and new.lower() in existing_lower]
             if clashes:
                 raise HelperError(
                     409, "name_collision",
@@ -868,7 +915,7 @@ class Handler(BaseHTTPRequestHandler):
             n = int(length) if length is not None else 0
         except ValueError:
             raise HelperError(400, "bad_request", "Bad Content-Length.")
-        if n > MAX_BODY:
+        if n < 0 or n > MAX_BODY:
             raise HelperError(400, "bad_request", "Request body is too large.")
         raw = self.rfile.read(n) if n else b""
         if not raw:

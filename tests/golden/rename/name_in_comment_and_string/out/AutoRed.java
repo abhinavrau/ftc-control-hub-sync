@@ -7,6 +7,6 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 @Autonomous(name = "Restored_a1c2d3e Auto Red")
 public class Restored_a1c2d3e_AutoRed extends LinearOpMode {
     public void runOpMode() {
-        telemetry.addData("opmode", "Restored_a1c2d3e_AutoRed");
+        telemetry.addData("opmode", "AutoRed");
     }
 }

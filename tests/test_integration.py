@@ -351,6 +351,19 @@ def test_partial_pull_refused(client, hub, robot_repo, fault):
     assert git(robot_repo, "status", "--porcelain") == ""
 
 
+def test_failed_syncs_do_not_push_out_good_backups(start_helper, hub, tmp_path):
+    client, _ = start_helper(backup_keep=2)
+    seed(hub)
+    good = []
+    for i in range(2):
+        hub.put("/sdcard/FIRST/blocks/Counter.blk", f"<xml>{i}</xml>")
+        good.append(client.sync(note=f"good {i}")[1]["timestamp"])
+    hub.set(fail_pull=["java"])
+    for _ in range(3):
+        assert client.sync(note="fails")[0] == 502
+    assert sorted(p.name for p in (tmp_path / "backups").iterdir()) == sorted(good)
+
+
 def test_hub_down_without_auto_wifi(client, hub, robot_repo):
     hub.down()
     before = head(robot_repo)
@@ -699,3 +712,59 @@ def test_main_entry_point_serves(tmp_path, make_config):
     finally:
         proc.terminate()
         proc.wait(10)
+
+
+def test_restore_collision_is_case_insensitive(client, hub, synced):
+    hub.put("/sdcard/FIRST/blocks/test_BlueClose.blk", "<xml>older restore</xml>")
+    snap = hub.snapshot()
+    status, payload = client.post("/restore", {"commitHash": synced, "newName": "Test", "files": ["blocks/BlueClose.blk"]})
+    assert status == 409 and payload["collisions"] == ["Test_BlueClose.blk"]
+    assert hub.snapshot() == snap
+
+
+def test_restore_keeps_hardware_names(client, hub, robot_repo):
+    hub.put(f"{TEAMCODE}/Lift.java", 'package org.firstinspires.ftc.teamcode;\n'
+            'public class Lift { Lift(com.qualcomm.robotcore.hardware.HardwareMap hw) {'
+            ' hw.get(com.qualcomm.robotcore.hardware.DcMotor.class, "Lift"); } }\n')
+    commit = client.sync(note="lift")[1]["commitHash"]
+    status, _ = client.post("/restore", {"commitHash": commit, "newName": "R8", "files": [f"{JAVA_DIR}/Lift.java"]})
+    assert status == 200
+    text = hub.read(f"{TEAMCODE}/R8_Lift.java")
+    assert "public class R8_Lift" in text and '"Lift"' in text
+
+
+def test_empty_ssid_falls_back_to_config(client, hub):
+    seed(hub)
+    hub.down()
+    status, payload = client.sync(autoWifi=True, hubSsid="")
+    assert status == 200, payload
+    assert hub.wifi_log() == [expected_wifi(hub.hub_ssid)]
+
+
+def test_negative_content_length_rejected(client):
+    import http.client
+    import json
+    conn = http.client.HTTPConnection("127.0.0.1", client.port, timeout=10)
+    conn.putrequest("POST", "/sync")
+    conn.putheader("X-FTC-Token", TOKEN)
+    conn.putheader("Content-Length", "-1")
+    conn.endheaders()
+    resp = conn.getresponse()
+    assert resp.status == 400 and json.loads(resp.read())["code"] == "bad_request"
+
+
+def test_relative_backups_dir_is_under_tool_root(make_config, tmp_path):
+    tool = tmp_path / "toolroot"
+    tool.mkdir()
+    cfg = lh.build_config(make_config(backups_dir="mybackups"), tool_root=tool)
+    assert cfg["backups_dir"] == tool / "mybackups"
+
+
+def test_wifi_switch_failure_reported_at_once(start_helper, hub):
+    client, _ = start_helper(hub_poll_tries=50, hub_poll_interval_s=0.2)
+    hub.down()
+    hub.set(wifi_fail=True)
+    t0 = time.time()
+    status, payload = client.sync(autoWifi=True)
+    assert status == 502 and "Could not switch Wi-Fi" in payload["error"]
+    assert time.time() - t0 < 5
