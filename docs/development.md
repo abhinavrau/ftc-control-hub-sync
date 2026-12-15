@@ -1,0 +1,77 @@
+# Development and testing
+
+For anyone changing this tool. Students using it only need the
+[README](../README.md).
+
+## Run the tests
+
+```
+python3 -m pip install pytest
+python3 -m pytest
+```
+
+No Control Hub is needed. The tests fake the Hub at the three places the
+helper touches it: a fake `adb` backed by a temp folder playing `/sdcard`, a
+local TCP listener playing the Hub's port 8080, and fake `netsh`,
+`networksetup` and `nmcli` that log their arguments and turn the fake Hub on
+or off. Git is real, with a local bare repo as `origin`.
+
+```mermaid
+flowchart LR
+    T["pytest"] --> H["local_helper.py<br/>(real code)"]
+    H --> A["fake adb<br/>temp folder = /sdcard"]
+    H --> P["fake port 8080<br/>listener"]
+    H --> W["fake netsh / networksetup / nmcli"]
+    H --> G["real git<br/>+ local bare origin"]
+    E["Playwright Chromium<br/>+ extension"] --> H
+```
+
+* `tests/test_unit.py`: validation, timestamps, backup pruning, the Java
+  renamer (golden files in `tests/golden/rename/`).
+* `tests/test_integration.py`: the helper over real HTTP against the fake Hub,
+  one test or more per acceptance-checklist item.
+* `tests/test_hub_smoke.py`: runs the real-Hub script against the fake Hub.
+* `tests/test_extension.py`: loads the extension in Chromium with Playwright
+  and drives the popup against the helper and fake Hub (badges, token field,
+  sync, restore picker and confirm, 401 and 409 messages, popup closed
+  mid-sync). It also fails on any Chrome manifest warning. Skipped unless
+  Playwright is installed; needs port 47821 free:
+
+  ```
+  python3 -m pip install playwright
+  python3 -m playwright install chromium
+  python3 -m pytest tests/test_extension.py
+  ```
+* `tests/test_recordings.py`: checks the fake adb against output recorded from
+  a real Hub (skips until the first real-Hub session).
+
+CI runs the suite on Windows, macOS and Ubuntu, plus Fedora in a container.
+A separate Ubuntu job runs the extension tests and `web-ext lint` (Firefox's
+manifest checker). The Firefox popup itself is checked by hand; see
+[`extension/FIREFOX_CHECKLIST.md`](../extension/FIREFOX_CHECKLIST.md).
+
+Every pull request also gets an automatic Claude code review
+(`.github/workflows/claude-code-review.yml`).
+
+## Real-Hub session
+
+With the laptop on the Hub's Wi-Fi and a throwaway robot repo (never the
+team's real one):
+
+```
+python3 scripts/hub_smoke.py --robot-repo ~/zz-throwaway-robot
+```
+
+It backs up the Hub's `/sdcard/FIRST` to `hub-backups/` first, records adb
+output into `tests/recordings/` (commit those), checks the folder layout, runs
+a sync and restore round trip with `ZZTest_` files, and deletes them at the
+end. Add `--wifi --hub-ssid ... --internet-ssid ...` to test Wi-Fi switching,
+or `--keep-restored` to leave the restored OpMode for the OnBot Java Build and
+Driver Station checks (then `--cleanup-only`). It prints the manual checks at
+the end.
+
+## README screenshots
+
+The popup pictures in `docs/images/` were taken in headless Chromium with
+Playwright, using the same fake Hub and helper fixtures as
+`tests/test_extension.py`, at 2x scale. Retake them if the popup's look changes.
