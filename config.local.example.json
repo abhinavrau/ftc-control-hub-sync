@@ -1,0 +1,10 @@
+{
+    "helper_token": "REPLACE_ME_with_32+_random_characters",
+    "code_repo_path": "C:/Users/student/robotics/team-robot-code",
+    "auto_wifi": false,
+    "hub_ssid": "FTC-12345-RC",
+    "internet_ssid": "TeamHotspot_5G",
+    "macos_wifi_device": "en0",
+    "auto_push": false,
+    "backup_keep": 20
+}
