@@ -1,0 +1,12 @@
+{
+  "kind": "pull_missing",
+  "recordedAt": "2026-12-16T18:49:13",
+  "argv": [
+    "pull",
+    "/sdcard/FIRST/ZZTest_missing",
+    "<tmp>/pull"
+  ],
+  "returncode": 1,
+  "stdout": "",
+  "stderr": "adb: error: remote object '/sdcard/FIRST/ZZTest_missing' does not exist"
+}

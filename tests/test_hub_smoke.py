@@ -36,7 +36,7 @@ def test_hub_smoke_full_session(hub, robot_repo, tmp_path):
     assert (backups[0] / "FIRST" / "blocks" / "TeamAuto.blk").exists()
     assert (tmp_path / "rec" / "layout.txt").exists()
     assert hub.files() == before  # every ZZTest_ file was cleaned up
-    assert check_dir(hub, tmp_path / "rec", tmp_path) == 9
+    assert check_dir(hub, tmp_path / "rec", tmp_path) == 10
 
 
 def test_hub_smoke_keep_then_cleanup(hub, robot_repo, tmp_path):
@@ -53,3 +53,18 @@ def test_hub_smoke_stops_when_hub_missing(hub, robot_repo, tmp_path):
     proc = run_smoke(hub, robot_repo, tmp_path)
     assert proc.returncode == 1
     assert "Stopped before touching the Hub" in proc.stdout
+
+
+def test_hub_smoke_reconnects_stale_link(hub, robot_repo, tmp_path):
+    hub.set(offline=True)
+    proc = run_smoke(hub, robot_repo, tmp_path, "--record-only")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "[PASS] adb connect" in proc.stdout
+
+
+def test_hub_smoke_stuck_offline_stops_cleanly(hub, robot_repo, tmp_path):
+    hub.set(offline_sticky=True)
+    proc = run_smoke(hub, robot_repo, tmp_path, "--record-only")
+    assert proc.returncode == 1
+    assert "turn the Hub off and on" in proc.stdout
+    assert not (tmp_path / "out").exists() or not any((tmp_path / "out").iterdir())

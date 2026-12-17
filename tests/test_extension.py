@@ -151,7 +151,7 @@ def set_token(page, token: str = TOKEN) -> None:
 
 def seed(hub) -> None:
     hub.put("/sdcard/FIRST/blocks/BlueClose.blk", "<xml>blue close</xml>")
-    hub.put("/sdcard/FIRST/blocks/BlueClose.blk.js", "// generated")
+    hub.put("/sdcard/FIRST/blocks/BlueClose.js", "// generated")
     hub.put(f"{TEAMCODE}/AutoBlue.java", OPMODE)
 
 
@@ -278,7 +278,7 @@ def test_restore_picker_inline_confirm_and_collision(helper_on_47821, hub, robot
     expect(page.locator("#restorePrefixInput")).to_have_value(f"Restored_{short}")
 
     boxes = page.locator("#fileList input[type=checkbox]")
-    expect(boxes).to_have_count(2)  # BlueClose.blk and AutoBlue.java; .blk.js is not restorable
+    expect(boxes).to_have_count(2)  # BlueClose.blk and AutoBlue.java; its .js travels with the .blk
     assert [g.inner_text() for g in page.locator(".file-group").all()] == ["Blocks", "Java"]
     assert not any(b.is_checked() for b in boxes.all())
     expect(page.locator("#restoreBtn")).to_be_disabled()
@@ -303,9 +303,10 @@ def test_restore_picker_inline_confirm_and_collision(helper_on_47821, hub, robot
 
     page.click("#restoreBtn")
     page.click("#restoreConfirmBtn")
-    expect(page.locator("#logConsole")).to_contain_text("Restored 2 files", timeout=20000)
+    expect(page.locator("#logConsole")).to_contain_text("Restored 3 files", timeout=20000)
     expect(page.locator("#logConsole")).to_contain_text("Java class names were updated")
     assert f"Restored_{short}_BlueClose.blk" in hub.files("/sdcard/FIRST/blocks")
+    assert f"Restored_{short}_BlueClose.js" in hub.files("/sdcard/FIRST/blocks")
     restored = hub.read(f"{TEAMCODE}/Restored_{short}_AutoBlue.java")
     assert f"public class Restored_{short}_AutoBlue" in restored
 

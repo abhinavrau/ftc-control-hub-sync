@@ -1,0 +1,11 @@
+{
+  "kind": "connect_again",
+  "recordedAt": "2026-12-16T18:49:12",
+  "argv": [
+    "connect",
+    "<target>"
+  ],
+  "returncode": 0,
+  "stdout": "already connected to 192.168.43.1:5555",
+  "stderr": ""
+}

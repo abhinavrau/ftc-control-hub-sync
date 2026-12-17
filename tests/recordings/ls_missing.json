@@ -1,0 +1,13 @@
+{
+  "kind": "ls_missing",
+  "recordedAt": "2026-12-16T18:49:13",
+  "argv": [
+    "shell",
+    "ls",
+    "-1",
+    "/sdcard/FIRST/ZZTest_missing"
+  ],
+  "returncode": 1,
+  "stdout": "",
+  "stderr": "ls: /sdcard/FIRST/ZZTest_missing: No such file or directory"
+}

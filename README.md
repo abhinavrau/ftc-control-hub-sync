@@ -72,7 +72,7 @@ sequenceDiagram
     You->>Ext: Write a note, pick a test status, click Sync
     Ext->>Helper: Sync request
     Helper->>Hub: Is the Hub there?
-    Helper->>Hub: adb pull blocks/ and java/
+    Helper->>Hub: adb pull blocks/ and java/src/
     Hub-->>Helper: All your programs
     Helper->>Repo: Copy files in and commit "note - status"
     opt Push to GitHub is ticked
@@ -324,6 +324,7 @@ passwords. Wi-Fi switching is off by default.
 | **Token not set** | Paste the token in the popup's Settings (Setup Step 6). |
 | **Token mismatch** | The token in Settings doesn't match `helper_token` in `config.local.json`. Copy it again. |
 | **Hub: Offline** | Join the Hub's Wi-Fi, and make sure the Hub is powered on. |
+| **reports it as not ready** or **device offline** | The laptop's link to the Hub went stale (the Wi-Fi dropped or the Hub restarted). Turn the Hub off and on, rejoin its Wi-Fi, and sync again. |
 | **No changes on the Hub** | Nothing changed since your last sync, so there's nothing new to save. That's fine. |
 | **Push to GitHub failed** | Your code is still saved on the laptop. Get on internet Wi-Fi, then push from a terminal, or sync again with Push ticked. |
 | **Names already exist on the Hub** | A restore with that prefix was already done. Pick a different prefix. |
@@ -337,7 +338,8 @@ error. Show it to a mentor.
 
 * ❌ Overwrite a program on the Hub. Restores always use a new name.
 * ❌ Commit a half-copied backup. If any copy fails, nothing is committed.
-* ❌ Touch other files in your robot repo. It only commits `blocks/` and `java/`.
+* ❌ Touch other files in your robot repo. It only commits your programs in
+  `blocks/` and `java/src/`.
 * ❌ Listen to other computers. The helper only accepts connections from your
   own laptop, and it only does anything when the extension sends the right token.
 

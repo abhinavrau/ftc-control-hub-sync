@@ -77,6 +77,11 @@ public class ZZTest_ProbeHelper {
 }
 """
 PROBE_BLK = '<xml xmlns="https://developers.google.com/blockly/xml"></xml>\n'
+PROBE_JS = "// IDENTIFIERS_USED=\n\nfunction runOpMode() {\n}\n"
+# What a real Hub keeps beside the programs (seen on the first real-Hub
+# session). Sync skips these; anything else unexpected is reported.
+KNOWN_BLOCKS_EXTRAS = {"clipboard.xml", "projectslock"}
+KNOWN_JAVA_EXTRAS = {"build", "control", "lib", "srcBackups", "status", "templates"}
 
 
 class Session:
@@ -129,8 +134,11 @@ class Session:
         first_line = (out or err).splitlines()[0] if (out or err) else ""
         if not self.result("adb installed", rc == 0, first_line):
             return False
-        rc, out, err = self.adb("connect", self.target, device=False)
-        return self.result("adb connect", "connected to" in out + err, (out + err).strip())
+        outcome, detail = lh.adb_connect(self.adb_path, self.target, 120,
+                                         log=lambda m: print("    " + m, flush=True))
+        if outcome == "offline":
+            detail += " (turn the Hub off and on, rejoin its Wi-Fi, and run again)"
+        return self.result("adb connect", outcome == "ok", detail.strip())
 
     def safety_backup(self) -> bool:
         self.step("1. Safety backup of /sdcard/FIRST")
@@ -138,6 +146,8 @@ class Session:
         dest.mkdir(parents=True)
         rc, out, err = self.adb("pull", "/sdcard/FIRST", str(dest))
         ok = rc == 0 and (dest / "FIRST").is_dir()
+        if not ok:
+            shutil.rmtree(dest, ignore_errors=True)
         return self.result("pulled /sdcard/FIRST", ok, str(dest) if ok else (out + err))
 
     def record(self) -> None:
@@ -153,6 +163,7 @@ class Session:
             ("version", ["version"], False),
             ("connect", ["connect", self.target], False),
             ("connect_again", ["connect", self.target], False),
+            ("get_state", ["get-state"], True),
             ("pull_dir", ["pull", "/sdcard/FIRST/blocks", str(tmp / "pull")], True),
             ("pull_missing", ["pull", missing, str(tmp / "pull")], True),
             ("push_file", ["push", str(local_blk), rec_blk], True),
@@ -181,13 +192,19 @@ class Session:
         rc, out, err = self.shell("ls", "-R", "/sdcard/FIRST/blocks", "/sdcard/FIRST/java")
         (self.recordings / "layout.txt").write_text(out + ("\n" + err if err else "") + "\n", encoding="utf-8")
         rc_b, blocks, _ = self.shell("ls", "-1", "/sdcard/FIRST/blocks")
-        others = [n for n in blocks.splitlines() if n.strip() and not n.endswith(".blk")]
-        self.result("blocks/ holds only .blk files", not others,
+        names = [n.strip() for n in blocks.splitlines() if n.strip()]
+        others = [n for n in names if not n.endswith(lh.BLOCKS_KEEP_SUFFIXES) and n not in KNOWN_BLOCKS_EXTRAS]
+        self.result("blocks/ holds only .blk, .js and known Hub files", not others,
                     "also found: " + ", ".join(others) if others else "")
+        lonely = [n for n in names if n.endswith(".blk") and n[:-4] + ".js" not in names]
+        if lonely:
+            print("  note: no .js beside " + ", ".join(lonely))
         rc_j, java, _ = self.shell("ls", "-1", "/sdcard/FIRST/java")
-        beside = [n for n in java.splitlines() if n.strip() and n.strip() != "src"]
-        self.result("java/ holds only src/", not beside,
-                    "also found: " + ", ".join(beside) + " (consider pulling java/src only)" if beside else "")
+        names = [n.strip() for n in java.splitlines() if n.strip()]
+        self.result("java/ has src/", "src" in names)
+        beside = [n for n in names if n != "src" and n not in KNOWN_JAVA_EXTRAS]
+        self.result("java/ holds only src/ and known Hub folders", not beside,
+                    "also found: " + ", ".join(beside) if beside else "")
 
     def start_helper(self, auto_wifi: bool = False):
         cfg = lh.build_config({
@@ -227,35 +244,52 @@ class Session:
     def sync_round_trip(self, srv, token) -> None:
         self.step("4. Sync round trip")
         probe = "/sdcard/FIRST/blocks/ZZTest_Probe.blk"
+        probe_js = "/sdcard/FIRST/blocks/ZZTest_Probe.js"
         self.hub_push(probe, PROBE_BLK)
+        self.hub_push(probe_js, PROBE_JS)
         status, payload = self.call(srv, token, "POST", "/sync",
                                     {"note": "ZZTest probe added", "status": "untested draft", "push": False, "autoWifi": False})
         self.result("sync with probe", status == 200 and payload.get("committed"), json.dumps(payload))
-        self.result("probe in commit", "blocks/ZZTest_Probe.blk" in self.git("ls-files", "blocks"))
+        tracked = self.git("ls-files", "blocks", "java").splitlines()
+        self.result("probe .blk and .js in commit",
+                    "blocks/ZZTest_Probe.blk" in tracked and "blocks/ZZTest_Probe.js" in tracked)
+        extras = [t for t in tracked if not lh.keep_in_repo(t)]
+        self.result("commit holds only programs and java/src", not extras, ", ".join(extras[:10]))
         self.shell("rm", "-f", probe)
+        self.shell("rm", "-f", probe_js)
         status, payload = self.call(srv, token, "POST", "/sync",
                                     {"note": "ZZTest probe removed", "status": "untested draft", "push": False, "autoWifi": False})
         self.result("sync after delete", status == 200 and payload.get("committed"), json.dumps(payload))
-        self.result("probe deleted in commit", "blocks/ZZTest_Probe.blk" not in self.git("ls-files", "blocks"))
+        tracked = self.git("ls-files", "blocks").splitlines()
+        self.result("probe deleted in commit",
+                    "blocks/ZZTest_Probe.blk" not in tracked and "blocks/ZZTest_Probe.js" not in tracked)
 
     def restore_round_trip(self, srv, token) -> None:
         self.step("5. Restore round trip")
         stamp = f"// smoke run {lh.make_timestamp()}\n"  # new content each run, so the sync commits
         self.hub_push(f"{TEAMCODE}/ZZTest_ProbeOp.java", PROBE_OPMODE + stamp)
         self.hub_push(f"{TEAMCODE}/ZZTest_ProbeHelper.java", PROBE_HELPER)
+        self.hub_push("/sdcard/FIRST/blocks/ZZTest_ProbeBlocks.blk", PROBE_BLK)
+        self.hub_push("/sdcard/FIRST/blocks/ZZTest_ProbeBlocks.js", PROBE_JS)
         status, payload = self.call(srv, token, "POST", "/sync",
                                     {"note": "ZZTest probe opmode", "status": "untested draft", "push": False, "autoWifi": False})
         if not self.result("sync with probe OpMode", status == 200 and payload.get("commitHash"), json.dumps(payload)):
             return
         commit = payload["commitHash"]
         java_dir = "java/src/org/firstinspires/ftc/teamcode"
-        files = [f"{java_dir}/ZZTest_ProbeOp.java", f"{java_dir}/ZZTest_ProbeHelper.java"]
+        files = [f"{java_dir}/ZZTest_ProbeOp.java", f"{java_dir}/ZZTest_ProbeHelper.java",
+                 "blocks/ZZTest_ProbeBlocks.blk"]
         prefix = f"ZZTest_R{commit}"
         body = {"commitHash": commit, "newName": prefix, "files": files, "autoWifi": False}
         status, payload = self.call(srv, token, "POST", "/restore", body)
         self.result("restore", status == 200, json.dumps(payload))
-        for f in payload.get("restoredFiles", []):
-            self.created_on_hub.add(f"{TEAMCODE}/{f}")
+        restored_names = payload.get("restoredFiles", [])
+        for f in restored_names:
+            folder = "/sdcard/FIRST/blocks" if f.endswith((".blk", ".js")) else TEAMCODE
+            self.created_on_hub.add(f"{folder}/{f}")
+        self.result("Blocks .js restored with its .blk",
+                    f"{prefix}_ZZTest_ProbeBlocks.js" in restored_names
+                    and self.hub_exists(f"/sdcard/FIRST/blocks/{prefix}_ZZTest_ProbeBlocks.js"))
         restored = f"{TEAMCODE}/{prefix}_ZZTest_ProbeOp.java"
         rc, text, _ = self.shell("cat", restored)
         self.result("renamed class on Hub", rc == 0 and f"class {prefix}_ZZTest_ProbeOp" in text

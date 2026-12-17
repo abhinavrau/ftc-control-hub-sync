@@ -1,0 +1,12 @@
+{
+  "kind": "pull_dir",
+  "recordedAt": "2026-12-16T18:49:13",
+  "argv": [
+    "pull",
+    "/sdcard/FIRST/blocks",
+    "<tmp>/pull"
+  ],
+  "returncode": 0,
+  "stdout": "",
+  "stderr": "/sdcard/FIRST/blocks/: 57 files pulled, 0 skipped. 0.7 MB/s (510592 bytes in 0.687s)"
+}

@@ -35,8 +35,8 @@ or `moz-extension://` page. Both POSTs need the `X-FTC-Token` header.
 | --- | --- |
 | `GET /status` | Helper online, Hub reachable, busy, and the last operation's result. |
 | `GET /commits` | Last 15 commits of the robot repo. |
-| `GET /commits/<hash>/files` | The `.blk` and `.java` files that commit can restore. |
-| `POST /sync` | Pull blocks/ and java/ from the Hub, commit `"<note> - <status>"`, optionally push. |
+| `GET /commits/<hash>/files` | The `.blk` and `.java` files that commit can restore (a program's `.js` is not listed; it travels with its `.blk`). |
+| `POST /sync` | Pull `blocks/` and `java/src/` from the Hub, commit `"<note> - <status>"`, optionally push. |
 | `POST /restore` | Push the picked files from a commit back to the Hub as `<prefix>_<name>`, renaming Java classes. |
 
 Errors always look like
@@ -50,8 +50,16 @@ message.
 
 * If either adb pull fails, nothing is committed.
 * Files deleted on the Hub are deleted in the commit.
-* Only `blocks/` and `java/` are committed; other files in the robot repo,
-  staged or not, are left alone. `backups/` lives outside the robot repo.
+* Only programs are committed: the `.blk` and `.js` files at the top of
+  `blocks/`, and `java/src/` minus `*.tmp` files. The Hub's other files are
+  skipped: `clipboard.xml` and `projectslock/` in `blocks/`, and `build/`,
+  `lib/`, `srcBackups/` and the rest of `java/`, which are never pulled.
+* Other files in the robot repo, staged or not, are left alone. `backups/`
+  lives outside the robot repo.
+* Before pulling, the helper checks that adb's link to the Hub works
+  (`adb get-state`). A stale link left after the Wi-Fi drops or the Hub
+  restarts ("device offline") is reconnected once; if it is still offline,
+  sync stops with `adb_failed` and asks you to restart the Hub.
 * No Hub changes means `committed: false` and no empty commit.
 * A failed push still returns 200 with `pushed: false` and `pushError`, since
   the local commit is safe.
@@ -61,7 +69,9 @@ message.
 ## What restore guarantees
 
 * Only the picked files, only from `blocks/` and `java/src/`, each to its
-  matching Hub folder.
+  matching Hub folder. A picked `.blk` brings its `.js` from the same commit,
+  under the same new name, because the Hub runs a Blocks program from its
+  `.js`. The `.js` does not mention the program's name, so it needs no edits.
 * If any target name already exists on the Hub, nothing is pushed (409
   `name_collision`).
 * Every restored class `X` becomes `<prefix>_X` in the code and comments of

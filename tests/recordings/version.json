@@ -1,0 +1,10 @@
+{
+  "kind": "version",
+  "recordedAt": "2026-12-16T18:49:12",
+  "argv": [
+    "version"
+  ],
+  "returncode": 0,
+  "stdout": "Android Debug Bridge version 1.0.41\nVersion 37.0.3-16887417\nInstalled as /opt/homebrew/bin/adb\nRunning on Darwin 24.5.0 (arm64)",
+  "stderr": ""
+}

@@ -42,6 +42,13 @@ DEFAULT_CONFIG_PATH = TOOL_ROOT / "config.local.json"
 STATUSES = ("tested on bot", "compiles only", "untested draft")
 HUB_BLOCKS = "/sdcard/FIRST/blocks"
 HUB_JAVA = "/sdcard/FIRST/java"
+HUB_JAVA_SRC = HUB_JAVA + "/src"
+# A real Hub's blocks/ holds X.blk (the program) and X.js (what the Hub runs,
+# generated from X.blk), plus Hub bookkeeping such as clipboard.xml and a
+# projectslock/ folder. java/ holds src/ beside build output, libraries and the
+# Hub's own srcBackups/, so only java/src is pulled.
+BLOCKS_KEEP_SUFFIXES = (".blk", ".js")
+SRC_SKIP_SUFFIXES = (".tmp",)  # e.g. <uuid>.mtpmgr.tmp left by the Hub's file manager
 
 HASH_RE = re.compile(r"^[0-9a-f]{4,40}$")
 NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,29}$")
@@ -421,6 +428,51 @@ def count_files(path: Path) -> int:
     return sum(1 for p in path.rglob("*") if p.is_file())
 
 
+def keep_in_repo(rel: str) -> bool:
+    """Whether a pulled file (repo-relative, like blocks/X.blk) belongs in the commit."""
+    parts = rel.split("/")
+    if parts[0] == "blocks":
+        return len(parts) == 2 and parts[1].endswith(BLOCKS_KEEP_SUFFIXES)
+    if parts[:2] == ["java", "src"]:
+        return len(parts) > 2 and not parts[-1].endswith(SRC_SKIP_SUFFIXES)
+    return False
+
+
+def adb_connect(adb_path: str, target: str, timeout: float, log=None) -> tuple[str, str]:
+    """Connect adb to the Hub and check the link really works.
+
+    adb can answer "already connected" for a link that died when the Wi-Fi
+    dropped or the Hub restarted; every later command then fails with "device
+    offline". So after connecting, ask for the device state, and if it is not
+    "device", disconnect and connect once more.
+
+    Returns (outcome, detail). outcome is "ok", "no_adb", "refused" or "offline".
+    """
+    def run(*args: str) -> tuple[int, str]:
+        rc, out, err = run_cmd([adb_path, *args], timeout=timeout)
+        return rc, _combined(out, err)
+
+    def ready() -> tuple[bool, str]:
+        rc, text = run("-s", target, "get-state")
+        return rc == 0 and text.strip() == "device", text
+
+    detail = ""
+    for attempt in range(2):
+        rc, text = run("connect", target)
+        if rc in (124, 126, 127):
+            return "no_adb", text
+        if "connected to" not in text:
+            return "refused", text or f"exit {rc}"
+        ok, detail = ready()
+        if ok:
+            return "ok", text
+        if attempt == 0:
+            if log:
+                log(f"adb lists the Hub but it is not ready ({detail or 'no state'}); reconnecting")
+            run("disconnect", target)
+    return "offline", detail
+
+
 # --------------------------------------------------------------------------
 # The helper
 # --------------------------------------------------------------------------
@@ -544,18 +596,24 @@ class Helper:
                           f"{self.cfg['hub_host']}:{self.cfg['hub_http_port']} did not answer.")
 
     def connect_adb(self) -> None:
-        rc, out, err = self.adb("connect", self.adb_target, device=False)
-        text = _combined(out, err)
-        if rc in (124, 126, 127):
+        outcome, text = adb_connect(self.cfg["adb_path"], self.adb_target,
+                                    self.cfg["command_timeout_s"], log=self.log)
+        if outcome == "no_adb":
             raise HelperError(502, "adb_failed",
                               f"{text}. Install Android Platform Tools or set adb_path in the config.")
-        if "connected to" in text:
+        if outcome == "ok":
             return
+        if outcome == "offline":
+            raise HelperError(
+                502, "adb_failed",
+                f"adb reaches the Hub at {self.adb_target} but reports it as not ready "
+                f"({text or 'offline'}), even after reconnecting. Turn the Hub off and on, "
+                "rejoin its Wi-Fi, and try again.")
         if not self.hub_reachable(0.8):
             raise HelperError(502, "hub_unreachable",
                               f"Cannot reach the Control Hub at {self.cfg['hub_host']}. "
                               "Join the Hub's Wi-Fi network and try again.")
-        raise HelperError(502, "adb_failed", f"adb connect {self.adb_target} failed: {text or f'exit {rc}'}")
+        raise HelperError(502, "adb_failed", f"adb connect {self.adb_target} failed: {text}")
 
     # ---- read-only endpoints -------------------------------------------
 
@@ -593,12 +651,16 @@ class Helper:
             raise HelperError(404, "unknown_commit", f"No commit {h} in the robot repo.")
         return out.strip()
 
-    def restorable_files(self, full_hash: str) -> list[dict]:
+    def _tree_paths(self, full_hash: str) -> list[str]:
         rc, out, err = self.git("ls-tree", "-r", "-z", "--name-only", full_hash,
                                 "--", "blocks", "java/src", "src/src", binary=True)
         if rc != 0:
             raise HelperError(500, "git_failed", f"git ls-tree failed: {err}")
-        paths = [p for p in out.decode("utf-8", "surrogateescape").split("\0") if p]
+        return [p for p in out.decode("utf-8", "surrogateescape").split("\0") if p]
+
+    def restorable_files(self, full_hash: str, paths: list[str] | None = None) -> list[dict]:
+        if paths is None:
+            paths = self._tree_paths(full_hash)
         blocks = [p for p in paths if p.startswith("blocks/") and p.endswith(".blk")]
         java = [p for p in paths if p.startswith("java/src/") and p.endswith(".java")]
         if not java:  # commits made before v1.1 kept /sdcard/FIRST/java under src/
@@ -643,16 +705,16 @@ class Helper:
             dest.mkdir(parents=True)
             ok = False
             try:
-                for remote in (HUB_BLOCKS, HUB_JAVA):
-                    rc, out, err = self.adb("pull", remote, str(dest))
-                    local = dest / remote.rsplit("/", 1)[1]
+                (dest / "java").mkdir()
+                for remote, into in ((HUB_BLOCKS, dest), (HUB_JAVA_SRC, dest / "java")):
+                    rc, out, err = self.adb("pull", remote, str(into))
+                    local = into / remote.rsplit("/", 1)[1]
                     if rc != 0 or not local.is_dir():
                         raise HelperError(
                             502, "adb_failed",
                             f"adb pull {remote} failed: {_combined(out, err) or f'exit {rc}'}. "
                             "Nothing was committed.")
-                files = count_files(dest)
-                self._mirror_into_repo(dest)
+                files = self._mirror_into_repo(dest)
                 committed, commit_hash, message = self._commit(f"{note} - {status}")
                 pushed, push_error = False, None
                 if push:
@@ -676,15 +738,28 @@ class Helper:
             self.log(f"Sync done: {files} files, committed={committed}, pushed={pushed}")
             return dict(record)
 
-    def _mirror_into_repo(self, pulled: Path) -> None:
+    def _mirror_into_repo(self, pulled: Path) -> int:
+        """Replace blocks/ and java/ in the robot repo with the kept pulled files.
+
+        Returns how many files were copied in.
+        """
+        copied = 0
         for name in ("blocks", "java"):
             target = self.repo / name
             try:
                 _rmtree(target)
-                shutil.copytree(pulled / name, target)
+                target.mkdir()
+                for src in sorted((pulled / name).rglob("*")):
+                    rel = src.relative_to(pulled).as_posix()
+                    if src.is_file() and keep_in_repo(rel):
+                        dst = self.repo / rel
+                        dst.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(src, dst)
+                        copied += 1
             except OSError as e:
                 raise HelperError(500, "git_failed",
                                   f"Could not update {target} in the robot repo: {e}") from e
+        return copied
 
     def _commit(self, message: str) -> tuple[bool, str | None, str | None]:
         tracked = self.git_ok("ls-files", "-z", "--", "blocks", "java", what="git ls-files")
@@ -752,11 +827,21 @@ class Helper:
 
         with self.operation("restore") as record:
             full = self.resolve_commit(raw_hash)
-            available = {f["path"] for f in self.restorable_files(full)}
+            tree = self._tree_paths(full)
+            available = {f["path"] for f in self.restorable_files(full, tree)}
             bad = [f for f in files if f not in available]
             if bad:
                 raise HelperError(400, "bad_request",
                                   "These files are not restorable from that commit: " + ", ".join(bad))
+            # A Blocks program runs from its generated .js, so it travels with
+            # its .blk; the .js does not name the program, so renaming the file
+            # is enough.
+            in_tree = set(tree)
+            for path in list(files):
+                if path.startswith("blocks/") and path.endswith(".blk"):
+                    js = path[:-len(".blk")] + ".js"
+                    if js in in_tree and js not in files:
+                        files.append(js)
 
             # Plan: (source path, remote dir, original file name, new file name)
             plan = []

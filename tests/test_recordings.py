@@ -25,8 +25,12 @@ def signature(kind: str, rc: int, text: str) -> tuple:
         return (rc, bool(re.search(r"\d+ files? pulled", text)))
     if kind == "push_file":
         return (rc, bool(re.search(r"1 file pushed", text)))
-    if kind in ("pull_missing", "ls_missing"):
+    if kind == "pull_missing":
+        return (rc != 0, "does not exist" in text)
+    if kind == "ls_missing":
         return (rc != 0, "No such file" in text)
+    if kind == "get_state":
+        return (rc, text.strip())
     if kind == "version":
         return (rc, "Android Debug Bridge" in text)
     return (rc,)
@@ -41,6 +45,7 @@ def replay_on_fake(hub, kind: str, tmp: Path) -> tuple[int, str]:
         "version": ["version"],
         "connect": ["connect", "127.0.0.1:5555"],
         "connect_again": ["connect", "127.0.0.1:5555"],
+        "get_state": ["-s", "x", "get-state"],
         "pull_dir": ["-s", "x", "pull", "/sdcard/FIRST/blocks", str(tmp / "pull")],
         "pull_missing": ["-s", "x", "pull", "/sdcard/FIRST/ZZTest_missing", str(tmp / "pull")],
         "push_file": ["-s", "x", "push", str(local), "/sdcard/FIRST/blocks/ZZTest_Record.blk"],

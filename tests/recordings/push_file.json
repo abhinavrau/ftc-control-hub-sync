@@ -1,0 +1,12 @@
+{
+  "kind": "push_file",
+  "recordedAt": "2026-12-16T18:49:13",
+  "argv": [
+    "push",
+    "<tmp>/ZZTest_Record.blk",
+    "/sdcard/FIRST/blocks/ZZTest_Record.blk"
+  ],
+  "returncode": 0,
+  "stdout": "",
+  "stderr": "<tmp>/ZZTest_Record.blk: 1 file pushed, 0 skipped. 0.7 MB/s (62 bytes in 0.000s)"
+}

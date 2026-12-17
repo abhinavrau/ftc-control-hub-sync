@@ -152,3 +152,25 @@ def test_renamer_ignores_identifier_substrings():
 def test_renamer_keeps_crlf():
     text = "public class A {\r\n  A() {}\r\n}\r\n"
     assert lh.rename_java_sources({"A.java": text}, "P")["A.java"] == "public class P_A {\r\n  P_A() {}\r\n}\r\n"
+
+
+# ---- what sync commits --------------------------------------------------------
+
+@pytest.mark.parametrize("rel,keep", [
+    ("blocks/Auto.blk", True),
+    ("blocks/Auto.js", True),
+    ("blocks/AUTO; MECANUM DRIVE .blk", True),
+    ("blocks/clipboard.xml", False),
+    ("blocks/projectslock/x", False),
+    ("blocks/sub/Auto.blk", False),
+    ("java/src/org/firstinspires/ftc/teamcode/Auto.java", True),
+    ("java/src/org/firstinspires/ftc/teamcode/notes.txt", True),
+    ("java/src/10fbed1b.mtpmgr.tmp", False),
+    ("java/src/jars/ce19.mtpmgr.tmp", False),
+    ("java/build/out.dex", False),
+    ("java/srcBackups/OnBot-build-1.zip", False),
+    ("java/lib/x.jar", False),
+    ("README.md", False),
+])
+def test_keep_in_repo(rel, keep):
+    assert lh.keep_in_repo(rel) is keep

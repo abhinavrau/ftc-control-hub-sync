@@ -1,0 +1,13 @@
+{
+  "kind": "ls_dir",
+  "recordedAt": "2026-12-16T18:49:13",
+  "argv": [
+    "shell",
+    "ls",
+    "-1",
+    "/sdcard/FIRST/blocks"
+  ],
+  "returncode": 0,
+  "stdout": "(mec) driveFunctions test.blk\n(mec) driveFunctions test.js\n7.26.blk\n7.26.js\n8.23.blk\n8.23.js\nAUTO; MECANUM DRIVE .blk\nAUTO; MECANUM DRIVE .js\nAUTO;TEST1;BIO.blk\nAUTO;TEST1;BIO.js\nColorSensorOpsMode.blk\nColorSensorOpsMode.js\nColorSimple.blk\nColorSimple.js\nConceptAprilTagEasy_jc.blk\nConceptAprilTagEasy_jc.js\nConceptAprilTagLocalization_jc.blk\nConceptAprilTagLocalization_jc.js\nConceptAprilTag_jc.blk\nConceptAprilTag_jc.js\nControl.blk\nControl.js\nDemoTeleop.blk\nDemoTeleop.js\nGardenAutoBlue.blk\nGardenAutoBlue.js\nGardenAutoRed.blk\nGardenAutoRed.js\nHelloMotor.blk\nHelloMotor.js\nLoadingAutoBlue.blk\nLoadingAutoBlue.js\nLoadingAutoRed.blk\nLoadingAutoRed.js\nLogGamepad.blk\nLogGamepad.js\nMOVE.blk\nMOVE.js\nMecanum Drive, precoded.blk\nMecanum Drive, precoded.js\nMecanum Filter test.blk\nMecanum Filter test.js\nMoving.blk\nMoving.js\nNerfRobotPrototype.blk\nNerfRobotPrototype.js\nU4_drivebase.blk\nU4_drivebase.js\nZZTest_Record.blk\nauto tuner.blk\nauto tuner.js\nclipboard.xml\nlogitech.blk\nlogitech.js\npinpoint1.blk\npinpoint1.js\nprojectslock\ntest.blk\ntest.js",
+  "stderr": ""
+}
