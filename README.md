@@ -70,20 +70,47 @@ sequenceDiagram
     participant GH as ☁️ GitHub
 
     You->>Ext: Write a note, pick a test status, click Sync
-    Ext->>Helper: Sync request
+    Ext->>Hub: Which Blocks program is open? Is it saved?
+    Ext->>Helper: Sync request for that program
     Helper->>Hub: Is the Hub there?
     Helper->>Hub: adb pull blocks/ and java/src/
-    Hub-->>Helper: All your programs
-    Helper->>Repo: Copy files in and commit "note - status"
+    Hub-->>Helper: Your programs
+    Helper->>Repo: Commit the open Blocks program + all Java<br/>as "LogGamepad: note - status"
     opt Push to GitHub is ticked
         Helper->>GH: git push
     end
-    Helper-->>Ext: Done, commit a70221c
-    Ext-->>You: ✅ Sync complete
+    Helper-->>Ext: Done
+    Ext-->>You: ✅ Sync complete at 7:43 PM
 ```
 
 If copying from the Hub fails partway, **nothing is committed**, so a
 half-copied mess never ends up in your history.
+
+### What gets backed up
+
+* **Blocks:** only the program open in the Hub's Blocks editor. Other Blocks
+  programs stay as they were in their last backup, so one person's sync never
+  sweeps up someone else's half-finished work.
+* **Java:** all of your OnBot Java code, every time. Java files use each
+  other, so they are saved together.
+* No Blocks program open (say you're in OnBot Java)? Then Sync backs up Java only.
+
+The popup tells you what it will save and how it compares with the last backup:
+
+```text
+Will back up: LogGamepad (Blocks) + all Java
+✓ LogGamepad: same as backup from Tue, Dec 16, 7:43 PM
+● All Java: changed since backup from Tue, Dec 16, 7:43 PM
+```
+
+**Forgot to click Save?** The Hub only has what you saved. When the open Blocks
+program has unsaved changes, an orange **● Not saved** label appears next to
+the editor's Save button, and the popup warns you before you sync. Click
+**Save** in the Blocks editor first, so the backup has your latest blocks.
+
+Each Blocks program is two files: `LogGamepad.blk` (your blocks) and
+`LogGamepad.js` (made by the editor when you save; it's what the robot runs).
+Both are backed up and restored together.
 
 <p align="center">
   <img src="docs/images/popup-synced.png" alt="The popup after a sync: the log says Sync complete. Commit a70221c: Tuned intake servo rest position - tested on bot (3 files pulled)" width="340">
@@ -93,20 +120,22 @@ half-copied mess never ends up in your history.
 
 Restoring **never overwrites** what's on the Hub. It copies the old files back
 under a new name, so the old and new versions sit side by side and you can
-test the old one.
+test the old one. Versions are listed by when they were synced, like
+**Tue, Dec 16, 7:43 PM**, and the new name starts with that date, so everyone
+can tell which copy is which.
 
 ```mermaid
 flowchart TD
-    A["Open 'Restore Historical Revision'"] --> B["Pick a snapshot<br/>(last 15 syncs)"]
+    A["Open 'Restore Historical Revision'"] --> B["Pick a version by date<br/>(last 15 syncs)"]
     B --> C["Tick the files you want back"]
-    C --> D["Choose a name prefix<br/>default: Restored_a70221c"]
+    C --> D["Choose a name prefix<br/>default: the version's date, like Dec16_743pm"]
     D --> E{"Any of those names<br/>already on the Hub?"}
     E -- "Yes" --> F["❌ Stop. Nothing is copied.<br/>Pick a different prefix."]
     E -- "No" --> G["✅ Copy files to the Hub<br/>with the new names"]
     G --> H["Java class names and OpMode names<br/>get the prefix too, so it still builds"]
 ```
 
-For example, restoring `AutoBlue.java` with the prefix `Restored_a70221c`
+For example, restoring `AutoBlue.java` with the prefix `Dec16_743pm`
 gives you:
 
 ```java
@@ -114,14 +143,21 @@ gives you:
 @Autonomous(name = "Auto Blue")
 public class AutoBlue extends LinearOpMode { ... }
 
-// After (the new file on the Hub: Restored_a70221c_AutoBlue.java)
-@Autonomous(name = "Restored_a70221c Auto Blue")
-public class Restored_a70221c_AutoBlue extends LinearOpMode { ... }
+// After (the new file on the Hub: Dec16_743pm_AutoBlue.java)
+@Autonomous(name = "Dec16_743pm Auto Blue")
+public class Dec16_743pm_AutoBlue extends LinearOpMode { ... }
 ```
 
 Your hardware-map names like `"leftDrive"` are left alone, so the restored
 OpMode still finds your motors. Build it in OnBot Java, and it shows up on the
-Driver Station as **Restored_a70221c Auto Blue**.
+Driver Station as **Dec16_743pm Auto Blue**.
+
+### Setting up a new Control Hub
+
+A new or wiped Hub has none of your programs. In the restore drawer, pick the
+newest version, click **Select all**, and tick **Keep original names**. Your
+programs go back on the Hub under their real names. This still never replaces
+anything: if any of those names is already on the Hub, nothing is copied.
 
 <p align="center">
   <img src="docs/images/popup-restore.png" alt="The restore drawer: a snapshot picked, AutoBlue.java ticked, prefix Restored_a70221c, and a yellow confirm box with Confirm and Cancel buttons" width="340">
@@ -276,7 +312,9 @@ from Step 3. Both badges at the top should turn green:
 1. Start the helper (`python3 scripts/local_helper.py`) if it isn't running.
 2. Join the Hub's Wi-Fi and code like normal. The **Open Hub Web** button
    takes you to the Hub's editor.
-3. When you reach a good stopping point, open the popup:
+3. When you reach a good stopping point, click **Save** in the editor, keep the
+   Blocks program you worked on open, and open the popup:
+   * Check the **Will back up** line names your program.
    * Pick a **Test Status**.
    * Write a short **Commit Note** saying what you changed, like
      `Slowed arm near the top`.
@@ -328,6 +366,9 @@ passwords. Wi-Fi switching is off by default.
 | **No changes on the Hub** | Nothing changed since your last sync, so there's nothing new to save. That's fine. |
 | **Push to GitHub failed** | Your code is still saved on the laptop. Get on internet Wi-Fi, then push from a terminal, or sync again with Push ticked. |
 | **Names already exist on the Hub** | A restore with that prefix was already done. Pick a different prefix. |
+| **● Not saved** in the Blocks editor | Click the editor's **Save** button. Sync backs up what's saved on the Hub. |
+| **Will back up: all Java** but you changed Blocks | Open your Blocks program in the Hub's Blocks editor, then reopen the popup. |
+| **Not found on the Hub** | The program was renamed or deleted, or never saved. Save it in the Blocks editor and sync again. |
 | **Busy** | Another sync or restore is still running. Wait for it to finish. |
 | The popup closed during a sync | That's normal when you click the Hub page. Reopen the popup and it shows the result. |
 
@@ -336,10 +377,12 @@ error. Show it to a mentor.
 
 ## What this tool never does
 
-* ❌ Overwrite a program on the Hub. Restores always use a new name.
+* ❌ Overwrite a program on the Hub. Restores use a new name, and even with
+  **Keep original names** nothing is copied if a name is already there.
 * ❌ Commit a half-copied backup. If any copy fails, nothing is committed.
 * ❌ Touch other files in your robot repo. It only commits your programs in
   `blocks/` and `java/src/`.
+* ❌ Save or change your blocks. It only reads whether they're saved.
 * ❌ Listen to other computers. The helper only accepts connections from your
   own laptop, and it only does anything when the extension sends the right token.
 

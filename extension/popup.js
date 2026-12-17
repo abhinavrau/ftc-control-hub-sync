@@ -11,6 +11,7 @@ const STATUS_TIMEOUT_MS = 2500;
 const PENDING_MAX_AGE_MS = 60 * 60 * 1000;
 const NAME_RE = /^[A-Za-z][A-Za-z0-9_]{0,29}$/;  // same rule as the helper's newName check
 const TEAMCODE = "org/firstinspires/ftc/teamcode/";
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 const ext = globalThis.browser ?? globalThis.chrome;
 const storage = ext.storage.local;
@@ -37,6 +38,14 @@ const el = {
   commitSelect: $("commitSelect"),
   fileList: $("fileList"),
   fileCount: $("fileCount"),
+  scopeText: $("scopeText"),
+  blocksStatus: $("blocksStatus"),
+  javaStatus: $("javaStatus"),
+  unsavedWarning: $("unsavedWarning"),
+  selectAllBtn: $("selectAllBtn"),
+  keepNamesCheck: $("keepNamesCheck"),
+  prefixGroup: $("prefixGroup"),
+  restoreBtnLabel: $("restoreBtnLabel"),
   restorePrefixInput: $("restorePrefixInput"),
   prefixError: $("prefixError"),
   restoreBtn: $("restoreBtn"),
@@ -55,6 +64,11 @@ const state = {
   running: null,        // "sync" | "restore" while this popup waits for its own request
   recovering: null,     // {kind, startedAt}: an operation started before the popup last closed
   commitFiles: [],      // [{path, kind}] for the picked commit
+  commits: [],          // [{hash, time, message}] in the restore list
+  editor: undefined,    // {program, dirty} for the open Blocks program; null if none; undefined until checked
+  hubStatus: null,      // POST /hub-status answer for state.editor's program
+  hubStatusKey: null,   // which program hubStatus is for
+  hubStatusSeq: 0,
   filesLoadSeq: 0,
 };
 
@@ -79,6 +93,27 @@ function setSpinner(button, on) {
 
 function plural(n, word) {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
+}
+
+// "Tue, Dec 16, 7:43 PM" for a commit time in seconds.
+function formatTime(seconds) {
+  if (!seconds) return "an unknown time";
+  return new Date(seconds * 1000).toLocaleString(undefined, {
+    weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+  });
+}
+
+// "Dec16_743pm": a restore prefix students can read, also valid as a Java name.
+function datePrefix(seconds) {
+  const d = new Date(seconds * 1000);
+  const h = d.getHours() % 12 || 12;
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  return `${MONTHS[d.getMonth()]}${d.getDate()}_${h}${mm}${d.getHours() < 12 ? "am" : "pm"}`;
+}
+
+function commitLabel(hash) {
+  const c = state.commits.find((x) => x.hash === hash);
+  return c && c.time ? formatTime(c.time) : hash;
 }
 
 // The helper stamps finishedAt as local time YYYY-MM-DDTHH-MM-SS.
@@ -119,10 +154,15 @@ function describeError(status, data) {
     return "Token mismatch: check Helper token in settings.";
   }
   if (code === "name_collision") {
-    const names = (data.collisions || []).join(", ");
-    return `These names already exist on the Hub: ${names || "(see helper window)"}. ` +
+    const names = (data.collisions || []).join(", ") || "(see helper window)";
+    if (el.keepNamesCheck.checked) {
+      return `Already on the Hub: ${names}. Keeping original names never replaces a program, ` +
+        "so nothing was changed. Untick those files, or turn off Keep original names.";
+    }
+    return `These names already exist on the Hub: ${names}. ` +
       "Pick a different prefix. Nothing was changed.";
   }
+  if (code === "program_not_found") return data.error;
   if (code === "push_failed" && Array.isArray(data.restoredFiles) && data.restoredFiles.length) {
     return `${data.error} Already on the Hub: ${data.restoredFiles.join(", ")}.`;
   }
@@ -134,9 +174,10 @@ function describeError(status, data) {
 function showSyncResult(d) {
   const files = plural(d.filesTransferred ?? 0, "file");
   if (d.committed) {
-    log(`Sync complete. Commit ${d.commitHash}: ${d.commitMessage} (${files} pulled).`);
+    log(`Sync complete at ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}: ` +
+      `${d.commitMessage} (${files} backed up).`);
   } else {
-    log(`No changes on the Hub since the last commit (${files} pulled).`);
+    log(`Nothing changed since the last backup (${files} checked).`);
   }
   if (d.pushed) {
     log("Pushed to GitHub.");
@@ -200,6 +241,120 @@ async function checkRecovery(status) {
   await clearPending();
 }
 
+// ---------------------------------------------------------------- the open Blocks program
+// The Hub's web page opens a Blocks program at
+//   http://192.168.43.1:8080/?page=FtcBlocks.html?project=<name>&pop=true
+// (or FtcBlocks.html?project=<name> on its own). editor_main.js, running in that
+// editor, also reports whether the blocks are saved.
+
+function programFromUrl(raw) {
+  try {
+    const url = new URL(raw);
+    if (/^\/FtcBlocks\.html$/i.test(url.pathname)) return url.searchParams.get("project") || null;
+    const page = url.searchParams.get("page") || "";
+    const q = page.indexOf("?");
+    if (q < 0 || !/^\/?FtcBlocks\.html$/i.test(page.slice(0, q))) return null;
+    return new URLSearchParams(page.slice(q + 1)).get("project") || null;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function findEditor() {
+  if (!ext.tabs || !ext.tabs.query) return null;
+  let tabs = [];
+  try {
+    tabs = await ext.tabs.query({ url: HUB_URL + "/*" });
+  } catch (_) {
+    return null;
+  }
+  const found = tabs.map((tab) => ({ tab, program: programFromUrl(tab.url || "") }))
+    .filter((c) => c.program);
+  if (!found.length) return null;
+  // The tab in front wins, then the one used most recently.
+  found.sort((a, b) => (Number(b.tab.active) - Number(a.tab.active)) ||
+    ((b.tab.lastAccessed || 0) - (a.tab.lastAccessed || 0)));
+  const pick = found[0];
+  let live = null;
+  try {
+    live = await ext.tabs.sendMessage(pick.tab.id, { type: "ftc-editor-state" });
+  } catch (_) { /* the editor script is not there (yet) */ }
+  return { program: (live && live.project) || pick.program, dirty: live ? live.dirty : null };
+}
+
+async function refreshEditor() {
+  const before = state.editor;
+  const now = await findEditor();
+  state.editor = now;
+  const programChanged = (before?.program ?? null) !== (now?.program ?? null);
+  const justSaved = before?.dirty === true && now?.dirty === false;
+  if (before === undefined || programChanged || justSaved) refreshHubStatus();
+  renderScope();
+}
+
+async function refreshHubStatus() {
+  const program = state.editor ? state.editor.program : null;
+  const seq = ++state.hubStatusSeq;
+  if (!state.token || !state.helperOnline || !state.hubReachable || state.helperBusy) {
+    state.hubStatus = null;
+    renderScope();
+    return;
+  }
+  let res = null;
+  try {
+    res = await api("POST", "/hub-status", { blocksProgram: program }, 20000);
+  } catch (_) { /* helper went away; the badges say so */ }
+  if (seq !== state.hubStatusSeq) return;
+  if (res && res.status === 409) {  // another check or a sync is running: try again soon
+    setTimeout(() => { if (seq === state.hubStatusSeq) refreshHubStatus(); }, 1500);
+    return;
+  }
+  state.hubStatus = res && res.ok ? res.data : null;
+  state.hubStatusKey = program;
+  renderScope();
+}
+
+function statusLine(node, name, info) {
+  if (!info) {
+    node.hidden = true;
+    return;
+  }
+  node.hidden = false;
+  let text;
+  let kind;
+  if (info.onHub === false) {
+    text = `${name}: not found on the Hub. Save it in the Blocks editor.`;
+    kind = "none";
+  } else if (!info.lastBackup) {
+    text = `${name}: not backed up yet`;
+    kind = "none";
+  } else if (info.matchesBackup) {
+    text = `${name}: same as backup from ${formatTime(info.lastBackup.time)}`;
+    kind = "same";
+  } else {
+    text = `${name}: changed since backup from ${formatTime(info.lastBackup.time)}`;
+    kind = "changed";
+  }
+  node.textContent = text;
+  node.className = `prog-status ${kind}`;
+}
+
+function renderScope() {
+  const ed = state.editor;
+  if (ed === undefined) return;
+  el.scopeText.textContent = ed
+    ? `Will back up: ${ed.program} (Blocks) + all Java`
+    : "Will back up: all Java. To include a Blocks program, open it in the Hub's Blocks editor.";
+  const hs = state.hubStatus && state.hubStatusKey === (ed ? ed.program : null) ? state.hubStatus : null;
+  statusLine(el.blocksStatus, ed ? ed.program : "", hs && hs.blocks);
+  statusLine(el.javaStatus, "All Java", hs && hs.java);
+  el.unsavedWarning.hidden = !(ed && ed.dirty === true);
+  el.unsavedWarning.textContent = ed && ed.dirty === true
+    ? `"${ed.program}" has changes that are not saved on the Hub. Click Save in the Blocks ` +
+      "editor first, or this sync backs up the last saved version."
+    : "";
+}
+
 // ---------------------------------------------------------------- status polling
 
 let pollTimer = null;
@@ -214,6 +369,7 @@ async function refreshStatus() {
     if (r.ok) s = r.data;
   } catch (_) { /* helper not running */ }
   const wasOnline = state.helperOnline;
+  const hubWas = state.hubReachable;
   state.helperOnline = !!s;
   state.hubReachable = !!(s && s.hubReachable);
   state.helperBusy = !!(s && s.busy);
@@ -225,6 +381,7 @@ async function refreshStatus() {
     state.hubReachable ? "online" : "offline");
 
   if (s && wasOnline === false && el.restoreDrawer.open) loadCommits();
+  if (state.editor !== undefined && state.hubReachable && (!hubWas || wasOnline !== true)) refreshHubStatus();
   try {
     if (s) await checkRecovery(s);
   } finally {
@@ -238,6 +395,7 @@ function schedulePoll() {
   const delay = (state.recovering || state.helperBusy) ? POLL_BUSY_MS : POLL_MS;
   pollTimer = setTimeout(async () => {
     await refreshStatus();
+    await refreshEditor();
     schedulePoll();
   }, delay);
 }
@@ -245,6 +403,7 @@ function schedulePoll() {
 // ---------------------------------------------------------------- controls
 
 function prefixState() {
+  if (el.keepNamesCheck.checked) return { ok: true, prefix: "" };
   const raw = el.restorePrefixInput.value.trim();
   if (!raw) return { ok: false, msg: "Enter a prefix." };
   if (!NAME_RE.test(raw)) {
@@ -278,7 +437,12 @@ function updateControls() {
   el.prefixError.hidden = prefix.ok;
   el.prefixError.textContent = prefix.ok ? "" : prefix.msg;
 
+  el.prefixGroup.hidden = el.keepNamesCheck.checked;
+  el.restoreBtnLabel.textContent = el.keepNamesCheck.checked
+    ? "Restore to Hub With Original Names" : "Restore to Hub Under New Name";
   const picked = pickedFiles().length;
+  el.selectAllBtn.hidden = state.commitFiles.length === 0;
+  el.selectAllBtn.textContent = picked === state.commitFiles.length && picked > 0 ? "Select none" : "Select all";
   el.fileCount.textContent = state.commitFiles.length
     ? `${picked} of ${state.commitFiles.length} picked` : "";
   el.restoreBtn.disabled = !el.commitSelect.value || picked === 0 || !prefix.ok ||
@@ -349,9 +513,15 @@ async function runOperation(kind, path, payload) {
 async function doSync() {
   const note = el.noteInput.value.trim();
   if (!note) return;  // the button is disabled anyway
-  log(`Starting sync: ${note} - ${el.statusSelect.value}`);
+  await refreshEditor();
+  const program = state.editor ? state.editor.program : null;
+  log(`Starting sync of ${program ? program + " + " : ""}all Java: ${note} - ${el.statusSelect.value}`);
+  if (state.editor && state.editor.dirty === true) {
+    log(`Note: ${program} has unsaved changes in the Blocks editor; they are not in this backup.`);
+  }
   const res = await runOperation("sync", "/sync", {
     note,
+    blocksPrograms: program ? [program] : [],
     status: el.statusSelect.value,
     push: el.pushCheck.checked,
     hubSsid: el.hubSsidInput.value.trim(),
@@ -361,6 +531,7 @@ async function doSync() {
   if (res && res.ok) {
     await clearNoteDraft();
     if (el.restoreDrawer.open) loadCommits();
+    refreshHubStatus();
   }
 }
 
@@ -380,15 +551,16 @@ async function loadCommits() {
     return;
   }
   const commits = res.data.commits || [];
+  state.commits = commits;
   el.commitSelect.textContent = "";
   const first = document.createElement("option");
   first.value = "";
-  first.textContent = commits.length ? "Pick a snapshot..." : "No commits in the robot repo yet";
+  first.textContent = commits.length ? "Pick a version..." : "Nothing backed up yet";
   el.commitSelect.appendChild(first);
   for (const c of commits) {
     const opt = document.createElement("option");
     opt.value = c.hash;
-    opt.textContent = `${c.hash} - ${c.message}`;
+    opt.textContent = c.time ? `${formatTime(c.time)} - ${c.message}` : `${c.hash} - ${c.message}`;
     el.commitSelect.appendChild(opt);
   }
   if (previous && commits.some((c) => c.hash === previous)) {
@@ -410,7 +582,7 @@ function renderFiles(files) {
   if (!files.length) {
     const empty = document.createElement("div");
     empty.className = "muted";
-    empty.textContent = "This snapshot has no Blocks or Java files to restore.";
+    empty.textContent = "This version has no Blocks or Java files to restore.";
     el.fileList.appendChild(empty);
     return;
   }
@@ -440,11 +612,12 @@ async function onCommitPicked() {
   state.commitFiles = [];
   const seq = ++state.filesLoadSeq;
   if (!hash) {
-    el.fileList.innerHTML = '<div class="muted">Pick a snapshot first.</div>';
+    el.fileList.innerHTML = '<div class="muted">Pick a version first.</div>';
     updateControls();
     return;
   }
-  el.restorePrefixInput.value = `Restored_${hash}`;
+  const commit = state.commits.find((c) => c.hash === hash);
+  el.restorePrefixInput.value = commit && commit.time ? datePrefix(commit.time) : `Restored_${hash}`;
   el.fileList.innerHTML = '<div class="muted">Loading files...</div>';
   updateControls();
   let res;
@@ -457,7 +630,7 @@ async function onCommitPicked() {
   if (!res || !res.ok) {
     const why = res ? describeError(res.status, res.data) : "the helper is not reachable";
     el.fileList.innerHTML = '<div class="muted">Could not load files.</div>';
-    log(`Failed to load files for ${hash}: ${why}`);
+    log(`Failed to load files for ${commitLabel(hash)}: ${why}`);
     updateControls();
     return;
   }
@@ -474,11 +647,16 @@ function askRestoreConfirm() {
   const prefix = prefixState();
   const files = pickedFiles();
   if (!prefix.ok || !files.length || !el.commitSelect.value) return;
-  const names = files.slice(0, 4).map((p) => `${prefix.prefix}_${p.split("/").pop()}`);
+  const join = (name) => (prefix.prefix ? `${prefix.prefix}_${name}` : name);
+  const names = files.slice(0, 4).map((p) => join(p.split("/").pop()));
   const more = files.length > 4 ? `, and ${files.length - 4} more` : "";
-  el.restoreConfirmText.textContent =
-    `Restore ${plural(files.length, "file")} from ${el.commitSelect.value} as ` +
-    `${prefix.prefix}_...? (${names.join(", ")}${more})`;
+  const when = commitLabel(el.commitSelect.value);
+  el.restoreConfirmText.textContent = prefix.prefix
+    ? `Restore ${plural(files.length, "file")} from ${when} as ${prefix.prefix}_...? ` +
+      `(${names.join(", ")}${more})`
+    : `Restore ${plural(files.length, "file")} from ${when} with their original names? ` +
+      `(${names.join(", ")}${more}) Nothing on the Hub is replaced: if a name is already ` +
+      "there, nothing is copied.";
   el.restoreConfirm.hidden = false;
   updateControls();
   el.restoreConfirmBtn.focus();
@@ -490,8 +668,9 @@ async function doRestore() {
   const commitHash = el.commitSelect.value;
   hideConfirm();
   if (!prefix.ok || !files.length || !commitHash) return;
-  const newName = el.restorePrefixInput.value.trim();
-  log(`Restoring ${plural(files.length, "file")} from ${commitHash} with prefix ${prefix.prefix}...`);
+  const newName = el.keepNamesCheck.checked ? "" : el.restorePrefixInput.value.trim();
+  log(`Restoring ${plural(files.length, "file")} from ${commitLabel(commitHash)} ` +
+    (newName ? `with prefix ${prefix.prefix}...` : "with their original names..."));
   await runOperation("restore", "/restore", {
     commitHash,
     newName,
@@ -532,6 +711,14 @@ el.restoreDrawer.addEventListener("toggle", () => {
 });
 el.commitSelect.addEventListener("change", onCommitPicked);
 el.restorePrefixInput.addEventListener("input", () => { hideConfirm(); updateControls(); });
+el.keepNamesCheck.addEventListener("change", () => { hideConfirm(); updateControls(); });
+el.selectAllBtn.addEventListener("click", () => {
+  const boxes = [...el.fileList.querySelectorAll("input[type=checkbox]")];
+  const all = boxes.length > 0 && boxes.every((b) => b.checked);
+  for (const b of boxes) b.checked = !all;
+  hideConfirm();
+  updateControls();
+});
 el.restoreBtn.addEventListener("click", askRestoreConfirm);
 el.restoreConfirmBtn.addEventListener("click", doRestore);
 el.restoreCancelBtn.addEventListener("click", () => { hideConfirm(); updateControls(); });
@@ -562,6 +749,7 @@ async function init() {
 
   updateControls();
   await refreshStatus();
+  await refreshEditor();
   schedulePoll();
 }
 

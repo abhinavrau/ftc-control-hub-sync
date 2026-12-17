@@ -34,21 +34,25 @@ or `moz-extension://` page. Both POSTs need the `X-FTC-Token` header.
 | Endpoint | Does |
 | --- | --- |
 | `GET /status` | Helper online, Hub reachable, busy, and the last operation's result. |
-| `GET /commits` | Last 15 commits of the robot repo. |
+| `GET /commits` | Last 15 commits of the robot repo: `hash`, `time` (commit time in Unix seconds, shown in the popup as a date) and `message`. |
 | `GET /commits/<hash>/files` | The `.blk` and `.java` files that commit can restore (a program's `.js` is not listed; it travels with its `.blk`). |
-| `POST /sync` | Pull `blocks/` and `java/src/` from the Hub, commit `"<note> - <status>"`, optionally push. |
-| `POST /restore` | Push the picked files from a commit back to the Hub as `<prefix>_<name>`, renaming Java classes. |
+| `POST /sync` | Pull `blocks/` and `java/src/` from the Hub, commit, optionally push. `blocksPrograms` (a list of Blocks program names) picks which Blocks programs are committed; `[]` means Java only. The extension sends the program open in the Blocks editor and the commit message becomes `"<program>: <note> - <status>"` (`"Java: ..."` for none). Leaving `blocksPrograms` out commits every Blocks program. |
+| `POST /hub-status` | `{"blocksProgram": name or null}`. Compares that program and all of `java/src` on the Hub with the last commit, without committing: `onHub`, `matchesBackup` and `lastBackup` (`hash`, `time`). Needs the token. A sync or restore waits for a running check instead of answering `busy`. |
+| `POST /restore` | Push the picked files from a commit back to the Hub as `<prefix>_<name>`, renaming Java classes. An empty `newName` keeps the original names (for a new or wiped Hub). |
 
 Errors always look like
 `{"success": false, "error": "<what went wrong>", "code": "<code>"}` with codes
 `unauthorized`, `bad_origin`, `bad_request`, `busy`, `hub_unreachable`,
-`adb_failed`, `git_failed`, `unknown_commit`, `name_collision`, `push_failed`,
+`adb_failed`, `git_failed`, `unknown_commit`, `name_collision`, `push_failed`, `program_not_found`,
 `not_found` and `internal_error`. The `error` text carries the real adb or git
 message.
 
 ## What sync guarantees
 
 * If either adb pull fails, nothing is committed.
+* With `blocksPrograms`, only those Blocks programs' `.blk` and `.js` change in
+  the commit; every other Blocks program stays as last committed. A named
+  program that is not on the Hub stops the sync (404 `program_not_found`).
 * Files deleted on the Hub are deleted in the commit.
 * Only programs are committed: the `.blk` and `.js` files at the top of
   `blocks/`, and `java/src/` minus `*.tmp` files. The Hub's other files are
@@ -73,7 +77,8 @@ message.
   under the same new name, because the Hub runs a Blocks program from its
   `.js`. The `.js` does not mention the program's name, so it needs no edits.
 * If any target name already exists on the Hub, nothing is pushed (409
-  `name_collision`).
+  `name_collision`). This holds with an empty prefix too, so keeping the
+  original names can never replace a program.
 * Every restored class `X` becomes `<prefix>_X` in the code and comments of
   all restored files, and `@Autonomous`/`@TeleOp` names get `<prefix> ` in
   front. Other string literals, such as hardware-map names, are left alone.
@@ -89,10 +94,19 @@ message.
   note is blank, the token is missing, the helper is offline, or another
   operation is running. The note and status are kept as a draft if the popup
   closes before you sync.
-* The restore drawer lists the last 15 commits, then the `.blk` and `.java`
-  files of the picked commit (none ticked). The prefix defaults to
-  `Restored_<hash>`. Restore asks for an inline Confirm, never a browser
-  dialog.
+* The restore drawer lists the last 15 commits by date, then the `.blk` and
+  `.java` files of the picked commit (none ticked; **Select all** ticks them
+  all). The prefix defaults to the commit's date, like `Dec16_743pm`.
+  **Keep original names** sends an empty prefix. Restore asks for an inline
+  Confirm, never a browser dialog.
+* The extension also has host access to `http://192.168.43.1:8080/*`. It
+  reads the Hub tab's address to find the open Blocks program
+  (`?page=FtcBlocks.html?project=<name>`), and two content scripts run in the
+  Blocks editor (`FtcBlocks.html`): `editor_main.js` runs in the page's own
+  JavaScript world and compares `getCurrentBlkFileContent()` with
+  `savedBlkFileContent` (the editor's own unsaved-changes check) after each
+  change and save, and shows the **Not saved** label; `editor_bridge.js`
+  passes the answer to the popup. Neither saves nor changes any blocks.
 * If the popup closes during a sync or restore (it does when you click back
   into the Hub page), reopening it shows a spinner until the helper finishes,
   then the result from `lastOperation`.

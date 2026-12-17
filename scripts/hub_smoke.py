@@ -273,10 +273,21 @@ class Session:
         self.hub_push("/sdcard/FIRST/blocks/ZZTest_ProbeBlocks.blk", PROBE_BLK)
         self.hub_push("/sdcard/FIRST/blocks/ZZTest_ProbeBlocks.js", PROBE_JS)
         status, payload = self.call(srv, token, "POST", "/sync",
-                                    {"note": "ZZTest probe opmode", "status": "untested draft", "push": False, "autoWifi": False})
-        if not self.result("sync with probe OpMode", status == 200 and payload.get("commitHash"), json.dumps(payload)):
+                                    {"note": "ZZTest probe opmode", "status": "untested draft", "push": False,
+                                     "autoWifi": False, "blocksPrograms": ["ZZTest_ProbeBlocks"]})
+        if not self.result("sync of one Blocks program + all Java", status == 200 and payload.get("commitHash"),
+                           json.dumps(payload)):
             return
         commit = payload["commitHash"]
+        changed = self.git("show", "--name-only", "--format=", "HEAD").splitlines()
+        self.result("commit touched only that program in blocks/",
+                    {c for c in changed if c.startswith("blocks/")}
+                    <= {"blocks/ZZTest_ProbeBlocks.blk", "blocks/ZZTest_ProbeBlocks.js"}, ", ".join(changed[:10]))
+        status, hs = self.call(srv, token, "POST", "/hub-status", {"blocksProgram": "ZZTest_ProbeBlocks"})
+        self.result("hub-status: program same as backup", status == 200 and (hs.get("blocks") or {}).get("matchesBackup"),
+                    json.dumps(hs))
+        self.result("hub-status: all Java same as backup", status == 200 and (hs.get("java") or {}).get("matchesBackup"),
+                    json.dumps(hs))
         java_dir = "java/src/org/firstinspires/ftc/teamcode"
         files = [f"{java_dir}/ZZTest_ProbeOp.java", f"{java_dir}/ZZTest_ProbeHelper.java",
                  "blocks/ZZTest_ProbeBlocks.blk"]
@@ -297,6 +308,10 @@ class Session:
                     and f"{prefix}_ZZTest_ProbeHelper" in text)
         status, payload = self.call(srv, token, "POST", "/restore", body)
         self.result("second restore gives 409 name_collision",
+                    status == 409 and payload.get("code") == "name_collision", json.dumps(payload))
+        keep = dict(body, newName="", files=["blocks/ZZTest_ProbeBlocks.blk"])
+        status, payload = self.call(srv, token, "POST", "/restore", keep)
+        self.result("restore with original names refuses to replace",
                     status == 409 and payload.get("code") == "name_collision", json.dumps(payload))
         print(f"  Restored OpMode for the manual Build check: '{prefix} ZZTest Probe'")
 

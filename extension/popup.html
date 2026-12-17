@@ -59,6 +59,13 @@
     <label class="check"><input type="checkbox" id="pushCheck"> Push to GitHub after commit</label>
   </div>
 
+  <div id="scopeBox" class="scope">
+    <div id="scopeText">Looking for the Blocks editor...</div>
+    <div id="blocksStatus" class="prog-status" hidden></div>
+    <div id="javaStatus" class="prog-status" hidden></div>
+  </div>
+  <div id="unsavedWarning" class="warning warning-unsaved" hidden></div>
+
   <button id="syncBtn" type="button" class="primary" disabled>
     <span class="spinner" hidden></span><span class="label">Sync Code to Git</span>
   </button>
@@ -68,25 +75,29 @@
     <summary>Restore Historical Revision</summary>
     <div class="drawer-body">
       <div class="form-group">
-        <label for="commitSelect">Target Snapshot</label>
+        <label for="commitSelect">Version to restore</label>
         <select id="commitSelect">
-          <option value="">Open this drawer to load commits</option>
+          <option value="">Open this drawer to load versions</option>
         </select>
       </div>
       <div class="form-group">
         <div class="label-row">
           <span class="label-text">Files to restore</span>
-          <span id="fileCount" class="muted"></span>
+          <span><button id="selectAllBtn" type="button" class="link" hidden>Select all</button>
+          <span id="fileCount" class="muted"></span></span>
         </div>
-        <div id="fileList" class="file-list"><div class="muted">Pick a snapshot first.</div></div>
+        <div id="fileList" class="file-list"><div class="muted">Pick a version first.</div></div>
       </div>
       <div class="form-group">
+        <label class="check"><input type="checkbox" id="keepNamesCheck"> Keep original names (for a new or empty Hub)</label>
+      </div>
+      <div class="form-group" id="prefixGroup">
         <label for="restorePrefixInput">New Name Prefix on Hub</label>
         <input type="text" id="restorePrefixInput" value="Restored" maxlength="30" spellcheck="false">
         <div id="prefixError" class="error-text" hidden></div>
       </div>
       <button id="restoreBtn" type="button" class="primary secondary" disabled>
-        <span class="spinner" hidden></span><span class="label">Restore to Hub Under New Name</span>
+        <span class="spinner" hidden></span><span id="restoreBtnLabel" class="label">Restore to Hub Under New Name</span>
       </button>
       <div id="restoreConfirm" class="confirm-row" hidden>
         <div id="restoreConfirmText"></div>

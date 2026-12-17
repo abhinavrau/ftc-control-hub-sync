@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import hashlib
 import hmac
 import json
 import os
@@ -34,7 +35,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlparse
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 TOOL_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG_PATH = TOOL_ROOT / "config.local.json"
@@ -49,6 +50,9 @@ HUB_JAVA_SRC = HUB_JAVA + "/src"
 # Hub's own srcBackups/, so only java/src is pulled.
 BLOCKS_KEEP_SUFFIXES = (".blk", ".js")
 SRC_SKIP_SUFFIXES = (".tmp",)  # e.g. <uuid>.mtpmgr.tmp left by the Hub's file manager
+# The Blocks editor's own rule for program names (isValidProjectName).
+BLOCKS_NAME_RE = re.compile(r"^[A-Za-z0-9 !#$%&'()+,\-.;=@\[\]^_{}~]{1,100}$")
+BLOCKS_PROGRAMS_MAX = 20
 
 HASH_RE = re.compile(r"^[0-9a-f]{4,40}$")
 NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,29}$")
@@ -146,7 +150,13 @@ def validate_hash(value: Any) -> str:
 
 
 def validate_prefix(value: Any) -> str:
-    """Validate newName and return the prefix used to join names."""
+    """Validate newName and return the prefix used to join names.
+
+    An empty newName keeps the original names (for setting up a new or wiped
+    Hub); the name-collision check still refuses to overwrite anything.
+    """
+    if value == "":
+        return ""
     if not isinstance(value, str) or not NAME_RE.match(value):
         raise HelperError(
             400, "bad_request",
@@ -156,7 +166,26 @@ def validate_prefix(value: Any) -> str:
 
 
 def joined_name(prefix: str, filename: str) -> str:
-    return f"{prefix}_{filename}"
+    return f"{prefix}_{filename}" if prefix else filename
+
+
+def validate_blocks_programs(value: Any) -> list[str] | None:
+    """Validate sync's blocksPrograms: None (absent) means every Blocks program."""
+    if value is None:
+        return None
+    if (not isinstance(value, list) or len(value) > BLOCKS_PROGRAMS_MAX
+            or not all(isinstance(v, str) and BLOCKS_NAME_RE.match(v) and v.strip(" .") for v in value)):
+        raise HelperError(400, "bad_request",
+                          "blocksPrograms must be a list of Blocks program names.")
+    return list(dict.fromkeys(value))
+
+
+def git_blob_ids(data: bytes) -> set[str]:
+    """Git blob ids the file could have once committed (as is, or with CRLF made LF)."""
+    ids = set()
+    for d in {data, data.replace(b"\r\n", b"\n")}:
+        ids.add(hashlib.sha1(b"blob %d\0" % len(d) + d).hexdigest())
+    return ids
 
 
 def make_timestamp(now: datetime | None = None) -> str:
@@ -515,8 +544,12 @@ class Helper:
         return out
 
     @contextlib.contextmanager
-    def operation(self, kind: str):
-        if not self.lock.acquire(blocking=False):
+    def operation(self, kind: str, record_result: bool = True):
+        # A hub-status check is short and only reads; a sync or restore waits for it.
+        got = self.lock.acquire(blocking=False)
+        if not got and kind != "hub-status" and self._busy_kind == "hub-status":
+            got = self.lock.acquire(timeout=self.cfg["command_timeout_s"])
+        if not got:
             raise HelperError(409, "busy",
                               f"The helper is busy with a {self._busy_kind or 'task'}. Try again when it finishes.")
         self._busy_kind = kind
@@ -524,13 +557,16 @@ class Helper:
         try:
             yield record
         except HelperError as e:
-            self._record(kind, e.body())
+            if record_result:
+                self._record(kind, e.body())
             raise
         except Exception as e:  # unexpected: still report it
-            self._record(kind, error_body(f"Unexpected error: {e}", "internal_error"))
+            if record_result:
+                self._record(kind, error_body(f"Unexpected error: {e}", "internal_error"))
             raise
         else:
-            self._record(kind, record)
+            if record_result:
+                self._record(kind, record)
         finally:
             self._busy_kind = None
             self.lock.release()
@@ -624,7 +660,7 @@ class Helper:
             "helper": "online",
             "version": VERSION,
             "hubReachable": self.hub_reachable(0.8),
-            "busy": self.lock.locked(),
+            "busy": self.lock.locked() and self._busy_kind != "hub-status",
             "tokenConfigured": True,
             "lastOperation": last,
         }
@@ -636,12 +672,14 @@ class Helper:
             if rc2 != 0:
                 raise HelperError(500, "git_failed", f"Robot repo is not readable: {err2}")
             return {"commits": []}
-        out = self.git_ok("log", "-n", "15", "--pretty=format:%h|%s", what="git log")
+        out = self.git_ok("log", "-n", "15", "--pretty=format:%h|%ct|%s", what="git log")
         commits = []
         for line in out.splitlines():
-            if "|" in line:
-                h, m = line.split("|", 1)
-                commits.append({"hash": h.strip(), "message": m.strip()})
+            parts = line.split("|", 2)
+            if len(parts) == 3:
+                h, t, m = parts
+                commits.append({"hash": h.strip(), "time": int(t) if t.isdigit() else None,
+                                "message": m.strip()})
         return {"commits": commits}
 
     def resolve_commit(self, value: Any) -> str:
@@ -694,6 +732,10 @@ class Helper:
         auto_wifi = self._req_bool(body, "autoWifi", self.cfg["auto_wifi"])
         hub_ssid = self._req_str(body, "hubSsid", self.cfg["hub_ssid"])
         internet_ssid = self._req_str(body, "internetSsid", self.cfg["internet_ssid"])
+        programs = validate_blocks_programs(body.get("blocksPrograms"))
+        if programs is not None:
+            label = ", ".join(programs) or "Java"
+            note = f"{label}: {note}"
 
         with self.operation("sync") as record:
             self.log(f"Sync started: {note} - {status}")
@@ -714,7 +756,14 @@ class Helper:
                             502, "adb_failed",
                             f"adb pull {remote} failed: {_combined(out, err) or f'exit {rc}'}. "
                             "Nothing was committed.")
-                files = self._mirror_into_repo(dest)
+                if programs:
+                    missing = [n for n in programs if not (dest / "blocks" / f"{n}.blk").is_file()]
+                    if missing:
+                        raise HelperError(
+                            404, "program_not_found",
+                            "Not on the Hub: " + ", ".join(missing)
+                            + ". Save it in the Blocks editor first. Nothing was committed.")
+                files = self._mirror_into_repo(dest, programs)
                 committed, commit_hash, message = self._commit(f"{note} - {status}")
                 pushed, push_error = False, None
                 if push:
@@ -734,17 +783,35 @@ class Helper:
                 "commitMessage": message,
                 "pushed": pushed,
                 "pushError": push_error,
+                "blocksPrograms": programs,
             })
             self.log(f"Sync done: {files} files, committed={committed}, pushed={pushed}")
             return dict(record)
 
-    def _mirror_into_repo(self, pulled: Path) -> int:
-        """Replace blocks/ and java/ in the robot repo with the kept pulled files.
+    def _mirror_into_repo(self, pulled: Path, programs: list[str] | None = None) -> int:
+        """Copy the kept pulled files into the robot repo.
 
+        java/ is always replaced as a whole. blocks/ is replaced as a whole when
+        programs is None; otherwise only those programs' .blk and .js change and
+        every other Blocks program in the repo stays as last committed.
         Returns how many files were copied in.
         """
         copied = 0
-        for name in ("blocks", "java"):
+        if programs is not None:
+            try:
+                (self.repo / "blocks").mkdir(exist_ok=True)
+                for prog in programs:
+                    for suffix in BLOCKS_KEEP_SUFFIXES:
+                        src = pulled / "blocks" / f"{prog}{suffix}"
+                        dst = self.repo / "blocks" / f"{prog}{suffix}"
+                        if src.is_file():
+                            shutil.copy2(src, dst)
+                            copied += 1
+                        elif dst.exists():
+                            dst.unlink()
+            except OSError as e:
+                raise HelperError(500, "git_failed", f"Could not update blocks/ in the robot repo: {e}") from e
+        for name in ("blocks", "java") if programs is None else ("java",):
             target = self.repo / name
             try:
                 _rmtree(target)
@@ -837,11 +904,14 @@ class Helper:
             # its .blk; the .js does not name the program, so renaming the file
             # is enough.
             in_tree = set(tree)
-            for path in list(files):
+            with_js = []
+            for path in files:
+                with_js.append(path)
                 if path.startswith("blocks/") and path.endswith(".blk"):
                     js = path[:-len(".blk")] + ".js"
                     if js in in_tree and js not in files:
-                        files.append(js)
+                        with_js.append(js)
+            files = with_js
 
             # Plan: (source path, remote dir, original file name, new file name)
             plan = []
@@ -860,7 +930,7 @@ class Helper:
 
             java_src = {path: contents[path].decode("utf-8", "surrogateescape")
                         for path, _, fname, _ in plan if fname.endswith(".java")}
-            renamed = rename_java_sources(java_src, prefix)
+            renamed = rename_java_sources(java_src, prefix) if prefix else java_src
             java_rewritten = []
             for path, _, _, new in plan:
                 if path in renamed and renamed[path] != java_src[path]:
@@ -884,7 +954,9 @@ class Helper:
                 raise HelperError(
                     409, "name_collision",
                     "These files already exist on the Hub: " + ", ".join(clashes)
-                    + ". Pick a different name prefix. Nothing was changed.",
+                    + (". Pick a different name prefix." if prefix else
+                       ". Restoring with the original names never replaces a program; use a name prefix instead.")
+                    + " Nothing was changed.",
                     collisions=clashes)
 
             restored: list[str] = []
@@ -916,6 +988,83 @@ class Helper:
             })
             self.log(f"Restore done: {', '.join(restored)}")
             return dict(record)
+
+    # ---- hub status -----------------------------------------------------
+
+    def _last_backup(self, *paths: str) -> dict | None:
+        rc, out, _ = self.git("log", "-1", "--format=%h|%ct", "--", *paths)
+        if rc != 0 or "|" not in out:
+            return None
+        h, t = out.strip().split("|", 1)
+        return {"hash": h, "time": int(t) if t.isdigit() else None}
+
+    def _head_blobs(self, *paths: str) -> dict[str, str]:
+        rc, _, _ = self.git("rev-parse", "--verify", "-q", "HEAD")
+        if rc != 0:
+            return {}
+        rc, out, err = self.git("ls-tree", "-r", "-z", "HEAD", "--", *paths, binary=True)
+        if rc != 0:
+            raise HelperError(500, "git_failed", f"git ls-tree failed: {err}")
+        blobs = {}
+        for entry in out.decode("utf-8", "surrogateescape").split("\0"):
+            if "\t" in entry:
+                meta, path = entry.split("\t", 1)
+                blobs[path] = meta.split()[2]
+        return blobs
+
+    @staticmethod
+    def _matches(local: dict[str, bytes], committed: dict[str, str]) -> bool:
+        if set(local) != set(committed):
+            return False
+        return all(committed[p] in git_blob_ids(data) for p, data in local.items())
+
+    def hub_status(self, body: dict) -> dict:
+        """Compare the Hub with the last backup, without committing anything.
+
+        Answers: is this Blocks program (and all of java/src) the same on the
+        Hub as in the last commit, and when was that commit.
+        """
+        prog = body.get("blocksProgram")
+        if prog is not None and (not isinstance(prog, str) or not BLOCKS_NAME_RE.match(prog)):
+            raise HelperError(400, "bad_request", "blocksProgram must be a Blocks program name.")
+        with self.operation("hub-status", record_result=False):
+            self.connect_adb()
+            with tempfile.TemporaryDirectory(prefix="ftc-status-") as tmp:
+                tmp_path = Path(tmp)
+                (tmp_path / "java").mkdir()
+                rc, out, err = self.adb("pull", HUB_JAVA_SRC, str(tmp_path / "java"))
+                if rc != 0:
+                    raise HelperError(502, "adb_failed", f"adb pull {HUB_JAVA_SRC} failed: {_combined(out, err)}")
+                java_local = {}
+                for f in sorted((tmp_path / "java").rglob("*")):
+                    rel = f.relative_to(tmp_path).as_posix()
+                    if f.is_file() and keep_in_repo(rel):
+                        java_local[rel] = f.read_bytes()
+                result: dict = {
+                    "java": {
+                        "matchesBackup": self._matches(java_local, self._head_blobs("java")),
+                        "lastBackup": self._last_backup("java"),
+                    },
+                    "blocks": None,
+                }
+                if prog is not None:
+                    (tmp_path / "blocks").mkdir()
+                    local = {}
+                    for suffix in BLOCKS_KEEP_SUFFIXES:
+                        remote = f"{HUB_BLOCKS}/{prog}{suffix}"
+                        rc, _, _ = self.adb("pull", remote, str(tmp_path / "blocks" / f"{prog}{suffix}"))
+                        f = tmp_path / "blocks" / f"{prog}{suffix}"
+                        if rc == 0 and f.is_file():
+                            local[f"blocks/{prog}{suffix}"] = f.read_bytes()
+                    paths = [f"blocks/{prog}{s}" for s in BLOCKS_KEEP_SUFFIXES]
+                    committed = {p: b for p, b in self._head_blobs(*paths).items() if p in paths}
+                    result["blocks"] = {
+                        "name": prog,
+                        "onHub": f"blocks/{prog}.blk" in local,
+                        "matchesBackup": bool(local) and self._matches(local, committed),
+                        "lastBackup": self._last_backup(*paths),
+                    }
+        return result
 
     def _list_remote_dir(self, rdir: str) -> set[str] | None:
         """Names in a Hub folder, or None if the folder does not exist."""
@@ -1048,7 +1197,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         path = urlparse(self.path).path
         helper = self.server.helper
-        routes = {"/sync": helper.sync, "/restore": helper.restore}
+        routes = {"/sync": helper.sync, "/restore": helper.restore, "/hub-status": helper.hub_status}
         if path not in routes:
             self._fail(404, "not_found", f"No endpoint POST {path}")
             return
