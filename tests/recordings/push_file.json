@@ -1,6 +1,6 @@
 {
   "kind": "push_file",
-  "recordedAt": "2026-12-16T18:49:13",
+  "recordedAt": "2026-12-16T19:43:53",
   "argv": [
     "push",
     "<tmp>/ZZTest_Record.blk",
@@ -8,5 +8,5 @@
   ],
   "returncode": 0,
   "stdout": "",
-  "stderr": "<tmp>/ZZTest_Record.blk: 1 file pushed, 0 skipped. 0.7 MB/s (62 bytes in 0.000s)"
+  "stderr": "<tmp>/ZZTest_Record.blk: 1 file pushed, 0 skipped. 0.6 MB/s (62 bytes in 0.000s)"
 }

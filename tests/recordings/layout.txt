@@ -1,10 +1,6 @@
 /sdcard/FIRST/blocks:
 (mec) driveFunctions test.blk
 (mec) driveFunctions test.js
-7.26.blk
-7.26.js
-8.23.blk
-8.23.js
 AUTO; MECANUM DRIVE .blk
 AUTO; MECANUM DRIVE .js
 AUTO;TEST1;BIO.blk
@@ -19,42 +15,28 @@ ConceptAprilTagLocalization_jc.blk
 ConceptAprilTagLocalization_jc.js
 ConceptAprilTag_jc.blk
 ConceptAprilTag_jc.js
-Control.blk
-Control.js
 DemoTeleop.blk
 DemoTeleop.js
+DumboRewritten_fork~dynamic,shooter,power,test.blk
+DumboRewritten_fork~dynamic,shooter,power,test.js
 GardenAutoBlue.blk
 GardenAutoBlue.js
 GardenAutoRed.blk
 GardenAutoRed.js
-HelloMotor.blk
-HelloMotor.js
 LoadingAutoBlue.blk
 LoadingAutoBlue.js
 LoadingAutoRed.blk
 LoadingAutoRed.js
 LogGamepad.blk
 LogGamepad.js
-MOVE.blk
-MOVE.js
 Mecanum Drive, precoded.blk
 Mecanum Drive, precoded.js
 Mecanum Filter test.blk
 Mecanum Filter test.js
-Moving.blk
-Moving.js
 NerfRobotPrototype.blk
 NerfRobotPrototype.js
-U4_drivebase.blk
-U4_drivebase.js
 ZZTest_Record.blk
-auto tuner.blk
-auto tuner.js
 clipboard.xml
-logitech.blk
-logitech.js
-pinpoint1.blk
-pinpoint1.js
 projectslock
 test.blk
 test.js
@@ -141,7 +123,10 @@ teamcode
 AssignDriveMotors.java
 DriveBenchmarkOpMode.java
 GoToPosition.java
+MecanumDrive.java
+MecanumDriveCompat.java
 MecanumFilter.java
+OdomTelemetryTest.java
 zztest_pkg
 
 /sdcard/FIRST/java/src/org/firstinspires/ftc/teamcode/zztest_pkg:

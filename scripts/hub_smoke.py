@@ -100,6 +100,7 @@ class Session:
         print(f"\n=== {title} ===", flush=True)
 
     def result(self, name: str, ok: bool, detail: str = "") -> bool:
+        ok = bool(ok)
         self.results.append((name, ok, detail))
         print(f"  [{'PASS' if ok else 'FAIL'}] {name}{': ' + detail if detail else ''}", flush=True)
         return ok

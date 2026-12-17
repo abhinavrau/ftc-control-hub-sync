@@ -1,0 +1,10 @@
+{
+  "kind": "get_state",
+  "recordedAt": "2026-12-16T19:43:53",
+  "argv": [
+    "get-state"
+  ],
+  "returncode": 0,
+  "stdout": "device",
+  "stderr": ""
+}
