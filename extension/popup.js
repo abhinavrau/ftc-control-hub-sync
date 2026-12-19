@@ -35,6 +35,8 @@ const el = {
   resultMsg: $("resultMsg"),
   restoreHint: $("restoreHint"),
   commitDetail: $("commitDetail"),
+  getTeamBtn: $("getTeamBtn"),
+  pullMsg: $("pullMsg"),
   noteInput: $("noteInput"),
   pushCheck: $("pushCheck"),
   syncBtn: $("syncBtn"),
@@ -521,6 +523,7 @@ function updateControls() {
   el.restoreBtn.disabled = !el.commitSelect.value || picked === 0 || !prefix.ok ||
     opBusy || !tokenSet || !online || !el.restoreConfirm.hidden;
   el.restoreConfirmBtn.disabled = opBusy || !tokenSet || !online;
+  el.getTeamBtn.disabled = opBusy || !tokenSet || !online;
 }
 
 // ---------------------------------------------------------------- settings
@@ -646,6 +649,47 @@ async function loadCommits() {
     onCommitPicked();
   }
   updateControls();
+}
+
+// "Get teammates' backups": fetch what other laptops pushed to GitHub, so the list has it.
+// Uses the same Wi-Fi switching as pushes when "Switch Wi-Fi automatically" is ticked.
+async function getTeammatesBackups() {
+  const autoWifi = el.autoWifiCheck.checked;
+  state.running = "pull";
+  el.getTeamBtn.textContent = "Getting backups...";
+  el.pullMsg.hidden = true;
+  renderConnection();
+  updateControls();
+  log("Getting teammates' backups from GitHub...");
+  try {
+    const res = await api("POST", "/pull", {
+      hubSsid: el.hubSsidInput.value.trim(),
+      internetSsid: el.internetSsidInput.value.trim(),
+      autoWifi,
+    });
+    if (res.ok && res.data.success) {
+      const n = res.data.newBackups || 0;
+      const text = n ? `Got ${plural(n, "new backup")} from GitHub.` : "Up to date: no new backups on GitHub.";
+      showMessage(el.pullMsg, text, "ok");
+      log(text);
+      await loadCommits();
+    } else {
+      let why = describeError(res.status, res.data);
+      if (/resolve host|unable to access|could not connect|network is unreachable/i.test(why)) {
+        why = "No internet. Join a Wi-Fi network with internet" +
+          (autoWifi ? "" : ", or tick Switch Wi-Fi automatically under More options") + ". " + why;
+      }
+      showMessage(el.pullMsg, `Couldn't get teammates' backups: ${why}`, "error");
+      log(`Get teammates' backups failed: ${why}`);
+    }
+  } catch (_) {
+    log("Could not reach the helper. Is it running?");
+  } finally {
+    state.running = null;
+    el.getTeamBtn.textContent = "Get teammates' backups";
+    updateControls();
+    refreshStatus();
+  }
 }
 
 function displayName(path) {
@@ -798,6 +842,7 @@ el.restoreDrawer.addEventListener("toggle", () => {
   if (el.restoreDrawer.open) loadCommits();
 });
 el.commitSelect.addEventListener("change", onCommitPicked);
+el.getTeamBtn.addEventListener("click", getTeammatesBackups);
 el.restorePrefixInput.addEventListener("input", () => { hideConfirm(); updateControls(); });
 el.keepNamesCheck.addEventListener("change", () => { hideConfirm(); updateControls(); });
 el.selectAllBtn.addEventListener("click", () => {

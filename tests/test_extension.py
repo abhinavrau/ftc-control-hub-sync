@@ -516,3 +516,26 @@ def test_restore_with_original_names_onto_empty_hub(helper_on_47821, hub, robot_
     page.click("#restoreBtn")
     page.click("#restoreConfirmBtn")
     expect(page.locator("#logConsole")).to_contain_text("never replaces a program", timeout=20000)
+
+
+def test_get_teammates_backups_button(helper_on_47821, robot_repo, open_popup, tmp_path):
+    from test_integration import teammate_pushes
+    helper_on_47821()
+    page = open_popup()
+    set_token(page)
+    page.click("#restoreDrawer summary")
+    expect(page.locator("#commitSelect option")).to_have_count(2)  # placeholder + repo init
+
+    teammate_pushes(tmp_path, "notes.txt", "from the other laptop\n")
+    page.click("#getTeamBtn")
+    expect(page.locator("#pullMsg")).to_have_text("Got 1 new backup from GitHub.")
+    expect(page.locator("#commitSelect option")).to_have_count(3)
+    expect(page.locator("#commitSelect option").nth(1)).to_contain_text("by Teammate - Teammate changed notes.txt")
+    expect(page.locator("#getTeamBtn")).to_be_enabled()
+
+    page.click("#getTeamBtn")
+    expect(page.locator("#pullMsg")).to_have_text("Up to date: no new backups on GitHub.")
+
+    git(robot_repo, "remote", "set-url", "origin", str(tmp_path / "missing.git"))
+    page.click("#getTeamBtn")
+    expect(page.locator("#pullMsg")).to_contain_text("Couldn't get teammates' backups:")

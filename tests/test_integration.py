@@ -542,6 +542,84 @@ def test_first_push_to_empty_github_repo(client, hub, robot_repo, tmp_path):
     assert git(tmp_path / "origin.git", "rev-parse", "main") == head(robot_repo)
 
 
+# ---- get teammates' backups (POST /pull) ---------------------------------------------
+
+def test_pull_gets_teammates_backups(client, robot_repo, tmp_path):
+    teammate_pushes(tmp_path, "notes.txt", "one\n")
+    teammate_pushes(tmp_path, "more.txt", "two\n", name="mate2")
+    status, payload = client.post("/pull", {"autoWifi": False})
+    assert status == 200, payload
+    assert payload["success"] is True and payload["newBackups"] == 2
+    assert head(robot_repo) == git(tmp_path / "origin.git", "rev-parse", "main")
+    authors = [c["author"] for c in client.get("/commits")[1]["commits"]]
+    assert authors[:2] == ["Teammate", "Teammate"]
+    status, payload = client.post("/pull", {"autoWifi": False})
+    assert status == 200 and payload["newBackups"] == 0
+
+
+def test_pull_keeps_unpushed_backups_on_top(client, hub, robot_repo, tmp_path):
+    seed(hub)
+    assert client.sync()[1]["committed"] is True
+    mine = git(robot_repo, "log", "-1", "--format=%s")
+    teammate_pushes(tmp_path, "notes.txt", "hi\n")
+    status, payload = client.post("/pull", {"autoWifi": False})
+    assert status == 200 and payload["newBackups"] == 1, payload
+    assert git(robot_repo, "log", "-1", "--format=%s") == mine
+    assert git(robot_repo, "log", "-1", "--format=%s", "HEAD~1") == "Teammate changed notes.txt"
+
+
+def test_pull_conflict_changes_nothing(client, hub, robot_repo, tmp_path):
+    seed(hub)
+    client.sync()
+    java = git(robot_repo, "ls-files", "*AutoBlue.java")
+    teammate_pushes(tmp_path, java, "// other laptop\n")
+    hub.put(f"{TEAMCODE}/AutoBlue.java", "// this Hub\n")
+    client.sync()
+    before = head(robot_repo)
+    status, payload = client.post("/pull", {"autoWifi": False})
+    assert status == 502 and payload["code"] == "pull_failed"
+    assert "teammate" in payload["error"]
+    assert head(robot_repo) == before
+    assert not (robot_repo / ".git" / "rebase-merge").exists()
+
+
+def test_pull_into_repo_with_no_commits(start_helper, tmp_path, robot_repo):
+    fresh = tmp_path / "fresh"
+    fresh.mkdir()
+    git(fresh, "init", "-q", "-b", "main")
+    git(fresh, "remote", "add", "origin", str(tmp_path / "origin.git"))
+    client, _ = start_helper(code_repo_path=str(fresh))
+    status, payload = client.post("/pull", {"autoWifi": False})
+    assert status == 200 and payload["newBackups"] == 1, payload
+    assert (fresh / "README.md").read_text() == "robot code\n"
+
+
+def test_pull_without_github_says_so(client, robot_repo):
+    git(robot_repo, "remote", "remove", "origin")
+    status, payload = client.post("/pull", {"autoWifi": False})
+    assert status == 409 and payload["code"] == "pull_failed"
+    assert "isn't connected to GitHub" in payload["error"]
+
+
+def test_pull_unreachable_github_fails_cleanly(client, robot_repo, tmp_path):
+    git(robot_repo, "remote", "set-url", "origin", str(tmp_path / "missing.git"))
+    status, payload = client.post("/pull", {"autoWifi": False})
+    assert status == 502 and payload["code"] == "pull_failed"
+    assert "missing.git" in payload["error"]
+
+
+def test_pull_switches_to_internet_and_back(client, hub, robot_repo, tmp_path):
+    teammate_pushes(tmp_path, "notes.txt", "hi\n")
+    status, payload = client.post("/pull", {"autoWifi": True, "internetSsid": "PitHotspot"})
+    assert status == 200 and payload["newBackups"] == 1, payload
+    assert hub.wifi_log() == [expected_wifi("PitHotspot"), expected_wifi(hub.hub_ssid)]
+
+
+def test_pull_needs_token(client):
+    status, payload, _ = client.request("POST", "/pull", body={"autoWifi": False}, token=None)
+    assert status == 401
+
+
 def test_auto_push_config_default(start_helper, hub, tmp_path, robot_repo):
     client, _ = start_helper(auto_push=True)
     seed(hub)

@@ -60,17 +60,17 @@ and when.
    say **by** them.
 3. Each student ticks **Push to GitHub after each backup** in the popup.
 
-Now any laptop can restore any backup that was pushed, even one made on the
-other laptop. Each push pulls the teammates' backups first, so after a
-backup with **Push to GitHub** ticked, the newest backups from every laptop
-show up in **Get an old version back**. To get them without backing up, run
-`git pull` in the robot code folder.
+Now any laptop can restore any backup that was pushed, even one made on
+another laptop. Click **Get teammates' backups** in **Get an old version
+back** and the newest backups from every laptop show up in the list, each
+with **by** and the name of whoever made it. Every push also gets them first.
 
 ## Daily habits for a team
 
-* **Start of practice (optional):** on internet Wi-Fi, run `git pull` in the
-  robot code folder to see everyone's backups right away. Otherwise the
-  helper pulls them at your first push.
+* **Start of practice:** on internet Wi-Fi, click **Get teammates' backups**
+  in the popup (under **Get an old version back**) so you have everyone's
+  backups. With **Switch Wi-Fi automatically** ticked, it works from the
+  Hub's Wi-Fi too.
 * **During practice:** back up from the popup as usual. If you're on the
   Hub's Wi-Fi, pushes fail, and that's fine: the backups wait on the laptop.
 * **End of practice:** on internet Wi-Fi, run `git push` in the robot code

@@ -853,30 +853,22 @@ class Helper:
         return True, short, message
 
     def _push(self, auto_wifi: bool, hub_ssid: str, internet_ssid: str) -> tuple[bool, str | None]:
-        rc, branch, _ = self.git("symbolic-ref", "--short", "-q", "HEAD")
-        if rc != 0 or not branch:
+        branch = self._current_branch()
+        if not branch:
             return False, "The robot repo is on a detached HEAD, so there is no branch to push. Check out a branch first."
-        switched = False
-        try:
-            if auto_wifi and internet_ssid:
-                ok, detail = self.switch_wifi(internet_ssid)
-                switched = True
-                if not ok:
-                    return False, f"Could not switch Wi-Fi to '{internet_ssid}': {detail}"
-                time.sleep(self.cfg["push_wait_s"])
+        with self._internet_wifi(auto_wifi, hub_ssid, internet_ssid) as wifi_error:
+            if wifi_error:
+                return False, wifi_error
             no_prompt = {"GIT_TERMINAL_PROMPT": "0"}
-            caught_up, why = self._catch_up_with_origin(branch, no_prompt)
+            caught_up, why, _ = self._catch_up_with_origin(branch, no_prompt)
             if not caught_up:
                 return False, why
             rc, out, err = self.git("push", "origin", f"HEAD:{branch}", env=no_prompt)
             if rc != 0:
                 return False, _combined(out, err) or f"git push exited {rc}"
             return True, None
-        finally:
-            if switched and hub_ssid:
-                self.switch_wifi(hub_ssid)
 
-    def _catch_up_with_origin(self, branch: str, env: dict) -> tuple[bool, str | None]:
+    def _catch_up_with_origin(self, branch: str, env: dict) -> tuple[bool, str | None, str | None]:
         """Put this laptop's unpushed backups on top of what teammates pushed.
 
         Another laptop may have pushed backups since this one last pulled, and
@@ -884,27 +876,91 @@ class Helper:
         it. A branch that is not on GitHub yet (first push) needs nothing. If
         the rebase stops on a conflict it is aborted, so the repo is exactly as
         before and every backup is still in it.
+        Returns (ok, error, the fetched commit or None when there was none).
         """
         rc, out, err = self.git("fetch", "origin", branch, env={**env, "LC_ALL": "C"})
         if rc != 0:
             text = _combined(out, err)
             if "couldn't find remote ref" in text.lower():
-                return True, None
-            return False, text or f"git fetch exited {rc}"
-        rc, _, _ = self.git("merge-base", "--is-ancestor", "FETCH_HEAD", "HEAD")
+                return True, None, None
+            return False, text or f"git fetch exited {rc}", None
+        fetched = self.git_ok("rev-parse", "FETCH_HEAD", what="git rev-parse")
+        rc, _, _ = self.git("rev-parse", "--verify", "-q", "HEAD")
+        if rc != 0:  # nothing committed here yet: start from what teammates pushed
+            rc, out, err = self.git("checkout", "-q", "-B", branch, fetched)
+            if rc != 0:
+                return False, _combined(out, err) or f"git checkout exited {rc}", fetched
+            return True, None, fetched
+        rc, _, _ = self.git("merge-base", "--is-ancestor", fetched, "HEAD")
         if rc == 0:
-            return True, None
-        rc, out, err = self.git("rebase", "--autostash", "FETCH_HEAD", env=env)
+            return True, None, fetched
+        rc, out, err = self.git("rebase", "--autostash", fetched, env=env)
         if rc == 0:
-            self.log("Pulled teammates' backups from GitHub before pushing.")
-            return True, None
+            self.log("Got teammates' backups from GitHub.")
+            return True, None, fetched
         self.git("rebase", "--abort")
         return False, (
             "A teammate pushed a backup that changes the same lines as yours, so "
             "Git can't combine them on its own. Your backup is still saved on "
             "this laptop. Ask a mentor to run 'git pull --rebase' in the robot "
             "code folder, fix the conflict, then 'git push'. "
-            f"Git said: {_combined(out, err) or f'rebase exited {rc}'}")
+            f"Git said: {_combined(out, err) or f'rebase exited {rc}'}"), fetched
+
+    @contextlib.contextmanager
+    def _internet_wifi(self, auto_wifi: bool, hub_ssid: str, internet_ssid: str):
+        """Hop to the internet Wi-Fi for GitHub when asked, and back to the Hub after.
+
+        Yields None, or the reason the switch failed.
+        """
+        switched = False
+        try:
+            if auto_wifi and internet_ssid:
+                ok, detail = self.switch_wifi(internet_ssid)
+                switched = True
+                if not ok:
+                    yield f"Could not switch Wi-Fi to '{internet_ssid}': {detail}"
+                    return
+                time.sleep(self.cfg["push_wait_s"])
+            yield None
+        finally:
+            if switched and hub_ssid:
+                self.switch_wifi(hub_ssid)
+
+    def _current_branch(self) -> str | None:
+        rc, branch, _ = self.git("symbolic-ref", "--short", "-q", "HEAD")
+        return branch if rc == 0 and branch else None
+
+    def pull(self, body: dict) -> dict:
+        """Get teammates' backups from GitHub, so the restore list has them."""
+        auto_wifi = self._req_bool(body, "autoWifi", self.cfg["auto_wifi"])
+        hub_ssid = self._req_str(body, "hubSsid", self.cfg["hub_ssid"])
+        internet_ssid = self._req_str(body, "internetSsid", self.cfg["internet_ssid"])
+        with self.operation("pull") as record:
+            branch = self._current_branch()
+            if not branch:
+                raise HelperError(409, "pull_failed",
+                                  "The robot repo is on a detached HEAD. Check out a branch first.")
+            rc, _, _ = self.git("remote", "get-url", "origin")
+            if rc != 0:
+                raise HelperError(409, "pull_failed",
+                                  "The robot repo isn't connected to GitHub (it has no 'origin'), "
+                                  "so there are no teammates' backups to get.")
+            rc, before, _ = self.git("rev-parse", "--verify", "-q", "HEAD")
+            before = before if rc == 0 else None
+            self.log("Getting teammates' backups from GitHub")
+            with self._internet_wifi(auto_wifi, hub_ssid, internet_ssid) as wifi_error:
+                if wifi_error:
+                    raise HelperError(502, "pull_failed", wifi_error)
+                ok, why, fetched = self._catch_up_with_origin(branch, {"GIT_TERMINAL_PROMPT": "0"})
+            if not ok:
+                raise HelperError(502, "pull_failed", why)
+            new = 0
+            if fetched:
+                args = ["rev-list", "--count", fetched] + ([f"^{before}"] if before else [])
+                new = int(self.git_ok(*args, what="git rev-list") or 0)
+            record.update({"success": True, "newBackups": new})
+            self.log(f"Got {new} new backup(s) from GitHub")
+            return dict(record)
 
     def _prune_backups(self) -> None:
         try:
@@ -1234,7 +1290,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         path = urlparse(self.path).path
         helper = self.server.helper
-        routes = {"/sync": helper.sync, "/restore": helper.restore, "/hub-status": helper.hub_status}
+        routes = {"/sync": helper.sync, "/restore": helper.restore, "/hub-status": helper.hub_status,
+                  "/pull": helper.pull}
         if path not in routes:
             self._fail(404, "not_found", f"No endpoint POST {path}")
             return

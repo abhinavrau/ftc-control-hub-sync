@@ -156,6 +156,7 @@ button.link {
 .muted { color: var(--muted); }
 .hint { margin-top: 6px; font-size: 12px; }
 .hint:empty { display: none; }
+#commitDetail { margin-top: -4px; margin-bottom: 10px; }
 .error-text { color: var(--danger); margin: -8px 0 8px; font-size: 12px; }
 .row { display: flex; gap: 6px; align-items: center; }
 .row input { margin-bottom: 0; }

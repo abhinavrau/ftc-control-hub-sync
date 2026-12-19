@@ -124,7 +124,9 @@ Restoring **never overwrites** anything on the Hub. It puts the old version
 on the Hub as a **copy**, with the backup's date in front of its name, so you
 can test the old one next to the new one.
 
-1. In the popup, open **Get an old version back**.
+1. In the popup, open **Get an old version back**. Want a backup a teammate
+   made on another laptop? Click **Get teammates' backups** first (see
+   [working as a team](#rules-for-working-as-a-team)).
 2. Pick a backup by its date, who made it, and its note (the last 15 are
    listed), like `Sat, Dec 19, 10:34 AM by Maya Lee - MecanumTeleOp: Slowed
    arm (Works on robot)`.
@@ -204,9 +206,13 @@ click **Commits** to see it.
 
 * **One Hub, many laptops is fine.** The Hub is the real copy of your code.
   Each laptop just saves snapshots of it.
-* **Teammates' backups come down for you.** Before each push, the helper first
-  pulls any backups your teammates pushed from other laptops, then puts yours
-  on top. You don't have to type anything.
+* **Get teammates' backups before you restore.** The restore list only shows
+  backups this laptop knows about. Click **Get teammates' backups** in **Get
+  an old version back** to download the ones your teammates pushed from other
+  laptops. It needs internet, so join a Wi-Fi network with internet first, or
+  tick **Switch Wi-Fi automatically** and the helper hops over and back for you.
+* **Pushing gets them too.** Before each push, the helper downloads your
+  teammates' backups and puts yours on top, so pushes don't get rejected.
 * **If two laptops changed the same lines,** Git can't combine them on its
   own. The push stops, the popup says so, and **your backup stays saved on
   the laptop**. Ask a mentor to fix the conflict (see
@@ -222,7 +228,8 @@ seeing what changed between two backups, and adding a second laptop.
 ### Optional: let the helper switch Wi-Fi for you
 
 If you tick **Switch Wi-Fi automatically** under More options and fill in both
-Wi-Fi names, the helper hops to internet Wi-Fi to push, then comes back:
+Wi-Fi names, the helper hops to internet Wi-Fi to push (or to get teammates'
+backups), then comes back:
 
 ```mermaid
 flowchart LR
@@ -430,6 +437,8 @@ top turns green and says **Connected to robot**.
 | **Push to GitHub failed** | Your code is still saved on the laptop. Usually you're on the Hub's Wi-Fi, which has no internet. Get on internet Wi-Fi and run `git push` in the robot code folder. |
 | Push failed: **a teammate pushed a backup that changes the same lines** | Two laptops changed the same code. Your backup is safe on the laptop. A mentor runs `git pull --rebase` in the robot code folder, fixes the conflict, then `git push` ([how](docs/github.md#when-a-push-fails)). |
 | Push failed with **Authentication failed** or **could not read Username** | This laptop isn't signed in to GitHub. Run `gh auth login` once. |
+| **Couldn't get teammates' backups: No internet** | The laptop is on the Hub's Wi-Fi. Join internet Wi-Fi and click **Get teammates' backups** again, or tick **Switch Wi-Fi automatically** under More options. |
+| **Couldn't get teammates' backups** and **changes the same lines** | Your own unpushed backup and a teammate's changed the same code. Nothing changed on the laptop. Ask a mentor ([how](docs/github.md#when-a-push-fails)). |
 | **Names already exist on the Hub** | A restore with that prefix was already done. Change the prefix under **Advanced**. |
 | **● Not saved** in the Blocks editor | Click the editor's **Save OpMode** button. A backup saves what's saved on the Hub. |
 | **Backing up: all Java** but you changed Blocks | Open your Blocks program in the Hub's Blocks editor, then reopen the popup. |
