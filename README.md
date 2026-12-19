@@ -113,9 +113,9 @@ teammates' backups, so it works on the Hub's Wi-Fi with no internet.
 
 | In the popup | Saved in Git as | Use it when |
 | --- | --- | --- |
-| **Works on robot** | `tested on bot` | You ran it on the real robot and it did what you wanted. |
-| **Not tested yet** | `compiles only` | It builds, but nobody has tried it on the robot yet. |
-| **In progress** | `untested draft` | Work in progress. It might not even build. |
+| ✅ **Works on robot** (green) | `tested on bot` | You ran it on the real robot and it did what you wanted. |
+| 🧪 **Not tested yet** (yellow) | `compiles only` | It builds, but nobody has tried it on the robot yet. |
+| 🚧 **In progress** (tan) | `untested draft` | Work in progress. It might not even build. |
 
 Future you, hunting for "the last version that actually worked", will thank
 you.
@@ -453,6 +453,36 @@ top turns green and says **Connected to robot**.
 🎉 You're set up. Now [back up in 4 steps](#-back-up-in-4-steps).
 
 ---
+
+## ⚙️ Advanced and More options
+
+Two folded sections hold the settings you rarely need. Click one to open it.
+
+### Advanced (on the Get old code back tab)
+
+<p align="center">
+  <img src="docs/images/popup-advanced.png" alt="The Advanced section: a Keep original names checkbox and a Name prefix for the copy box set to the backup's date and time" width="340">
+</p>
+
+| Setting | What it does |
+| --- | --- |
+| **Keep original names** | Puts the programs back with their real names, like `MecanumTeleOp`. Only for a new or wiped Hub: if a program with that name is already there, nothing is restored. |
+| **Name prefix for the copy** | The start of the restored copy's name. It's the backup's date and time unless you change it, so `Dec19_1131pm` gives `Dec19_1131pm_MecanumTeleOp`. It must start with a letter and use only letters, digits and `_`. Change it if a copy with that name is already on the Hub. |
+
+### More options (at the bottom of both tabs)
+
+<p align="center">
+  <img src="docs/images/popup-more-options.png" alt="More options: the helper token box with a Show button, Push to GitHub after each backup and Switch Wi-Fi automatically ticked, the Hub and internet Wi-Fi names, Helper Online and Hub Reachable badges, an Open Hub web page link and the activity log" width="340">
+</p>
+
+| Setting | What it does |
+| --- | --- |
+| **Helper token** | The password the popup uses to talk to the helper. Paste the `helper_token` value from `config.local.json` once ([Step 6](#step-6-paste-the-token)). **Show** lets you check it. |
+| **Push to GitHub after each backup** | Also sends every backup to your team's GitHub, so the heat level can reach Ghost Pepper ([how](#-back-up-to-github-and-work-as-a-team)). |
+| **Switch Wi-Fi automatically** | Lets the helper join the Hub's Wi-Fi to back up and the internet Wi-Fi to push, then switch back. Fill in both Wi-Fi names: the Hub's first, then the internet one ([more](#optional-let-the-helper-switch-wi-fi-for-you)). |
+| **Helper / Hub badges** | Whether the helper is running on this laptop and whether it can reach the Hub. |
+| **Open Hub web page** | Opens the Hub's Blocks and OnBot Java page in a new tab. |
+| **Activity log** | Everything the popup did, newest first. Copy it for a mentor when something goes wrong. |
 
 ## 🧯 Troubleshooting
 

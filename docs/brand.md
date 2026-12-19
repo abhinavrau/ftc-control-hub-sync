@@ -63,3 +63,14 @@ plain, with no joke.
 | Mild | 1 | Changes only on the robot. |
 | Hot | 2 | Backed up on this laptop, not on GitHub yet. |
 | Ghost Pepper | 3 | Backed up on this laptop and on GitHub. |
+
+## Test status colors
+
+The **How well does it work?** chips on the Back up tab and the tag on a
+picked backup share one color and emoji per status:
+
+| Status | Emoji | Color |
+| --- | --- | --- |
+| Works on robot | ✅ | Light green `#E6F2E4`, border Guac Green |
+| Not tested yet | 🧪 | Light yellow `#FFE9B8`, border `#D9921F` |
+| In progress | 🚧 | Tan `#EFE3CF`, border `#8A6E4F` |

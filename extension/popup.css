@@ -234,7 +234,22 @@ input[type="text"]:focus, select:focus { outline: 2px solid var(--brand); outlin
   font-weight: 500;
   line-height: 1.2;
 }
-.chip input:checked + span { border-color: var(--brand); background: var(--brand-tint); color: #7A1E16; font-weight: 700; }
+/* Each status has its own color and emoji, the same on the Back up chips and the
+   restore tab's tag: green Works on robot, yellow Not tested yet, tan In progress. */
+.chip span { background: var(--panel-bg); border-width: 1.5px; }
+.chip input[value="tested on bot"] + span { border-color: #9CCB98; }
+.chip input[value="compiles only"] + span { border-color: #E8C57A; }
+.chip input[value="untested draft"] + span { border-color: var(--border); }
+.chip input:checked + span { border-width: 2px; padding: 5.5px 3.5px; font-weight: 800; }
+.chip input[value="tested on bot"]:checked + span { background: var(--success-bg); border-color: var(--guac-green); color: #1F5A23; }
+.chip input[value="compiles only"]:checked + span { background: #FFE9B8; border-color: #D9921F; color: #6B4300; }
+.chip input[value="untested draft"]:checked + span { background: #EFE3CF; border-color: #8A6E4F; color: var(--charred); }
+.chip input[value="tested on bot"] + span::before,
+.status-tested-on-bot::before { content: "\2705\FE0F  " / ""; }
+.chip input[value="compiles only"] + span::before,
+.status-compiles-only::before { content: "\1F9EA  " / ""; }
+.chip input[value="untested draft"] + span::before,
+.status-untested-draft::before { content: "\1F6A7  " / ""; }
 .chip input:focus-visible + span { outline: 2px solid var(--brand); }
 
 /* ---------- buttons */
@@ -381,3 +396,9 @@ summary { font-weight: 600; cursor: pointer; user-select: none; }
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+/* Three chips share 312 px, so the emoji sits on its own line above the words. */
+.chip span::before { display: block; font-size: 17px; line-height: 1.2; margin-bottom: 2px; }
+.chip input[value="tested on bot"] + span::before { content: "\2705\FE0F" / ""; }
+.chip input[value="compiles only"] + span::before { content: "\1F9EA" / ""; }
+.chip input[value="untested draft"] + span::before { content: "\1F6A7" / ""; }
