@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import socket
 import threading
 import time
@@ -87,6 +88,8 @@ def browser(playwright_instance, tmp_path):
         kwargs["executable_path"] = exe
     else:
         kwargs["channel"] = "chromium"  # full Chromium in new headless mode: loads extensions
+    if os.environ.get("FTC_SCREENSHOTS"):
+        kwargs["device_scale_factor"] = 2  # test_screenshots.py retakes the README pictures at 2x
     ctx = playwright_instance.chromium.launch_persistent_context(
         str(tmp_path / "chrome-profile"),
         headless=True,
@@ -151,7 +154,7 @@ def set_token(page, token: str = TOKEN) -> None:
 
 def seed(hub) -> None:
     hub.put("/sdcard/FIRST/blocks/BlueClose.blk", "<xml>blue close</xml>")
-    hub.put("/sdcard/FIRST/blocks/BlueClose.blk.js", "// generated")
+    hub.put("/sdcard/FIRST/blocks/BlueClose.js", "// generated")
     hub.put(f"{TEAMCODE}/AutoBlue.java", OPMODE)
 
 
@@ -165,7 +168,13 @@ def test_manifest_is_valid_json_with_expected_permissions():
     m = json.loads((EXT_DIR / "manifest.json").read_text(encoding="utf-8"))
     assert m["manifest_version"] == 3
     assert m["permissions"] == ["storage"]
-    assert m["host_permissions"] == [f"http://127.0.0.1:{HELPER_PORT}/*"]
+    assert m["host_permissions"] == [f"http://127.0.0.1:{HELPER_PORT}/*", "http://192.168.43.1:8080/*"]
+    scripts = m["content_scripts"]
+    assert {js for cs in scripts for js in cs["js"]} == {"editor_main.js", "editor_bridge.js"}
+    assert all(cs["matches"] == ["http://192.168.43.1:8080/FtcBlocks.html*"] for cs in scripts)
+    for cs in scripts:
+        for js in cs["js"]:
+            assert (EXT_DIR / js).is_file(), js
     assert m["browser_specific_settings"]["gecko"]["id"]
     for path in list(m["icons"].values()) + [m["action"]["default_popup"]]:
         assert (EXT_DIR / path).is_file(), path
@@ -186,7 +195,8 @@ def test_helper_offline_shows_hint(open_popup):
         pytest.skip(f"port {HELPER_PORT} is in use")
     page = open_popup()
     expect(page.locator("#helperBadge")).to_have_text("Offline")
-    expect(page.locator("#syncHint")).to_contain_text("Helper is offline")
+    expect(page.locator("#connText")).to_have_text("Helper not running")
+    expect(page.locator("#syncHint")).to_contain_text("Start the helper on this laptop")
     expect(page.locator("#syncBtn")).to_be_disabled()
 
 
@@ -195,6 +205,7 @@ def test_badges_token_field_and_note_validation(helper_on_47821, hub, open_popup
     page = open_popup()
     expect(page.locator("#helperBadge")).to_have_text("Online")
     expect(page.locator("#hubBadge")).to_have_text("Reachable")
+    expect(page.locator("#connText")).to_have_text("Connected to robot")
     # No token yet: banner warns, settings drawer opens itself, Sync stays off.
     expect(page.locator("#tokenWarning")).to_be_visible()
     assert page.locator("#settingsDrawer").evaluate("d => d.open")
@@ -207,7 +218,7 @@ def test_badges_token_field_and_note_validation(helper_on_47821, hub, open_popup
     expect(page.locator("#syncBtn")).to_be_enabled()
     page.fill("#noteInput", "   ")
     expect(page.locator("#syncBtn")).to_be_disabled()
-    expect(page.locator("#syncHint")).to_contain_text("Write a note")
+    expect(page.locator("#syncHint")).to_contain_text("Type what you changed")
 
     # The token survives closing and reopening the popup.
     page.close()
@@ -217,6 +228,7 @@ def test_badges_token_field_and_note_validation(helper_on_47821, hub, open_popup
 
     hub.down()
     expect(page.locator("#hubBadge")).to_have_text("Offline", timeout=8000)
+    expect(page.locator("#connText")).to_have_text("Robot not connected")
 
 
 def test_full_sync_from_popup(helper_on_47821, hub, robot_repo, open_popup):
@@ -224,17 +236,21 @@ def test_full_sync_from_popup(helper_on_47821, hub, robot_repo, open_popup):
     seed(hub)
     page = open_popup()
     set_token(page)
-    page.select_option("#statusSelect", "compiles only")
+    page.check("#statusChips input[value='compiles only']", force=True)
     page.fill("#noteInput", "Raised lift speed")
     page.click("#syncBtn")
-    expect(page.locator("#logConsole")).to_contain_text("Sync complete. Commit", timeout=20000)
-    assert git(robot_repo, "log", "-1", "--format=%s") == "Raised lift speed - compiles only"
+    expect(page.locator("#logConsole")).to_contain_text("Sync complete at", timeout=20000)
+    expect(page.locator("#resultMsg")).to_contain_text("Backed up at")
+    expect(page.locator("#resultMsg")).to_contain_text(": All Java.")
+    # No Blocks editor is open, so only Java is backed up.
+    assert git(robot_repo, "log", "-1", "--format=%s") == "Java: Raised lift speed - compiles only"
+    expect(page.locator("#scopeText")).to_contain_text("Backing up: all Java")
     expect(page.locator("#noteInput")).to_have_value("")
 
     # Same Hub contents again: no new commit, and the popup says so.
     page.fill("#noteInput", "Nothing changed")
     page.click("#syncBtn")
-    expect(page.locator("#logConsole")).to_contain_text("No changes on the Hub", timeout=20000)
+    expect(page.locator("#logConsole")).to_contain_text("Nothing changed since the last backup", timeout=20000)
 
 
 def test_push_error_is_shown(helper_on_47821, hub, robot_repo, open_popup):
@@ -247,7 +263,7 @@ def test_push_error_is_shown(helper_on_47821, hub, robot_repo, open_popup):
     page.fill("#noteInput", "Try a push")
     page.click("#syncBtn")
     expect(page.locator("#logConsole")).to_contain_text("Push to GitHub failed", timeout=20000)
-    assert "Sync complete. Commit" in log_text(page)
+    assert "Sync complete at" in log_text(page)
 
 
 def test_wrong_token_shows_mismatch(helper_on_47821, hub, robot_repo, open_popup):
@@ -258,7 +274,7 @@ def test_wrong_token_shows_mismatch(helper_on_47821, hub, robot_repo, open_popup
     set_token(page, "w" * 32)
     page.fill("#noteInput", "Should not land")
     page.click("#syncBtn")
-    expect(page.locator("#logConsole")).to_contain_text("Token mismatch: check Helper token in settings")
+    expect(page.locator("#logConsole")).to_contain_text("Token mismatch: check Helper token under More options")
     assert git(robot_repo, "rev-parse", "HEAD") == head
 
 
@@ -275,10 +291,10 @@ def test_restore_picker_inline_confirm_and_collision(helper_on_47821, hub, robot
     expect(page.locator("#commitSelect option")).to_have_count(3)  # placeholder + 2 commits
     expect(page.locator("#restoreBtn")).to_be_disabled()
     page.select_option("#commitSelect", short)
-    expect(page.locator("#restorePrefixInput")).to_have_value(f"Restored_{short}")
+    expect(page.locator("#restorePrefixInput")).to_have_value(re.compile(r"^[A-Z][a-z]{2}\d{1,2}_\d{3,4}[ap]m$"))
 
     boxes = page.locator("#fileList input[type=checkbox]")
-    expect(boxes).to_have_count(2)  # BlueClose.blk and AutoBlue.java; .blk.js is not restorable
+    expect(boxes).to_have_count(2)  # BlueClose.blk and AutoBlue.java; its .js travels with the .blk
     assert [g.inner_text() for g in page.locator(".file-group").all()] == ["Blocks", "Java"]
     assert not any(b.is_checked() for b in boxes.all())
     expect(page.locator("#restoreBtn")).to_be_disabled()
@@ -287,6 +303,7 @@ def test_restore_picker_inline_confirm_and_collision(helper_on_47821, hub, robot
     page.check("#fileList input[value='blocks/BlueClose.blk']")
     page.check(f"#fileList input[value='java/src/org/firstinspires/ftc/teamcode/AutoBlue.java']")
     expect(page.locator("#fileCount")).to_have_text("2 of 2 picked")
+    page.click("#restoreAdvanced summary")
     page.fill("#restorePrefixInput", "9bad")
     expect(page.locator("#prefixError")).to_be_visible()
     expect(page.locator("#restoreBtn")).to_be_disabled()
@@ -296,16 +313,18 @@ def test_restore_picker_inline_confirm_and_collision(helper_on_47821, hub, robot
     # Restore asks inline first; Cancel sends nothing.
     page.click("#restoreBtn")
     expect(page.locator("#restoreConfirm")).to_be_visible()
-    expect(page.locator("#restoreConfirmText")).to_contain_text("Restore 2 files")
+    expect(page.locator("#restoreConfirmText")).to_contain_text(f"Put Restored_{short}_BlueClose.blk")
     page.click("#restoreCancelBtn")
     expect(page.locator("#restoreConfirm")).to_be_hidden()
     assert hub.snapshot() == before
 
     page.click("#restoreBtn")
     page.click("#restoreConfirmBtn")
-    expect(page.locator("#logConsole")).to_contain_text("Restored 2 files", timeout=20000)
+    expect(page.locator("#logConsole")).to_contain_text("Restored 3 files", timeout=20000)
     expect(page.locator("#logConsole")).to_contain_text("Java class names were updated")
+    expect(page.locator("#restoreHint")).to_contain_text(f"Restored: Restored_{short}_BlueClose,")
     assert f"Restored_{short}_BlueClose.blk" in hub.files("/sdcard/FIRST/blocks")
+    assert f"Restored_{short}_BlueClose.js" in hub.files("/sdcard/FIRST/blocks")
     restored = hub.read(f"{TEAMCODE}/Restored_{short}_AutoBlue.java")
     assert f"public class Restored_{short}_AutoBlue" in restored
 
@@ -324,10 +343,10 @@ def test_popup_closed_mid_sync_shows_result_on_reopen(helper_on_47821, hub, robo
     set_token(page)
     page.fill("#noteInput", "Closed the popup")
     page.click("#syncBtn")
-    deadline = time.time() + 10
-    while time.time() < deadline and not helper.lock.locked():
+    deadline = time.time() + 20
+    while time.time() < deadline and helper._busy_kind != "sync":
         time.sleep(0.02)
-    assert helper.lock.locked(), "sync never started"
+    assert helper._busy_kind == "sync", "sync never started"
     page.close()  # what happens when the student clicks back into the Hub page
 
     page = open_popup()
@@ -336,9 +355,9 @@ def test_popup_closed_mid_sync_shows_result_on_reopen(helper_on_47821, hub, robo
     expect(page.locator("#syncBtn")).to_be_disabled()
     expect(page.locator("#logConsole")).to_contain_text(
         "Result of the sync started before the popup closed", timeout=20000)
-    expect(page.locator("#logConsole")).to_contain_text("Sync complete. Commit")
+    expect(page.locator("#logConsole")).to_contain_text("Sync complete at")
     expect(page.locator("#syncBtn .spinner")).to_be_hidden()
-    assert git(robot_repo, "log", "-1", "--format=%s") == "Closed the popup - tested on bot"
+    assert git(robot_repo, "log", "-1", "--format=%s") == "Java: Closed the popup - tested on bot"
     # The draft note was cleared because the sync succeeded.
     expect(page.locator("#noteInput")).to_have_value("")
 
@@ -352,9 +371,147 @@ def test_popup_closed_mid_sync_shows_result_on_reopen(helper_on_47821, hub, robo
 def test_note_draft_survives_reopen(helper_on_47821, hub, open_popup):
     helper_on_47821()
     page = open_popup()
-    page.select_option("#statusSelect", "untested draft")
+    page.check("#statusChips input[value='untested draft']", force=True)
     page.fill("#noteInput", "Half typed")
     page.close()
     page = open_popup()
     expect(page.locator("#noteInput")).to_have_value("Half typed")
-    expect(page.locator("#statusSelect")).to_have_value("untested draft")
+    expect(page.locator("#statusChips input[value='untested draft']")).to_be_checked()
+
+
+# ---- the Hub's Blocks editor (faked at the Hub's address with Playwright routes) -------
+
+HUB_PAGE = "http://192.168.43.1:8080/?page=FtcBlocks.html?project=LogGamepad&pop=true"
+HUB_FRAME = """<!DOCTYPE html><html><body>
+<iframe id="f" src="/FtcBlocks.html?project=LogGamepad" style="width:800px;height:400px"></iframe>
+</body></html>"""
+# Just the editor globals editor_main.js relies on (see the Hub's blocks/vars.js and
+# FtcBlocks_common.js): workspace, currentProjectName, savedBlkFileContent,
+# blocksFinishedLoading, getCurrentBlkFileContent(), and the #saveSuccess message.
+FAKE_EDITOR = """<!DOCTYPE html><html><body>
+<button id="save" onclick="save()">Save</button>
+<span id="saveSuccess" style="display:none">Save completed successfully.</span>
+<span id="saveFailure" style="display:none"></span>
+<script>
+var currentProjectName = new URLSearchParams(location.search).get("project");
+var savedBlkFileContent = "<xml>v1</xml>";
+var current = "<xml>v1</xml>";
+var listeners = [];
+var blocksFinishedLoading = true;
+var workspace = { addChangeListener: function (f) { listeners.push(f); } };
+function getCurrentBlkFileContent() { return current; }
+function edit(v) { current = v; listeners.forEach(function (f) { f({ type: "change" }); }); }
+function save() {
+  savedBlkFileContent = current;
+  document.getElementById("saveSuccess").style.display = "inline-block";
+}
+</script></body></html>"""
+
+
+@pytest.fixture
+def hub_editor(browser):
+    def handle(route):
+        url = route.request.url
+        body = FAKE_EDITOR if "/FtcBlocks.html" in url.split("?")[0] else HUB_FRAME
+        route.fulfill(status=200, content_type="text/html", body=body)
+    browser.route("http://192.168.43.1:8080/**", handle)
+
+    def open_():
+        page = browser.new_page()
+        page.goto(HUB_PAGE)
+        frame = page.frame_locator("#f")
+        expect(frame.locator("#save")).to_be_visible()
+        editor = next(f for f in page.frames if f.url.startswith("http://192.168.43.1:8080/FtcBlocks.html"))
+        return page, frame, editor
+    return open_
+
+
+def test_open_blocks_program_unsaved_warning_and_sync(helper_on_47821, hub, robot_repo, open_popup, hub_editor):
+    helper_on_47821()
+    seed(hub)
+    hub.put("/sdcard/FIRST/blocks/LogGamepad.blk", "<xml>v1</xml>")
+    hub.put("/sdcard/FIRST/blocks/LogGamepad.js", "// v1")
+    hub_page, frame, editor = hub_editor()
+
+    page = open_popup()
+    set_token(page)
+    expect(page.locator("#scopeText")).to_have_text("Backing up: LogGamepad + all Java", timeout=8000)
+    expect(page.locator("#blocksStatus")).to_have_text("LogGamepad: never backed up", timeout=8000)
+    expect(page.locator("#javaStatus")).to_have_text("All Java: never backed up")
+    expect(page.locator("#unsavedWarning")).to_be_hidden()
+
+    # A change in the editor that is not saved: label in the editor, warning in the popup.
+    editor.evaluate("edit('<xml>v2</xml>')")
+    expect(frame.locator("#ftcSyncNotSaved")).to_be_visible()
+    expect(page.locator("#unsavedWarning")).to_contain_text('"LogGamepad" is not saved', timeout=8000)
+
+    # Sync still works (it warns, it does not block) and backs up only LogGamepad + Java.
+    page.fill("#noteInput", "Logged triggers")
+    expect(page.locator("#syncBtn")).to_be_enabled()
+    page.click("#syncBtn")
+    expect(page.locator("#logConsole")).to_contain_text("Sync complete at", timeout=20000)
+    assert "unsaved changes in the Blocks editor" in log_text(page)
+    assert git(robot_repo, "log", "-1", "--format=%s") == "LogGamepad: Logged triggers - tested on bot"
+    files = git(robot_repo, "ls-files").splitlines()
+    assert "blocks/LogGamepad.blk" in files and "blocks/LogGamepad.js" in files
+    assert "blocks/BlueClose.blk" not in files
+    expect(page.locator("#blocksStatus")).to_contain_text("LogGamepad: backed up ", timeout=8000)
+    expect(page.locator("#javaStatus")).to_contain_text("All Java: backed up ")
+
+    # Saving clears both cues. (The fake save does not write to the fake Hub.)
+    frame.locator("#save").click()
+    expect(frame.locator("#ftcSyncNotSaved")).to_be_hidden()
+    expect(page.locator("#unsavedWarning")).to_be_hidden(timeout=8000)
+
+    # On the Hub the program changed since the backup.
+    hub.put("/sdcard/FIRST/blocks/LogGamepad.blk", "<xml>v3</xml>")
+    page.close()
+    page = open_popup()
+    expect(page.locator("#blocksStatus")).to_contain_text("LogGamepad: changed since the backup on", timeout=8000)
+
+    # Getting an old version back starts with the open program already ticked.
+    page.click("#restoreDrawer summary")
+    expect(page.locator("#commitSelect option")).to_have_count(3)  # placeholder, sync, repo init
+    page.select_option("#commitSelect", index=1)
+    expect(page.locator("#fileList input[value='blocks/LogGamepad.blk']")).to_be_checked()
+    expect(page.locator("#fileCount")).to_have_text("1 of 2 picked")
+    expect(page.locator("#restoreBtnLabel")).to_have_text("Restore as a copy")
+    hub_page.close()
+
+
+def test_restore_with_original_names_onto_empty_hub(helper_on_47821, hub, robot_repo, open_popup):
+    helper = helper_on_47821()
+    seed(hub)
+    helper.sync({"note": "Baseline", "status": "tested on bot", "autoWifi": False})
+    short = git(robot_repo, "rev-parse", "--short", "HEAD")
+    for f in hub.files():
+        hub.remove("/sdcard/FIRST/" + f)  # a new or wiped Control Hub
+
+    page = open_popup()
+    set_token(page)
+    page.click("#restoreDrawer summary")
+    expect(page.locator("#commitSelect option")).to_have_count(3)  # placeholder + 2 commits
+    label = page.locator(f"#commitSelect option[value='{short}']").inner_text()
+    assert re.match(r"^\w{3}, \w{3} \d{1,2}, \d{1,2}:\d{2}\s?[AP]M - Baseline \(Works on robot\)$", label), label
+    page.select_option("#commitSelect", short)
+    expect(page.locator("#selectAllBtn")).to_have_text("Select all")
+    page.click("#selectAllBtn")
+    expect(page.locator("#fileCount")).to_have_text("2 of 2 picked")
+    expect(page.locator("#selectAllBtn")).to_have_text("Select none")
+
+    page.click("#restoreAdvanced summary")
+    page.check("#keepNamesCheck")
+    expect(page.locator("#prefixGroup")).to_be_hidden()
+    expect(page.locator("#restoreBtnLabel")).to_have_text("Restore with original names")
+    page.click("#restoreBtn")
+    expect(page.locator("#restoreConfirmText")).to_contain_text("with the original names")
+    page.click("#restoreConfirmBtn")
+    expect(page.locator("#logConsole")).to_contain_text("Restored 3 files", timeout=20000)
+    assert hub.files() == ["blocks/BlueClose.blk", "blocks/BlueClose.js",
+                           "java/src/org/firstinspires/ftc/teamcode/AutoBlue.java"]
+    assert hub.read(f"{TEAMCODE}/AutoBlue.java") == OPMODE
+
+    # Again: everything is there now, so nothing is replaced.
+    page.click("#restoreBtn")
+    page.click("#restoreConfirmBtn")
+    expect(page.locator("#logConsole")).to_contain_text("never replaces a program", timeout=20000)

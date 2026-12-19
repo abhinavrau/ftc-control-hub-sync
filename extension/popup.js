@@ -11,6 +11,7 @@ const STATUS_TIMEOUT_MS = 2500;
 const PENDING_MAX_AGE_MS = 60 * 60 * 1000;
 const NAME_RE = /^[A-Za-z][A-Za-z0-9_]{0,29}$/;  // same rule as the helper's newName check
 const TEAMCODE = "org/firstinspires/ftc/teamcode/";
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 const ext = globalThis.browser ?? globalThis.chrome;
 const storage = ext.storage.local;
@@ -28,7 +29,11 @@ const el = {
   internetSsidInput: $("internetSsidInput"),
   autoWifiCheck: $("autoWifiCheck"),
   settingsSaved: $("settingsSaved"),
-  statusSelect: $("statusSelect"),
+  statusChips: $("statusChips"),
+  connStatus: $("connStatus"),
+  connText: $("connText"),
+  resultMsg: $("resultMsg"),
+  restoreHint: $("restoreHint"),
   noteInput: $("noteInput"),
   pushCheck: $("pushCheck"),
   syncBtn: $("syncBtn"),
@@ -37,6 +42,14 @@ const el = {
   commitSelect: $("commitSelect"),
   fileList: $("fileList"),
   fileCount: $("fileCount"),
+  scopeText: $("scopeText"),
+  blocksStatus: $("blocksStatus"),
+  javaStatus: $("javaStatus"),
+  unsavedWarning: $("unsavedWarning"),
+  selectAllBtn: $("selectAllBtn"),
+  keepNamesCheck: $("keepNamesCheck"),
+  prefixGroup: $("prefixGroup"),
+  restoreBtnLabel: $("restoreBtnLabel"),
   restorePrefixInput: $("restorePrefixInput"),
   prefixError: $("prefixError"),
   restoreBtn: $("restoreBtn"),
@@ -55,6 +68,11 @@ const state = {
   running: null,        // "sync" | "restore" while this popup waits for its own request
   recovering: null,     // {kind, startedAt}: an operation started before the popup last closed
   commitFiles: [],      // [{path, kind}] for the picked commit
+  commits: [],          // [{hash, time, message}] in the restore list
+  editor: undefined,    // {program, dirty} for the open Blocks program; null if none; undefined until checked
+  hubStatus: null,      // POST /hub-status answer for state.editor's program
+  hubStatusKey: null,   // which program hubStatus is for
+  hubStatusSeq: 0,
   filesLoadSeq: 0,
 };
 
@@ -73,12 +91,83 @@ function setBadge(badge, text, kind) {
   badge.className = `badge badge-${kind}`;
 }
 
+// The three "How well does it work?" buttons. The values are what the helper expects.
+const STATUS_LABELS = {
+  "tested on bot": "Works on robot",
+  "compiles only": "Not tested yet",
+  "untested draft": "In progress",
+};
+
+function getStatus() {
+  const picked = el.statusChips.querySelector("input:checked");
+  return picked ? picked.value : "tested on bot";
+}
+
+function setStatus(value) {
+  const box = el.statusChips.querySelector(`input[value="${value}"]`) ||
+    el.statusChips.querySelector("input");
+  box.checked = true;
+}
+
+// "Fix arm - compiles only" (the helper's commit message) -> "Fix arm (Not tested yet)".
+function friendlyMessage(message) {
+  for (const [value, label] of Object.entries(STATUS_LABELS)) {
+    if (message.endsWith(` - ${value}`)) return `${message.slice(0, -value.length - 3)} (${label})`;
+  }
+  return message;
+}
+
+// The one light at the top: everything a student needs to know about the connection.
+function renderConnection() {
+  let text;
+  let kind;
+  if (state.helperOnline === null) { text = "Checking..."; kind = "wait"; }
+  else if (!state.helperOnline) { text = "Helper not running"; kind = "bad"; }
+  else if (state.helperBusy || state.running) { text = "Working..."; kind = "wait"; }
+  else if (!state.hubReachable) { text = "Robot not connected"; kind = "bad"; }
+  else { text = "Connected to robot"; kind = "ok"; }
+  el.connText.textContent = text;
+  el.connStatus.className = `conn conn-${kind}`;
+}
+
+// A short result under a button, in words a student can act on.
+function showMessage(node, text, kind) {
+  node.textContent = text;
+  node.className = `result result-${kind}`;
+  node.hidden = !text;
+}
+
+function clockTime(date = new Date()) {
+  return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
 function setSpinner(button, on) {
   button.querySelector(".spinner").hidden = !on;
 }
 
 function plural(n, word) {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
+}
+
+// "Tue, Dec 16, 7:43 PM" for a commit time in seconds.
+function formatTime(seconds) {
+  if (!seconds) return "an unknown time";
+  return new Date(seconds * 1000).toLocaleString(undefined, {
+    weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+  });
+}
+
+// "Dec16_743pm": a restore prefix students can read, also valid as a Java name.
+function datePrefix(seconds) {
+  const d = new Date(seconds * 1000);
+  const h = d.getHours() % 12 || 12;
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  return `${MONTHS[d.getMonth()]}${d.getDate()}_${h}${mm}${d.getHours() < 12 ? "am" : "pm"}`;
+}
+
+function commitLabel(hash) {
+  const c = state.commits.find((x) => x.hash === hash);
+  return c && c.time ? formatTime(c.time) : hash;
 }
 
 // The helper stamps finishedAt as local time YYYY-MM-DDTHH-MM-SS.
@@ -116,13 +205,18 @@ async function api(method, path, body, timeoutMs) {
 function describeError(status, data) {
   const code = data.code;
   if (status === 401 || code === "unauthorized") {
-    return "Token mismatch: check Helper token in settings.";
+    return "Token mismatch: check Helper token under More options.";
   }
   if (code === "name_collision") {
-    const names = (data.collisions || []).join(", ");
-    return `These names already exist on the Hub: ${names || "(see helper window)"}. ` +
-      "Pick a different prefix. Nothing was changed.";
+    const names = (data.collisions || []).join(", ") || "(see helper window)";
+    if (el.keepNamesCheck.checked) {
+      return `Already on the Hub: ${names}. Keeping original names never replaces a program, ` +
+        "so nothing was changed. Untick those files, or turn off Keep original names.";
+    }
+    return `These names already exist on the Hub: ${names}. ` +
+      "Nothing was changed. Change the name prefix under Advanced.";
   }
+  if (code === "program_not_found") return data.error;
   if (code === "push_failed" && Array.isArray(data.restoredFiles) && data.restoredFiles.length) {
     return `${data.error} Already on the Hub: ${data.restoredFiles.join(", ")}.`;
   }
@@ -133,17 +227,27 @@ function describeError(status, data) {
 
 function showSyncResult(d) {
   const files = plural(d.filesTransferred ?? 0, "file");
+  const what = d.blocksPrograms && d.blocksPrograms.length
+    ? `${d.blocksPrograms.join(", ")} + all Java` : "All Java";
+  let text;
+  let kind = "ok";
   if (d.committed) {
-    log(`Sync complete. Commit ${d.commitHash}: ${d.commitMessage} (${files} pulled).`);
+    log(`Sync complete at ${clockTime()}: ${d.commitMessage} (${files} backed up).`);
+    text = `Backed up at ${clockTime()}: ${what}.`;
   } else {
-    log(`No changes on the Hub since the last commit (${files} pulled).`);
+    log(`Nothing changed since the last backup (${files} checked).`);
+    text = "Already backed up. Nothing changed since last time.";
   }
   if (d.pushed) {
     log("Pushed to GitHub.");
+    text += " Also sent to GitHub.";
   } else if (d.pushError) {
     log(`Push to GitHub failed: ${d.pushError} The commit is saved on this laptop; ` +
       "it goes up on the next sync with Push ticked.");
+    text += " Sending to GitHub failed; it is saved on this laptop and goes up next time.";
+    kind = "warn";
   }
+  showMessage(el.resultMsg, text, kind);
 }
 
 function showRestoreResult(d) {
@@ -154,6 +258,9 @@ function showRestoreResult(d) {
   } else {
     log("Press Refresh Projects on the Hub to see the restored files.");
   }
+  const shown = names.filter((n) => !n.endsWith(".js")).map((n) => n.replace(/\.blk$/, ""));
+  showMessage(el.restoreHint, `Restored: ${shown.join(", ")}. ` +
+    "On the Hub, go to the Blocks page (or OnBot Java) and refresh to see it.", "ok");
 }
 
 function showResult(kind, status, data, prefix = "") {
@@ -163,7 +270,9 @@ function showResult(kind, status, data, prefix = "") {
     if (kind === "sync") showSyncResult(data); else showRestoreResult(data);
     return true;
   }
-  log(`${prefix ? prefix + " " : ""}${label} failed: ${describeError(status, data || {})}`);
+  const why = describeError(status, data || {});
+  log(`${prefix ? prefix + " " : ""}${label} failed: ${why}`);
+  showMessage(kind === "sync" ? el.resultMsg : el.restoreHint, `${label === "Sync" ? "Backup" : label} failed: ${why}`, "error");
   return false;
 }
 
@@ -200,6 +309,122 @@ async function checkRecovery(status) {
   await clearPending();
 }
 
+// ---------------------------------------------------------------- the open Blocks program
+// The Hub's web page opens a Blocks program at
+//   http://192.168.43.1:8080/?page=FtcBlocks.html?project=<name>&pop=true
+// (or FtcBlocks.html?project=<name> on its own). editor_main.js, running in that
+// editor, also reports whether the blocks are saved.
+
+function programFromUrl(raw) {
+  try {
+    const url = new URL(raw);
+    if (/^\/FtcBlocks\.html$/i.test(url.pathname)) return url.searchParams.get("project") || null;
+    const page = url.searchParams.get("page") || "";
+    const q = page.indexOf("?");
+    if (q < 0 || !/^\/?FtcBlocks\.html$/i.test(page.slice(0, q))) return null;
+    return new URLSearchParams(page.slice(q + 1)).get("project") || null;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function findEditor() {
+  if (!ext.tabs || !ext.tabs.query) return null;
+  let tabs = [];
+  try {
+    tabs = await ext.tabs.query({ url: HUB_URL + "/*" });
+  } catch (_) {
+    return null;
+  }
+  const found = tabs.map((tab) => ({ tab, program: programFromUrl(tab.url || "") }))
+    .filter((c) => c.program);
+  if (!found.length) return null;
+  // The tab in front wins, then the one used most recently.
+  found.sort((a, b) => (Number(b.tab.active) - Number(a.tab.active)) ||
+    ((b.tab.lastAccessed || 0) - (a.tab.lastAccessed || 0)));
+  const pick = found[0];
+  let live = null;
+  try {
+    live = await ext.tabs.sendMessage(pick.tab.id, { type: "ftc-editor-state" });
+  } catch (_) { /* the editor script is not there (yet) */ }
+  return { program: (live && live.project) || pick.program, dirty: live ? live.dirty : null };
+}
+
+async function refreshEditor() {
+  const before = state.editor;
+  const now = await findEditor();
+  state.editor = now;
+  const programChanged = (before?.program ?? null) !== (now?.program ?? null);
+  const justSaved = before?.dirty === true && now?.dirty === false;
+  if (before === undefined || programChanged || justSaved) refreshHubStatus();
+  renderScope();
+}
+
+async function refreshHubStatus() {
+  const program = state.editor ? state.editor.program : null;
+  const seq = ++state.hubStatusSeq;
+  // Not gated on helperBusy: that flag can be a poll behind (it is still set just after a
+  // sync), and a busy helper answers 409, which retries below.
+  if (!state.token || !state.helperOnline || !state.hubReachable) {
+    state.hubStatus = null;
+    renderScope();
+    return;
+  }
+  let res = null;
+  try {
+    res = await api("POST", "/hub-status", { blocksProgram: program }, 20000);
+  } catch (_) { /* helper went away; the badges say so */ }
+  if (seq !== state.hubStatusSeq) return;
+  if (res && res.status === 409) {  // another check or a sync is running: try again soon
+    setTimeout(() => { if (seq === state.hubStatusSeq) refreshHubStatus(); }, 1500);
+    return;
+  }
+  state.hubStatus = res && res.ok ? res.data : null;
+  state.hubStatusKey = program;
+  renderScope();
+}
+
+function statusLine(node, name, info) {
+  if (!info) {
+    node.hidden = true;
+    return;
+  }
+  node.hidden = false;
+  let text;
+  let kind;
+  if (info.onHub === false) {
+    text = `${name}: not on the Hub yet. Click Save OpMode.`;
+    kind = "none";
+  } else if (!info.lastBackup) {
+    text = `${name}: never backed up`;
+    kind = "none";
+  } else if (info.matchesBackup) {
+    text = `${name}: backed up ${formatTime(info.lastBackup.time)}`;
+    kind = "same";
+  } else {
+    text = `${name}: changed since the backup on ${formatTime(info.lastBackup.time)}`;
+    kind = "changed";
+  }
+  node.textContent = text;
+  node.className = `prog-status ${kind}`;
+}
+
+function renderScope() {
+  const ed = state.editor;
+  if (ed === undefined) return;
+  el.scopeText.textContent = ed
+    ? `Backing up: ${ed.program} + all Java`
+    : "Backing up: all Java. To add a Blocks program, open it on the Hub first.";
+  const hs = state.hubStatus && state.hubStatusKey === (ed ? ed.program : null) ? state.hubStatus : null;
+  statusLine(el.blocksStatus, ed ? ed.program : "", hs && hs.blocks);
+  statusLine(el.javaStatus, "All Java", hs && hs.java);
+  el.unsavedWarning.hidden = !(ed && ed.dirty === true);
+  el.unsavedWarning.textContent = ed && ed.dirty === true
+    ? `"${ed.program}" is not saved. Click Save OpMode in the Blocks editor first, ` +
+      "or the backup gets the last saved version."
+    : "";
+}
+
 // ---------------------------------------------------------------- status polling
 
 let pollTimer = null;
@@ -214,6 +439,7 @@ async function refreshStatus() {
     if (r.ok) s = r.data;
   } catch (_) { /* helper not running */ }
   const wasOnline = state.helperOnline;
+  const hubWas = state.hubReachable;
   state.helperOnline = !!s;
   state.hubReachable = !!(s && s.hubReachable);
   state.helperBusy = !!(s && s.busy);
@@ -223,8 +449,10 @@ async function refreshStatus() {
   else setBadge(el.helperBadge, "Online", "online");
   setBadge(el.hubBadge, state.hubReachable ? "Reachable" : "Offline",
     state.hubReachable ? "online" : "offline");
+  renderConnection();
 
   if (s && wasOnline === false && el.restoreDrawer.open) loadCommits();
+  if (state.editor !== undefined && state.hubReachable && (!hubWas || wasOnline !== true)) refreshHubStatus();
   try {
     if (s) await checkRecovery(s);
   } finally {
@@ -238,6 +466,7 @@ function schedulePoll() {
   const delay = (state.recovering || state.helperBusy) ? POLL_BUSY_MS : POLL_MS;
   pollTimer = setTimeout(async () => {
     await refreshStatus();
+    await refreshEditor();
     schedulePoll();
   }, delay);
 }
@@ -245,6 +474,7 @@ function schedulePoll() {
 // ---------------------------------------------------------------- controls
 
 function prefixState() {
+  if (el.keepNamesCheck.checked) return { ok: true, prefix: "" };
   const raw = el.restorePrefixInput.value.trim();
   if (!raw) return { ok: false, msg: "Enter a prefix." };
   if (!NAME_RE.test(raw)) {
@@ -267,18 +497,24 @@ function updateControls() {
 
   el.syncBtn.disabled = !noteOk || opBusy || !tokenSet || !online;
   let hint = "";
-  if (state.helperOnline === false) hint = "Helper is offline. Start it: python3 scripts/local_helper.py";
-  else if (!tokenSet) hint = "Set the helper token in Settings first.";
-  else if (state.running === "sync" || state.recovering?.kind === "sync") hint = "Syncing...";
-  else if (opBusy) hint = "Waiting for the helper to finish the current task.";
-  else if (!noteOk) hint = "Write a note to enable Sync.";
+  if (state.helperOnline === false) hint = "Start the helper on this laptop: python3 scripts/local_helper.py";
+  else if (!tokenSet) hint = "Paste the helper token under More options first.";
+  else if (state.running === "sync" || state.recovering?.kind === "sync") hint = "Backing up...";
+  else if (opBusy) hint = "Waiting for the helper to finish.";
+  else if (!state.hubReachable && state.helperOnline) hint = "Connect this laptop to the robot's Wi-Fi.";
+  else if (!noteOk) hint = "Type what you changed, then click Back Up.";
   el.syncHint.textContent = hint;
 
   const prefix = prefixState();
   el.prefixError.hidden = prefix.ok;
   el.prefixError.textContent = prefix.ok ? "" : prefix.msg;
 
+  el.prefixGroup.hidden = el.keepNamesCheck.checked;
+  el.restoreBtnLabel.textContent = el.keepNamesCheck.checked
+    ? "Restore with original names" : "Restore as a copy";
   const picked = pickedFiles().length;
+  el.selectAllBtn.hidden = state.commitFiles.length === 0;
+  el.selectAllBtn.textContent = picked === state.commitFiles.length && picked > 0 ? "Select none" : "Select all";
   el.fileCount.textContent = state.commitFiles.length
     ? `${picked} of ${state.commitFiles.length} picked` : "";
   el.restoreBtn.disabled = !el.commitSelect.value || picked === 0 || !prefix.ok ||
@@ -310,14 +546,14 @@ async function saveSettings() {
 async function saveDraft() {
   await storage.set({
     noteDraft: el.noteInput.value,
-    statusDraft: el.statusSelect.value,
+    statusDraft: getStatus(),
     pushChecked: el.pushCheck.checked,
   });
 }
 
 async function clearNoteDraft() {
   el.noteInput.value = "";
-  el.statusSelect.selectedIndex = 0;
+  setStatus("tested on bot");
   await storage.remove(["noteDraft", "statusDraft"]);
   updateControls();
 }
@@ -328,6 +564,7 @@ async function runOperation(kind, path, payload) {
   const button = kind === "sync" ? el.syncBtn : el.restoreBtn;
   state.running = kind;
   setSpinner(button, true);
+  renderConnection();
   updateControls();
   await markPending(kind);
   let res = null;
@@ -349,10 +586,17 @@ async function runOperation(kind, path, payload) {
 async function doSync() {
   const note = el.noteInput.value.trim();
   if (!note) return;  // the button is disabled anyway
-  log(`Starting sync: ${note} - ${el.statusSelect.value}`);
+  await refreshEditor();
+  const program = state.editor ? state.editor.program : null;
+  log(`Starting sync of ${program ? program + " + " : ""}all Java: ${note} - ${getStatus()}`);
+  el.resultMsg.hidden = true;
+  if (state.editor && state.editor.dirty === true) {
+    log(`Note: ${program} has unsaved changes in the Blocks editor; they are not in this backup.`);
+  }
   const res = await runOperation("sync", "/sync", {
     note,
-    status: el.statusSelect.value,
+    blocksPrograms: program ? [program] : [],
+    status: getStatus(),
     push: el.pushCheck.checked,
     hubSsid: el.hubSsidInput.value.trim(),
     internetSsid: el.internetSsidInput.value.trim(),
@@ -361,6 +605,7 @@ async function doSync() {
   if (res && res.ok) {
     await clearNoteDraft();
     if (el.restoreDrawer.open) loadCommits();
+    refreshHubStatus();
   }
 }
 
@@ -380,15 +625,16 @@ async function loadCommits() {
     return;
   }
   const commits = res.data.commits || [];
+  state.commits = commits;
   el.commitSelect.textContent = "";
   const first = document.createElement("option");
   first.value = "";
-  first.textContent = commits.length ? "Pick a snapshot..." : "No commits in the robot repo yet";
+  first.textContent = commits.length ? "Pick a backup..." : "Nothing backed up yet";
   el.commitSelect.appendChild(first);
   for (const c of commits) {
     const opt = document.createElement("option");
     opt.value = c.hash;
-    opt.textContent = `${c.hash} - ${c.message}`;
+    opt.textContent = `${c.time ? formatTime(c.time) : c.hash} - ${friendlyMessage(c.message)}`;
     el.commitSelect.appendChild(opt);
   }
   if (previous && commits.some((c) => c.hash === previous)) {
@@ -410,7 +656,7 @@ function renderFiles(files) {
   if (!files.length) {
     const empty = document.createElement("div");
     empty.className = "muted";
-    empty.textContent = "This snapshot has no Blocks or Java files to restore.";
+    empty.textContent = "This version has no Blocks or Java files to restore.";
     el.fileList.appendChild(empty);
     return;
   }
@@ -427,24 +673,33 @@ function renderFiles(files) {
       const box = document.createElement("input");
       box.type = "checkbox";
       box.value = f.path;
+      box.checked = !!(state.editor && f.path === `blocks/${state.editor.program}.blk`);
       box.addEventListener("change", () => { hideConfirm(); updateControls(); });
       label.append(box, document.createTextNode(displayName(f.path)));
       el.fileList.appendChild(label);
     }
   }
+  // The open program is ticked already; scroll the list so the student can see it.
+  const ticked = el.fileList.querySelector("input:checked");
+  if (ticked) {
+    const label = ticked.closest("label");
+    el.fileList.scrollTop = label.offsetTop - el.fileList.clientHeight / 2;
+  }
 }
 
 async function onCommitPicked() {
   hideConfirm();
+  el.restoreHint.hidden = true;
   const hash = el.commitSelect.value;
   state.commitFiles = [];
   const seq = ++state.filesLoadSeq;
   if (!hash) {
-    el.fileList.innerHTML = '<div class="muted">Pick a snapshot first.</div>';
+    el.fileList.innerHTML = '<div class="muted">Pick a backup first.</div>';
     updateControls();
     return;
   }
-  el.restorePrefixInput.value = `Restored_${hash}`;
+  const commit = state.commits.find((c) => c.hash === hash);
+  el.restorePrefixInput.value = commit && commit.time ? datePrefix(commit.time) : `Restored_${hash}`;
   el.fileList.innerHTML = '<div class="muted">Loading files...</div>';
   updateControls();
   let res;
@@ -457,7 +712,7 @@ async function onCommitPicked() {
   if (!res || !res.ok) {
     const why = res ? describeError(res.status, res.data) : "the helper is not reachable";
     el.fileList.innerHTML = '<div class="muted">Could not load files.</div>';
-    log(`Failed to load files for ${hash}: ${why}`);
+    log(`Failed to load files for ${commitLabel(hash)}: ${why}`);
     updateControls();
     return;
   }
@@ -474,11 +729,15 @@ function askRestoreConfirm() {
   const prefix = prefixState();
   const files = pickedFiles();
   if (!prefix.ok || !files.length || !el.commitSelect.value) return;
-  const names = files.slice(0, 4).map((p) => `${prefix.prefix}_${p.split("/").pop()}`);
+  const join = (name) => (prefix.prefix ? `${prefix.prefix}_${name}` : name);
+  const names = files.slice(0, 4).map((p) => join(p.split("/").pop()));
   const more = files.length > 4 ? `, and ${files.length - 4} more` : "";
-  el.restoreConfirmText.textContent =
-    `Restore ${plural(files.length, "file")} from ${el.commitSelect.value} as ` +
-    `${prefix.prefix}_...? (${names.join(", ")}${more})`;
+  const when = commitLabel(el.commitSelect.value);
+  el.restoreConfirmText.textContent = prefix.prefix
+    ? `Put ${names.join(", ")}${more} from ${when} on the Hub? ` +
+      "Your current programs stay as they are."
+    : `Put ${names.join(", ")}${more} from ${when} on the Hub with the original names? ` +
+      "Nothing on the Hub is replaced: if a name is already there, nothing is copied.";
   el.restoreConfirm.hidden = false;
   updateControls();
   el.restoreConfirmBtn.focus();
@@ -490,8 +749,9 @@ async function doRestore() {
   const commitHash = el.commitSelect.value;
   hideConfirm();
   if (!prefix.ok || !files.length || !commitHash) return;
-  const newName = el.restorePrefixInput.value.trim();
-  log(`Restoring ${plural(files.length, "file")} from ${commitHash} with prefix ${prefix.prefix}...`);
+  const newName = el.keepNamesCheck.checked ? "" : el.restorePrefixInput.value.trim();
+  log(`Restoring ${plural(files.length, "file")} from ${commitLabel(commitHash)} ` +
+    (newName ? `with prefix ${prefix.prefix}...` : "with their original names..."));
   await runOperation("restore", "/restore", {
     commitHash,
     newName,
@@ -523,7 +783,7 @@ el.noteInput.addEventListener("input", () => { updateControls(); saveDraft(); })
 el.noteInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !el.syncBtn.disabled) doSync();
 });
-el.statusSelect.addEventListener("change", saveDraft);
+el.statusChips.addEventListener("change", saveDraft);
 el.pushCheck.addEventListener("change", saveDraft);
 el.syncBtn.addEventListener("click", doSync);
 
@@ -532,6 +792,14 @@ el.restoreDrawer.addEventListener("toggle", () => {
 });
 el.commitSelect.addEventListener("change", onCommitPicked);
 el.restorePrefixInput.addEventListener("input", () => { hideConfirm(); updateControls(); });
+el.keepNamesCheck.addEventListener("change", () => { hideConfirm(); updateControls(); });
+el.selectAllBtn.addEventListener("click", () => {
+  const boxes = [...el.fileList.querySelectorAll("input[type=checkbox]")];
+  const all = boxes.length > 0 && boxes.every((b) => b.checked);
+  for (const b of boxes) b.checked = !all;
+  hideConfirm();
+  updateControls();
+});
 el.restoreBtn.addEventListener("click", askRestoreConfirm);
 el.restoreConfirmBtn.addEventListener("click", doRestore);
 el.restoreCancelBtn.addEventListener("click", () => { hideConfirm(); updateControls(); });
@@ -547,7 +815,7 @@ async function init() {
   if (cfg.internetSsid) el.internetSsidInput.value = cfg.internetSsid;
   if (typeof cfg.autoWifi === "boolean") el.autoWifiCheck.checked = cfg.autoWifi;
   if (typeof cfg.noteDraft === "string") el.noteInput.value = cfg.noteDraft;
-  if (cfg.statusDraft) el.statusSelect.value = cfg.statusDraft;
+  if (cfg.statusDraft) setStatus(cfg.statusDraft);
   if (typeof cfg.pushChecked === "boolean") el.pushCheck.checked = cfg.pushChecked;
   if (!state.token) el.settingsDrawer.open = true;
 
@@ -562,6 +830,7 @@ async function init() {
 
   updateControls();
   await refreshStatus();
+  await refreshEditor();
   schedulePoll();
 }
 

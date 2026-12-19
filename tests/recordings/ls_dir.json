@@ -1,0 +1,13 @@
+{
+  "kind": "ls_dir",
+  "recordedAt": "2026-12-18T22:14:41",
+  "argv": [
+    "shell",
+    "ls",
+    "-1",
+    "/sdcard/FIRST/blocks"
+  ],
+  "returncode": 0,
+  "stdout": "(mec) driveFunctions test.blk\n(mec) driveFunctions test.js\nAUTO; MECANUM DRIVE .blk\nAUTO; MECANUM DRIVE .js\nAUTO;TEST1;BIO.blk\nAUTO;TEST1;BIO.js\nColorSensorOpsMode.blk\nColorSensorOpsMode.js\nColorSimple.blk\nColorSimple.js\nConceptAprilTagEasy_jc.blk\nConceptAprilTagEasy_jc.js\nConceptAprilTagLocalization_jc.blk\nConceptAprilTagLocalization_jc.js\nConceptAprilTag_jc.blk\nConceptAprilTag_jc.js\nDemoTeleop.blk\nDemoTeleop.js\nDumboRewritten_fork~dynamic,shooter,power,test.blk\nDumboRewritten_fork~dynamic,shooter,power,test.js\nGardenAutoBlue.blk\nGardenAutoBlue.js\nGardenAutoRed.blk\nGardenAutoRed.js\nLoadingAutoBlue.blk\nLoadingAutoBlue.js\nLoadingAutoRed.blk\nLoadingAutoRed.js\nLogGamepad.blk\nLogGamepad.js\nMecanum Drive, precoded.blk\nMecanum Drive, precoded.js\nMecanum Filter test.blk\nMecanum Filter test.js\nNerfRobotPrototype.blk\nNerfRobotPrototype.js\nZZTest_Record.blk\nclipboard.xml\nprojectslock\ntest.blk\ntest.js",
+  "stderr": ""
+}

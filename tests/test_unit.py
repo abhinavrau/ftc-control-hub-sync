@@ -24,7 +24,7 @@ def test_prefix_valid(name, prefix):
 
 
 @pytest.mark.parametrize("name", [
-    "", "1Restored", "_Restored", "Re stored", "Re-stored", "Restoréd", "A" * 31,
+    "1Restored", "_Restored", "Re stored", "Re-stored", "Restoréd", "A" * 31,
     "../evil", None, 5,
 ])
 def test_prefix_rejected_not_stripped(name):
@@ -152,3 +152,60 @@ def test_renamer_ignores_identifier_substrings():
 def test_renamer_keeps_crlf():
     text = "public class A {\r\n  A() {}\r\n}\r\n"
     assert lh.rename_java_sources({"A.java": text}, "P")["A.java"] == "public class P_A {\r\n  P_A() {}\r\n}\r\n"
+
+
+# ---- what sync commits --------------------------------------------------------
+
+@pytest.mark.parametrize("rel,keep", [
+    ("blocks/Auto.blk", True),
+    ("blocks/Auto.js", True),
+    ("blocks/AUTO; MECANUM DRIVE .blk", True),
+    ("blocks/clipboard.xml", False),
+    ("blocks/projectslock/x", False),
+    ("blocks/sub/Auto.blk", False),
+    ("java/src/org/firstinspires/ftc/teamcode/Auto.java", True),
+    ("java/src/org/firstinspires/ftc/teamcode/notes.txt", True),
+    ("java/src/10fbed1b.mtpmgr.tmp", False),
+    ("java/src/jars/ce19.mtpmgr.tmp", False),
+    ("java/build/out.dex", False),
+    ("java/srcBackups/OnBot-build-1.zip", False),
+    ("java/lib/x.jar", False),
+    ("README.md", False),
+])
+def test_keep_in_repo(rel, keep):
+    assert lh.keep_in_repo(rel) is keep
+
+
+def test_empty_prefix_keeps_names():
+    assert lh.validate_prefix("") == ""
+    assert lh.joined_name("", "AutoBlue.java") == "AutoBlue.java"
+    assert lh.joined_name("R1", "AutoBlue.java") == "R1_AutoBlue.java"
+
+
+@pytest.mark.parametrize("value,ok", [
+    (None, None),
+    ([], []),
+    (["LogGamepad"], ["LogGamepad"]),
+    (["AUTO; MECANUM DRIVE ", "(mec) driveFunctions test"], ["AUTO; MECANUM DRIVE ", "(mec) driveFunctions test"]),
+    (["A", "A"], ["A"]),
+])
+def test_blocks_programs_valid(value, ok):
+    assert lh.validate_blocks_programs(value) == ok
+
+
+@pytest.mark.parametrize("value", [
+    "LogGamepad", [""], ["../x"], ["a/b"], [".."], ["x" * 101], [3], ["ok"] * 21, ["tab\there"],
+])
+def test_blocks_programs_rejected(value):
+    with pytest.raises(lh.HelperError):
+        lh.validate_blocks_programs(value)
+
+
+def test_git_blob_ids_match_git():
+    import subprocess
+    data = b"line one\r\nline two\n"
+    real = subprocess.run(["git", "hash-object", "--stdin", "--no-filters"], input=data,
+                          capture_output=True, check=True).stdout.decode().strip()
+    lf = subprocess.run(["git", "hash-object", "--stdin", "--no-filters"], input=data.replace(b"\r\n", b"\n"),
+                        capture_output=True, check=True).stdout.decode().strip()
+    assert lh.git_blob_ids(data) == {real, lf}

@@ -1,0 +1,80 @@
+"""Retakes the popup pictures in docs/images/ (not a test; skipped unless asked for).
+
+    FTC_SCREENSHOTS=1 python3 -m pytest tests/test_screenshots.py
+
+Uses the same fake Hub, fake Blocks editor and helper as test_extension.py, with the
+tutorial's example program, MecanumTeleOp, at 2x scale.
+"""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import pytest
+
+expect = pytest.importorskip("playwright.sync_api").expect  # like test_extension.py
+
+from conftest import TEAMCODE  # noqa: E402
+from test_extension import (  # noqa: E402,F401  (fixtures)
+    FAKE_EDITOR, OPMODE, browser, ext_id, helper_on_47821, open_popup, playwright_instance, set_token)
+
+pytestmark = pytest.mark.skipif(not os.environ.get("FTC_SCREENSHOTS"),
+                                reason="set FTC_SCREENSHOTS=1 to retake docs/images/")
+
+IMAGES = Path(__file__).resolve().parent.parent / "docs" / "images"
+PROGRAM = "MecanumTeleOp"
+
+
+def shoot(page, name: str) -> None:
+    page.wait_for_timeout(400)
+    page.locator("body").screenshot(path=str(IMAGES / name), scale="device")
+
+
+def test_retake_popup_pictures(helper_on_47821, hub, browser, open_popup):  # noqa: F811
+    helper_on_47821()
+    hub.put(f"/sdcard/FIRST/blocks/{PROGRAM}.blk", "<xml>speed 0.8</xml>")
+    hub.put(f"/sdcard/FIRST/blocks/{PROGRAM}.js", "// generated")
+    hub.put(f"{TEAMCODE}/AutoBlue.java", OPMODE)
+
+    frame = f'<iframe src="/FtcBlocks.html?project={PROGRAM}"></iframe>'
+    browser.route("http://192.168.43.1:8080/**", lambda route: route.fulfill(
+        status=200, content_type="text/html",
+        body=FAKE_EDITOR if "/FtcBlocks.html" in route.request.url.split("?")[0] else frame))
+    hub_page = browser.new_page()
+    hub_page.goto(f"http://192.168.43.1:8080/?page=FtcBlocks.html?project={PROGRAM}&pop=true")
+
+    page = open_popup()
+    page.set_viewport_size({"width": 340, "height": 600})
+    set_token(page)
+    page.click("#settingsDrawer summary")  # fold More options away again
+    expect(page.locator("#connText")).to_have_text("Connected to robot", timeout=8000)
+    expect(page.locator("#blocksStatus")).to_have_text(f"{PROGRAM}: never backed up", timeout=8000)
+
+    # 1. Ready to back up.
+    page.fill("#noteInput", "Mecanum drive with gamepad 1")
+    shoot(page, "popup-sync.png")
+
+    # 2. Backed up.
+    page.click("#syncBtn")
+    expect(page.locator("#resultMsg")).to_contain_text("Backed up at", timeout=20000)
+    expect(page.locator("#blocksStatus")).to_contain_text(f"{PROGRAM}: backed up", timeout=8000)
+    shoot(page, "popup-synced.png")
+
+    # 3. A second version, then getting the first one back as a dated copy.
+    hub.put(f"/sdcard/FIRST/blocks/{PROGRAM}.blk", "<xml>speed 0.5</xml>")
+    page.fill("#noteInput", "Slower drive speed for practice")
+    page.check("#statusChips input[value='compiles only']", force=True)
+    page.click("#syncBtn")
+    expect(page.locator("#logConsole")).to_contain_text("Slower drive speed for practice - compiles only (",
+                                                         timeout=20000)
+    page.evaluate("() => document.getElementById('resultMsg').hidden = true")
+    page.click("#restoreDrawer summary")
+    first = page.locator("#commitSelect option", has_text="Mecanum drive with gamepad 1")
+    page.select_option("#commitSelect", first.get_attribute("value"))
+    expect(page.locator(f"#fileList input[value='blocks/{PROGRAM}.blk']")).to_be_checked()
+    page.click("#restoreBtn")
+    expect(page.locator("#restoreConfirm")).to_be_visible()
+    page.set_viewport_size({"width": 340, "height": 900})
+    page.evaluate("() => window.scrollTo(0, 0)")
+    shoot(page, "popup-restore.png")
+    hub_page.close()

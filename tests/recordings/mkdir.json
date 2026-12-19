@@ -1,0 +1,13 @@
+{
+  "kind": "mkdir",
+  "recordedAt": "2026-12-18T22:14:41",
+  "argv": [
+    "shell",
+    "mkdir",
+    "-p",
+    "/sdcard/FIRST/java/src/org/firstinspires/ftc/teamcode/zztest_pkg"
+  ],
+  "returncode": 0,
+  "stdout": "",
+  "stderr": ""
+}

@@ -72,6 +72,29 @@ the end.
 
 ## README screenshots
 
-The popup pictures in `docs/images/` were taken in headless Chromium with
+The popup pictures in `docs/images/` are taken in headless Chromium with
 Playwright, using the same fake Hub and helper fixtures as
-`tests/test_extension.py`, at 2x scale. Retake them if the popup's look changes.
+`tests/test_extension.py`, at 2x scale. Retake them if the popup's look changes:
+
+```bash
+FTC_SCREENSHOTS=1 python3 -m pytest tests/test_screenshots.py
+```
+
+## Videos
+
+The videos in `docs/videos/` are recorded on a real Control Hub, on a Mac, by
+scripts that drive a visible Chromium window, the extension's real toolbar
+popup and the Hub's real web pages, then add a title band on top and
+subtitles underneath (`scripts/video_kit.py`). Each needs Playwright,
+`imageio-ffmpeg`, Screen Recording permission for the terminal app, the
+laptop on the Hub's Wi-Fi, and nobody touching the Mac while it records:
+
+| Script | Makes | Notes |
+| --- | --- | --- |
+| `python3 scripts/tutorial_video.py` | `tutorial.mp4` | Puts `MecanumTeleOp` (and the restored copy) on the Hub and deletes both at the end. The active robot configuration needs motors `frontLeft`, `frontRight`, `backLeft`, `backRight`. Backups go to a new temporary repo. |
+| `python3 scripts/setup_video.py --robot-repo <throwaway clone>` | `setup.mp4` | A real zsh in a stand-in home folder, drawn in the browser. Clones this repo from GitHub; add `--code-from .` to record unmerged changes. |
+| `python3 scripts/hub_e2e_video.py --robot-repo <throwaway clone>` | `e2e.mp4` + `report.md` | Not a tutorial: checks 13 steps on the real Hub and records them as proof. |
+
+Output goes to `hub-backups/` (ignored by Git); copy the final videos into
+`docs/videos/`. The Hub's home page shows its Wi-Fi password, so the tutorial
+and setup scripts never open it.

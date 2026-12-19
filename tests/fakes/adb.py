@@ -6,14 +6,18 @@ state folder, which holds:
   control.json   hub_up flag and fault switches, written by the test
   adb.log        one JSON line per call, for assertions
 
-Output lines follow real adb 1.0.41 as best known. [Guess] until the first
-real-Hub session refreshes tests/recordings/ and test_recordings.py checks them.
+Output lines follow real adb 1.0.41. tests/recordings/ holds output from a
+real Hub, and test_recordings.py checks this fake against it.
 
 Fault switches in control.json:
   delay_s        sleep this long before every command (409 test)
-  fail_pull      list of folder names ("blocks", "java") whose pull fails
+  fail_pull      list of folder names ("blocks", "src") whose pull fails
   drop_mid_pull  copy one file, then fail the pull as if the link dropped
   fail_push_nth  fail the Nth push (1-based) since the test set it
+  offline        the stale link a real Hub leaves after Wi-Fi drops: connect
+                 still says "already connected", get-state and device commands
+                 fail with "device offline", and disconnect clears it
+  offline_sticky like offline, but disconnect does not clear it
 """
 import json
 import os
@@ -64,8 +68,15 @@ def err(msg: str) -> None:
     print(msg, file=sys.stderr)
 
 
+def is_offline(ctrl) -> bool:
+    return bool(ctrl.get("offline") or ctrl.get("offline_sticky"))
+
+
 def cmd_connect(args, ctrl) -> int:
     target = args[0] if args else ""
+    if is_offline(ctrl):
+        out(f"already connected to {target}")
+        return 0
     if ctrl.get("hub_up"):
         out(f"connected to {target}")
         return 0
@@ -77,7 +88,7 @@ def cmd_pull(args, ctrl) -> int:
     src, dest = args[0], Path(args[1])
     src_path = remote(src)
     if not src_path.exists():
-        err(f"adb: error: failed to stat remote object '{src}': No such file or directory")
+        err(f"adb: error: remote object '{src}' does not exist")  # as recorded from a real Hub
         return 1
     name = src_path.name
     if name in ctrl.get("fail_pull", []):
@@ -199,9 +210,21 @@ def main() -> int:
         return 0
     if cmd == "connect":
         return cmd_connect(rest, ctrl)
+    if cmd == "disconnect":
+        if ctrl.get("offline"):
+            ctrl["offline"] = False
+            save(ctrl)
+        out(f"disconnected {rest[0] if rest else 'everything'}")
+        return 0
+    if is_offline(ctrl):
+        err("error: device offline" if cmd == "get-state" else "adb: error: failed to get feature set: device offline")
+        return 1
     if not ctrl.get("hub_up"):
         err(f"adb: device '{device or 'unknown'}' not found")
         return 1
+    if cmd == "get-state":
+        out("device")
+        return 0
     handlers = {"pull": cmd_pull, "push": cmd_push, "shell": cmd_shell}
     if cmd not in handlers:
         err(f"adb: unknown command {cmd}")

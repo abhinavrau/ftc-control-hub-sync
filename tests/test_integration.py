@@ -264,7 +264,7 @@ def test_adb_commands_target_the_hub(client, hub):
     log = hub.adb_log()
     assert log[0] == {"device": None, "args": ["connect", "127.0.0.1:5555"]}
     pulls = [e for e in log if e["args"][0] == "pull"]
-    assert [p["args"][1] for p in pulls] == ["/sdcard/FIRST/blocks", "/sdcard/FIRST/java"]
+    assert [p["args"][1] for p in pulls] == ["/sdcard/FIRST/blocks", "/sdcard/FIRST/java/src"]
     assert all(p["device"] == "127.0.0.1:5555" for p in pulls)
 
 
@@ -335,7 +335,7 @@ def test_backups_never_committed_and_pruned(start_helper, hub, robot_repo, tmp_p
     assert (newest / "blocks" / "Counter.blk").read_text() == "<xml>9</xml>"
 
 
-@pytest.mark.parametrize("fault", [{"fail_pull": ["java"]}, {"fail_pull": ["blocks"]}, {"drop_mid_pull": True}])
+@pytest.mark.parametrize("fault", [{"fail_pull": ["src"]}, {"fail_pull": ["blocks"]}, {"drop_mid_pull": True}])
 def test_partial_pull_refused(client, hub, robot_repo, fault):
     seed(hub)
     client.sync()
@@ -358,7 +358,7 @@ def test_failed_syncs_do_not_push_out_good_backups(start_helper, hub, tmp_path):
     for i in range(2):
         hub.put("/sdcard/FIRST/blocks/Counter.blk", f"<xml>{i}</xml>")
         good.append(client.sync(note=f"good {i}")[1]["timestamp"])
-    hub.set(fail_pull=["java"])
+    hub.set(fail_pull=["src"])
     for _ in range(3):
         assert client.sync(note="fails")[0] == 502
     assert sorted(p.name for p in (tmp_path / "backups").iterdir()) == sorted(good)
@@ -609,7 +609,7 @@ def test_restore_rejects_files_outside_scope(client, hub, synced, files):
     assert hub.snapshot() == snap
 
 
-@pytest.mark.parametrize("name", ["", "1abc", "Re-stored", "A" * 31, "_x"])
+@pytest.mark.parametrize("name", [None, "1abc", "Re-stored", "A" * 31, "_x"])
 def test_restore_rejects_bad_prefix(client, synced, name):
     status, payload = client.post("/restore", {"commitHash": synced, "newName": name, "files": ["blocks/BlueClose.blk"]})
     assert status == 400 and payload["code"] == "bad_request"
@@ -768,3 +768,222 @@ def test_wifi_switch_failure_reported_at_once(start_helper, hub):
     status, payload = client.sync(autoWifi=True)
     assert status == 502 and "Could not switch Wi-Fi" in payload["error"]
     assert time.time() - t0 < 5
+
+
+# ---- real-Hub layout (from the first real-Hub session) ----------------------
+
+def seed_real_layout(hub):
+    """What a real Hub keeps beside the programs."""
+    hub.put("/sdcard/FIRST/blocks/HelloMotor.blk", "<xml>hello</xml>")
+    hub.put("/sdcard/FIRST/blocks/HelloMotor.js", "function runOpMode() {}\n")
+    hub.put("/sdcard/FIRST/blocks/clipboard.xml", "<xml/>")
+    hub.put("/sdcard/FIRST/blocks/projectslock/lock", "x")
+    hub.put(f"{TEAMCODE}/AutoBlue.java", AUTO_BLUE)
+    hub.put("/sdcard/FIRST/java/src/1234.mtpmgr.tmp", "")
+    hub.put("/sdcard/FIRST/java/src/jars/5678.mtpmgr.tmp", "")
+    hub.put("/sdcard/FIRST/java/build/out.dex", b"\0dex")
+    hub.put("/sdcard/FIRST/java/lib/big.jar", b"\0jar")
+    hub.put("/sdcard/FIRST/java/srcBackups/OnBot-build-1.zip", b"\0zip")
+    hub.put("/sdcard/FIRST/java/status/state", "ok")
+
+
+def test_sync_commits_only_programs_from_real_layout(client, hub, robot_repo):
+    seed_real_layout(hub)
+    status, payload = client.sync()
+    assert status == 200, payload
+    assert payload["filesTransferred"] == 3
+    assert sorted(t for t in tracked(robot_repo) if t != "README.md") == [
+        "blocks/HelloMotor.blk", "blocks/HelloMotor.js", f"{JAVA_DIR}/AutoBlue.java"]
+
+
+def test_sync_drops_java_extras_committed_before(client, hub, robot_repo):
+    (robot_repo / "java" / "build").mkdir(parents=True)
+    (robot_repo / "java" / "build" / "out.dex").write_bytes(b"old")
+    (robot_repo / "blocks").mkdir()
+    (robot_repo / "blocks" / "clipboard.xml").write_text("<xml/>")
+    git(robot_repo, "add", "-A")
+    git(robot_repo, "commit", "-q", "-m", "older sync pulled all of java/")
+    seed_real_layout(hub)
+    assert client.sync()[0] == 200
+    files = tracked(robot_repo)
+    assert "java/build/out.dex" not in files and "blocks/clipboard.xml" not in files
+
+
+def test_restore_blk_brings_its_js(client, hub, robot_repo):
+    seed_real_layout(hub)
+    commit = client.sync()[1]["commitHash"]
+    files = [f["path"] for f in client.get(f"/commits/{commit}/files")[1]["files"]]
+    assert "blocks/HelloMotor.js" not in files  # listed as one program, by its .blk
+    status, payload = client.post("/restore", {
+        "commitHash": commit, "newName": "R1", "files": ["blocks/HelloMotor.blk"]})
+    assert status == 200, payload
+    assert payload["restoredFiles"] == ["R1_HelloMotor.blk", "R1_HelloMotor.js"]
+    assert hub.read("/sdcard/FIRST/blocks/R1_HelloMotor.js") == "function runOpMode() {}\n"
+
+
+def test_restore_js_collision_changes_nothing(client, hub, robot_repo):
+    seed_real_layout(hub)
+    commit = client.sync()[1]["commitHash"]
+    hub.put("/sdcard/FIRST/blocks/R1_HelloMotor.js", "existing")
+    snap = hub.snapshot()
+    status, payload = client.post("/restore", {
+        "commitHash": commit, "newName": "R1", "files": ["blocks/HelloMotor.blk"]})
+    assert status == 409 and payload["collisions"] == ["R1_HelloMotor.js"]
+    assert hub.snapshot() == snap
+
+
+def test_restore_blk_without_js_still_works(client, hub, synced):
+    status, payload = client.post("/restore", {
+        "commitHash": synced, "newName": "R1", "files": ["blocks/RedFar.blk"]})
+    assert status == 200 and payload["restoredFiles"] == ["R1_RedFar.blk"]
+
+
+# ---- stale adb link ("device offline") ------------------------------------------
+
+def test_stale_adb_link_is_reconnected(client, hub, robot_repo):
+    seed(hub)
+    hub.set(offline=True)
+    status, payload = client.sync()
+    assert status == 200, payload
+    args = [e["args"][0] for e in hub.adb_log()]
+    assert args[:5] == ["connect", "get-state", "disconnect", "connect", "get-state"]
+
+
+def test_hub_stuck_offline_reported(client, hub, robot_repo):
+    seed(hub)
+    hub.set(offline_sticky=True)
+    before = head(robot_repo)
+    status, payload = client.sync()
+    assert status == 502 and payload["code"] == "adb_failed"
+    assert "Turn the Hub off and on" in payload["error"]
+    assert head(robot_repo) == before
+    assert not any(e["args"][0] == "pull" for e in hub.adb_log())
+
+
+# ---- one Blocks program per sync ----------------------------------------------
+
+def test_sync_one_blocks_program_and_all_java(client, hub, robot_repo):
+    seed_real_layout(hub)
+    hub.put("/sdcard/FIRST/blocks/LogGamepad.blk", "<xml>log</xml>")
+    hub.put("/sdcard/FIRST/blocks/LogGamepad.js", "// log")
+    status, payload = client.sync(note="Tuned", blocksPrograms=["LogGamepad"])
+    assert status == 200, payload
+    assert payload["commitMessage"].startswith("LogGamepad: Tuned - ")
+    assert payload["blocksPrograms"] == ["LogGamepad"]
+    files = [t for t in tracked(robot_repo) if t != "README.md"]
+    assert files == ["blocks/LogGamepad.blk", "blocks/LogGamepad.js", f"{JAVA_DIR}/AutoBlue.java"]
+
+
+def test_sync_leaves_other_blocks_programs_as_committed(client, hub, robot_repo):
+    seed_real_layout(hub)
+    assert client.sync(blocksPrograms=["HelloMotor"])[0] == 200
+    hub.put("/sdcard/FIRST/blocks/HelloMotor.blk", "<xml>changed but not open</xml>")
+    hub.put("/sdcard/FIRST/blocks/Other.blk", "<xml>other</xml>")
+    hub.put(f"{TEAMCODE}/AutoBlue.java", AUTO_BLUE + "// edit\n")
+    status, payload = client.sync(note="Java fix", blocksPrograms=[])
+    assert status == 200 and payload["commitMessage"].startswith("Java: Java fix")
+    assert git(robot_repo, "show", "HEAD:blocks/HelloMotor.blk") == "<xml>hello</xml>"
+    assert "blocks/Other.blk" not in tracked(robot_repo)
+    changed = git(robot_repo, "show", "--name-only", "--format=", "HEAD").splitlines()
+    assert changed == [f"{JAVA_DIR}/AutoBlue.java"]
+
+
+def test_sync_program_not_on_hub(client, hub, robot_repo):
+    seed_real_layout(hub)
+    before = head(robot_repo)
+    status, payload = client.sync(blocksPrograms=["NeverSaved"])
+    assert status == 404 and payload["code"] == "program_not_found"
+    assert "NeverSaved" in payload["error"]
+    assert head(robot_repo) == before
+
+
+def test_sync_bad_blocks_programs(client, hub):
+    for bad in ("HelloMotor", ["../x"], [""]):
+        status, payload = client.sync(blocksPrograms=bad)
+        assert status == 400 and payload["code"] == "bad_request"
+
+
+def test_commits_carry_time(client, hub, robot_repo):
+    seed(hub)
+    client.sync()
+    commits = client.get("/commits")[1]["commits"]
+    assert all(isinstance(c["time"], int) for c in commits)
+    assert abs(commits[0]["time"] - time.time()) < 120
+
+
+# ---- hub status ------------------------------------------------------------------
+
+def test_hub_status_tracks_backup(client, hub, robot_repo):
+    seed_real_layout(hub)
+    status, payload = client.post("/hub-status", {"blocksProgram": "HelloMotor"})
+    assert status == 200, payload
+    assert payload["blocks"] == {"name": "HelloMotor", "onHub": True, "matchesBackup": False, "lastBackup": None}
+    assert payload["java"]["matchesBackup"] is False and payload["java"]["lastBackup"] is None
+
+    commit = client.sync(blocksPrograms=["HelloMotor"])[1]["commitHash"]
+    payload = client.post("/hub-status", {"blocksProgram": "HelloMotor"})[1]
+    assert payload["blocks"]["matchesBackup"] is True
+    assert payload["blocks"]["lastBackup"]["hash"] == commit
+    assert isinstance(payload["blocks"]["lastBackup"]["time"], int)
+    assert payload["java"]["matchesBackup"] is True
+
+    hub.put("/sdcard/FIRST/blocks/HelloMotor.js", "// regenerated after a save")
+    hub.put(f"{TEAMCODE}/New.java", "class New {}")
+    payload = client.post("/hub-status", {"blocksProgram": "HelloMotor"})[1]
+    assert payload["blocks"]["matchesBackup"] is False
+    assert payload["java"]["matchesBackup"] is False
+
+
+def test_hub_status_ignores_skipped_files_and_crlf(client, hub, robot_repo):
+    seed_real_layout(hub)
+    client.sync(blocksPrograms=[])
+    hub.put("/sdcard/FIRST/java/src/9999.mtpmgr.tmp", "")
+    hub.put("/sdcard/FIRST/java/build/new.dex", b"x")
+    payload = client.post("/hub-status", {})[1]
+    assert payload["blocks"] is None
+    assert payload["java"]["matchesBackup"] is True
+    git(robot_repo, "config", "core.autocrlf", "input")
+    hub.put(f"{TEAMCODE}/Crlf.java", "class Crlf {}\r\n")
+    client.sync(blocksPrograms=[])
+    assert client.post("/hub-status", {})[1]["java"]["matchesBackup"] is True
+
+
+def test_hub_status_program_missing(client, hub, robot_repo):
+    seed_real_layout(hub)
+    payload = client.post("/hub-status", {"blocksProgram": "Gone"})[1]
+    assert payload["blocks"]["onHub"] is False and payload["blocks"]["matchesBackup"] is False
+
+
+def test_hub_status_needs_token_and_leaves_no_trace(client, hub, robot_repo):
+    seed(hub)
+    assert client.post("/hub-status", {}, token="wrong")[0] == 401
+    client.post("/hub-status", {})
+    status = client.get("/status")[1]
+    assert status["lastOperation"] is None and status["busy"] is False
+
+
+# ---- restore with the original names --------------------------------------------
+
+def test_restore_keeping_names_onto_empty_hub(client, hub, robot_repo):
+    seed_real_layout(hub)
+    commit = client.sync()[1]["commitHash"]
+    for f in hub.files():
+        hub.remove("/sdcard/FIRST/" + f)
+    status, payload = client.post("/restore", {
+        "commitHash": commit, "newName": "",
+        "files": ["blocks/HelloMotor.blk", f"{JAVA_DIR}/AutoBlue.java"]})
+    assert status == 200, payload
+    assert payload["restoredFiles"] == ["HelloMotor.blk", "HelloMotor.js", "AutoBlue.java"]
+    assert payload["javaRenamed"] == []
+    assert hub.read(f"{TEAMCODE}/AutoBlue.java") == AUTO_BLUE
+
+
+def test_restore_keeping_names_never_overwrites(client, hub, robot_repo):
+    seed_real_layout(hub)
+    commit = client.sync()[1]["commitHash"]
+    snap = hub.snapshot()
+    status, payload = client.post("/restore", {
+        "commitHash": commit, "newName": "", "files": ["blocks/HelloMotor.blk"]})
+    assert status == 409 and payload["collisions"] == ["HelloMotor.blk", "HelloMotor.js"]
+    assert "use a name prefix instead" in payload["error"]
+    assert hub.snapshot() == snap
