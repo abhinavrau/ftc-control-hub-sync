@@ -527,6 +527,14 @@ def test_get_teammates_backups_button(helper_on_47821, robot_repo, open_popup, t
     expect(page.locator("#commitSelect option")).to_have_count(2)  # placeholder + repo init
 
     teammate_pushes(tmp_path, "notes.txt", "from the other laptop\n")
+    try:
+        expect(page.locator("#getTeamBtn")).to_be_enabled(timeout=15000)
+    except AssertionError:
+        state = page.evaluate("""() => ({conn: document.getElementById('connText').textContent,
+            helper: document.getElementById('helperBadge').textContent,
+            token: document.getElementById('tokenInput').value.length,
+            syncHint: document.getElementById('syncHint').textContent})""")
+        raise AssertionError(f"Get teammates' backups stayed disabled: {state}\n{log_text(page)}")
     page.click("#getTeamBtn")
     expect(page.locator("#pullMsg")).to_have_text("Got 1 new backup from GitHub.")
     expect(page.locator("#commitSelect option")).to_have_count(3)
