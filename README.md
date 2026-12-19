@@ -8,21 +8,25 @@ when something breaks.
 
 Type what you changed, pick how well it works, click **Back Up**.
 
-<a href="https://github.com/user-attachments/assets/2b66a345-1954-41db-9684-5509bbc18317"><img src="docs/videos/preview-backup.gif" alt="Clip: the popup knows MecanumTeleOp is open; typing a note, picking Works on robot, clicking Back Up, and a green Backed up box" width="100%"></a>
+
+https://github.com/user-attachments/assets/fb6d5633-a56c-4d15-9b04-af0b7651c244
+
+
+<a href="https://github.com/user-attachments/assets/fb6d5633-a56c-4d15-9b04-af0b7651c244"><img src="docs/videos/preview-backup.gif" alt="Clip: the popup knows MecanumTeleOp is open; typing a note, picking Works on robot, clicking Back Up, and a green Backed up box" width="100%"></a>
 
 ### ⚠️ Forgot to save? It tells you
 
 An orange **Not saved** tag shows in the Blocks editor, and the popup warns you
 before you back up.
 
-<a href="https://github.com/user-attachments/assets/2b66a345-1954-41db-9684-5509bbc18317"><img src="docs/videos/preview-unsaved.gif" alt="Clip: changing the speed to 0.5 shows an orange Not saved tag, the popup warns that MecanumTeleOp is not saved, and clicking Save OpMode clears it" width="100%"></a>
+<a href="https://github.com/user-attachments/assets/fb6d5633-a56c-4d15-9b04-af0b7651c244"><img src="docs/videos/preview-unsaved.gif" alt="Clip: changing the speed to 0.5 shows an orange Not saved tag, the popup warns that MecanumTeleOp is not saved, and clicking Save OpMode clears it" width="100%"></a>
 
 ### ⏪ Get any old version back
 
 Pick a backup by date, and it goes back on the Hub as a **copy**. Your current
 program is never touched.
 
-<a href="https://github.com/user-attachments/assets/2b66a345-1954-41db-9684-5509bbc18317"><img src="docs/videos/preview-restore.gif" alt="Clip: picking an older backup by date and who made it, restoring MecanumTeleOp as a copy, and opening the dated copy in the Blocks editor with speed back to 0.8" width="100%"></a>
+<a href="https://github.com/user-attachments/assets/fb6d5633-a56c-4d15-9b04-af0b7651c244"><img src="docs/videos/preview-restore.gif" alt="Clip: picking an older backup by date and who made it, restoring MecanumTeleOp as a copy, and opening the dated copy in the Blocks editor with speed back to 0.8" width="100%"></a>
 
 Tick one box and every backup also goes to your team's GitHub, so the whole
 team has it ([how](#-back-up-to-github-and-work-as-a-team)).
@@ -31,14 +35,17 @@ team has it ([how](#-back-up-to-github-and-work-as-a-team)).
 
 **▶️ How to use it** · 4 min · for students
 
-https://github.com/user-attachments/assets/2b66a345-1954-41db-9684-5509bbc18317
+https://github.com/user-attachments/assets/fb6d5633-a56c-4d15-9b04-af0b7651c244
 
 0:17 Your first backup · 0:59 Change something (and forget to save) ·
 1:52 Get an old version back · 2:43 OnBot Java · 3:13 Tips for power users
 
 **▶️ Set it up** · 4 min · once per laptop and student (shown on a Mac)
 
-https://github.com/user-attachments/assets/c50111c6-637f-4f61-a05a-36ad8acd9365
+
+
+https://github.com/user-attachments/assets/952b8cfc-c8de-4bbe-8203-848c4d007f91
+
 
 0:16 Install the tools · 0:36 Sign in and get the code · 1:53 Make your config
 file · 2:35 Start the helper · 2:48 Add the extension · 3:12 Paste the token
