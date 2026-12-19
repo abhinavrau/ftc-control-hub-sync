@@ -58,6 +58,7 @@ gensrc
 jars
 
 /sdcard/FIRST/java/build/classes:
+c24165e1-fe2b-4f70-ad97-ecb6250214ec.mtpmgr.tmp
 org
 
 /sdcard/FIRST/java/build/classes/org:
@@ -75,19 +76,25 @@ DriveBenchmarkOpMode$Surface.class
 DriveBenchmarkOpMode$TestMode.class
 DriveBenchmarkOpMode.class
 GoToPosition.class
+MecanumDrive.class
 MecanumFilter.class
+OdomTelemetryTest.class
+ZZTest_ProbeHelper.class
+ZZTest_ProbeOp.class
+ZZTest_R2645b7d_ZZTest_ProbeHelper.class
+ZZTest_R2645b7d_ZZTest_ProbeOp.class
 
 /sdcard/FIRST/java/build/gensrc:
 
 /sdcard/FIRST/java/build/jars:
-onBotJavaJar-2026-12-01+22.26.41-1773833054
 onBotJavaJar-2026-12-01+22.37.14--1006815377
+onBotJavaJar-2026-12-16+18.50.09--1050700452
 
-/sdcard/FIRST/java/build/jars/onBotJavaJar-2026-12-01+22.26.41-1773833054:
+/sdcard/FIRST/java/build/jars/onBotJavaJar-2026-12-01+22.37.14--1006815377:
 OnBotJava.jar
 classes.dex
 
-/sdcard/FIRST/java/build/jars/onBotJavaJar-2026-12-01+22.37.14--1006815377:
+/sdcard/FIRST/java/build/jars/onBotJavaJar-2026-12-16+18.50.09--1050700452:
 OnBotJava.jar
 classes.dex
 
@@ -124,7 +131,6 @@ AssignDriveMotors.java
 DriveBenchmarkOpMode.java
 GoToPosition.java
 MecanumDrive.java
-MecanumDriveCompat.java
 MecanumFilter.java
 OdomTelemetryTest.java
 zztest_pkg
@@ -132,7 +138,6 @@ zztest_pkg
 /sdcard/FIRST/java/src/org/firstinspires/ftc/teamcode/zztest_pkg:
 
 /sdcard/FIRST/java/srcBackups:
-OnBot-build-00000096-2026-11-27+22.34.04.zip
 OnBot-build-00000097-2026-11-27+22.37.52.zip
 OnBot-build-00000098-2026-11-27+22.39.34.zip
 OnBot-build-00000099-2026-11-28+19.00.28.zip
@@ -167,6 +172,7 @@ OnBot-build-00000127-2026-12-01+22.21.42.zip
 OnBot-build-00000128-2026-12-01+22.25.01.zip
 OnBot-build-00000129-2026-12-01+22.26.44.zip
 OnBot-build-00000130-2026-12-01+22.37.17.zip
+OnBot-build-00000131-2026-12-16+18.50.21.zip
 
 /sdcard/FIRST/java/status:
 buildComplete.txt

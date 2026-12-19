@@ -295,7 +295,9 @@ async function refreshEditor() {
 async function refreshHubStatus() {
   const program = state.editor ? state.editor.program : null;
   const seq = ++state.hubStatusSeq;
-  if (!state.token || !state.helperOnline || !state.hubReachable || state.helperBusy) {
+  // Not gated on helperBusy: that flag can be a poll behind (it is still set just after a
+  // sync), and a busy helper answers 409, which retries below.
+  if (!state.token || !state.helperOnline || !state.hubReachable) {
     state.hubStatus = null;
     renderScope();
     return;
