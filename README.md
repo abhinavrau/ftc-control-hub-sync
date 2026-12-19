@@ -154,7 +154,8 @@ can test the old one next to the new one.
    [working as a team](#rules-for-working-as-a-team)).
 2. Pick a backup by its date, who made it, and its note (the last 15 are
    listed), like `Sat, Dec 19, 10:34 AM by Maya Lee - MecanumTeleOp: Slowed
-   arm (Works on robot)`.
+   arm (Works on robot)`. Its whole note shows in a big box under the list,
+   so you can check it's the right one.
 3. Tick the programs you want. The one that's open is ticked for you.
 4. Click **Restore as a copy**, then confirm.
 5. Refresh the Hub's Blocks or OnBot Java page. Your copy is there, named
@@ -162,7 +163,7 @@ can test the old one next to the new one.
    **Dec16_743pm ...**
 
 <p align="center">
-  <img src="docs/images/popup-restore.png" alt="The Get old code back tab: Come with me if you want your code. A backup picked by date, MecanumTeleOp ticked, and a yellow box asking to confirm restoring it as a dated copy" width="340">
+  <img src="docs/images/popup-restore.png" alt="The Get old code back tab: Come with me if you want your code. A backup picked by date, its note Mecanum drive with gamepad 1 shown big with Works on robot, MecanumTeleOp ticked, and a yellow box asking to confirm restoring it as a dated copy" width="340">
 </p>
 
 Java copies build without changes: the tool renames the Java class and the

@@ -521,7 +521,10 @@ def test_restore_with_original_names_onto_empty_hub(helper_on_47821, hub, robot_
     label = page.locator(f"#commitSelect option[value='{short}']").inner_text()
     assert re.match(r"^\w{3}, \w{3} \d{1,2}, \d{1,2}:\d{2}\s?[AP]M by Test Student - Baseline \(Works on robot\)$", label), label
     page.select_option("#commitSelect", short)
-    expect(page.locator("#commitDetail")).to_have_text("By Test Student: Baseline (Works on robot)")
+    # The picked backup's note is shown big, with its status, who made it and when.
+    expect(page.locator("#commitNote")).to_have_text("Baseline")
+    expect(page.locator("#commitStatus")).to_have_text("Works on robot")
+    expect(page.locator("#commitMeta")).to_contain_text("by Test Student · ")
     expect(page.locator("#selectAllBtn")).to_have_text("Select all")
     page.click("#selectAllBtn")
     expect(page.locator("#fileCount")).to_have_text("2 of 2 picked")

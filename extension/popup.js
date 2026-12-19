@@ -35,6 +35,9 @@ const el = {
   resultMsg: $("resultMsg"),
   restoreHint: $("restoreHint"),
   commitDetail: $("commitDetail"),
+  commitNote: $("commitNote"),
+  commitStatus: $("commitStatus"),
+  commitMeta: $("commitMeta"),
   getTeamBtn: $("getTeamBtn"),
   pullMsg: $("pullMsg"),
   noteInput: $("noteInput"),
@@ -116,6 +119,43 @@ function setStatus(value) {
   const box = el.statusChips.querySelector(`input[value="${value}"]`) ||
     el.statusChips.querySelector("input");
   box.checked = true;
+}
+
+// "MecanumTeleOp: Fix arm - compiles only" (the helper's commit message) ->
+// {program: "MecanumTeleOp", note: "Fix arm", status: "compiles only"}. Older or
+// hand-made commits may have no program or status; those parts are then null.
+function splitMessage(message) {
+  let rest = message;
+  let status = null;
+  for (const value of Object.keys(STATUS_LABELS)) {
+    if (rest.endsWith(` - ${value}`)) {
+      status = value;
+      rest = rest.slice(0, -value.length - 3);
+      break;
+    }
+  }
+  const m = /^([A-Za-z0-9_.-]+): (.+)$/.exec(rest);
+  return m ? { program: m[1], note: m[2], status } : { program: null, note: rest, status };
+}
+
+// The dropdown cuts long lines off, so the picked backup's note gets a card of its
+// own, big, with how well it worked, what it covers, who made it and when.
+function showCommitDetail(commit) {
+  if (!commit) {
+    el.commitDetail.hidden = true;
+    return;
+  }
+  const { program, note, status } = splitMessage(commit.message);
+  el.commitNote.textContent = note;
+  el.commitStatus.textContent = status ? STATUS_LABELS[status] : "";
+  el.commitStatus.hidden = !status;
+  el.commitStatus.className = `status-tag status-${(status || "").replace(/ /g, "-")}`;
+  const parts = [];
+  if (program) parts.push(program === "Java" ? "Java only" : `${program} + Java`);
+  if (commit.author) parts.push(`by ${commit.author}`);
+  if (commit.time) parts.push(formatTime(commit.time));
+  el.commitMeta.textContent = parts.join(" · ");
+  el.commitDetail.hidden = false;
 }
 
 // "Fix arm - compiles only" (the helper's commit message) -> "Fix arm (Not tested yet)".
@@ -785,15 +825,13 @@ async function onCommitPicked() {
   state.commitFiles = [];
   const seq = ++state.filesLoadSeq;
   if (!hash) {
-    el.commitDetail.textContent = "";
+    showCommitDetail(null);
     el.fileList.innerHTML = '<div class="muted">Pick a backup first.</div>';
     updateControls();
     return;
   }
   const commit = state.commits.find((c) => c.hash === hash);
-  // The dropdown cuts long lines off, so spell out who made the backup and the whole note.
-  el.commitDetail.textContent = commit
-    ? `${commit.author ? `By ${commit.author}: ` : ""}${friendlyMessage(commit.message)}` : "";
+  showCommitDetail(commit);
   el.restorePrefixInput.value = commit && commit.time ? datePrefix(commit.time) : `Restored_${hash}`;
   el.fileList.innerHTML = '<div class="muted">Loading files...</div>';
   updateControls();

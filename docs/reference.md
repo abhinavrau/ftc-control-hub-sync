@@ -112,7 +112,9 @@ message.
   note is blank, the token is missing, the helper is offline, or another
   operation is running. The note and status are kept as a draft if the popup
   closes before you back up.
-* **Get old code back** lists the last 15 commits by date, then the
+* **Get old code back** lists the last 15 commits by date. The picked
+  commit's note is shown in a card under the list (with its status, program,
+  author and time), then the
   `.blk` and `.java` files of the picked commit. The open Blocks program is
   ticked and scrolled into view; **Select all** ticks them all. **Restore as a
   copy** uses a prefix that defaults to the commit's date, like `Dec16_743pm`.

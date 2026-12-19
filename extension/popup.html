@@ -67,7 +67,14 @@
       <option value="">Open this to load backups</option>
     </select>
     <div id="pullMsg" class="hint" hidden></div>
-    <div id="commitDetail" class="hint muted"></div>
+    <div id="commitDetail" class="backup-card" aria-live="polite" hidden>
+      <div class="backup-card-label">The note on this backup</div>
+      <div id="commitNote" class="backup-note"></div>
+      <div class="backup-meta">
+        <span id="commitStatus" class="status-tag"></span>
+        <span id="commitMeta"></span>
+      </div>
+    </div>
     <div class="label-row">
       <span class="field-label">Which programs?</span>
       <span><span id="fileCount" class="muted"></span>
