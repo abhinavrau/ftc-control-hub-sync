@@ -37,6 +37,10 @@ and subtitles.
 
 <a href="docs/videos/tutorial.mp4"><img src="docs/videos/preview-backup.gif" alt="Clip: typing a note, picking Works on robot, clicking Back Up, and the green Backed up box" width="100%"></a>
 
+
+
+
+
 </td>
 <td width="50%" valign="top">
 
@@ -50,8 +54,14 @@ and subtitles.
 
 | Full video | Chapters |
 | --- | --- |
-| ▶️ **[How to use it](docs/videos/tutorial.mp4)** · 4 min · for students | 0:17 Your first backup · 0:59 Change something (and forget to save) · 1:52 Get an old version back · 2:43 OnBot Java · 3:13 Tips for power users |
-| ▶️ **[Set it up](docs/videos/setup.mp4)** · 4 min · for mentors and students, once (shown on a Mac) | 0:16 Install the tools · 0:36 Sign in and get the code · 1:53 Make your config file · 2:35 Start the helper · 2:48 Add the extension · 3:12 Paste the token |
+| ▶️ ** Tutorial ** 
+https://github.com/user-attachments/assets/2b66a345-1954-41db-9684-5509bbc18317
+· 4 min · for students | 0:17 Your first backup · 0:59 Change something (and forget to save) · 1:52 Get an old version back · 2:43 OnBot Java · 3:13 Tips for power users |
+| ▶️ ** Install ** 
+
+https://github.com/user-attachments/assets/c50111c6-637f-4f61-a05a-36ad8acd9365
+
+ · 4 min · for mentors and students, once (shown on a Mac) | 0:16 Install the tools · 0:36 Sign in and get the code · 1:53 Make your config file · 2:35 Start the helper · 2:48 Add the extension · 3:12 Paste the token |
 
 <!-- Maintainers: GitHub only shows a video player for videos uploaded through
      its own editor. To swap the clips above for real players, edit README.md on
