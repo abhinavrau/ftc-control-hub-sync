@@ -45,12 +45,17 @@ flowchart LR
 * `tests/test_recordings.py`: checks the fake adb against output recorded from
   a real Hub (skips until the first real-Hub session).
 
-CI runs the suite on Windows, macOS and Ubuntu, plus Fedora in a container.
-A separate Ubuntu job runs the extension tests and `web-ext lint` (Firefox's
-manifest checker). The Firefox popup itself is checked by hand; see
+CI does not run on its own, so it never uses billed GitHub Actions minutes.
+Run the tests locally before you push. To run CI anyway, open the repo's
+**Actions** tab, pick **tests**, and click **Run workflow**: it runs the suite
+on Windows, macOS and Ubuntu, plus Fedora in a container, and a separate
+Ubuntu job runs the extension tests and `web-ext lint` (Firefox's manifest
+checker). macOS minutes cost the most. To lint the extension locally:
+`npx --yes web-ext@10 lint --source-dir extension --self-hosted --warnings-as-errors`. The Firefox popup itself is checked by hand; see
 [`extension/FIREFOX_CHECKLIST.md`](../extension/FIREFOX_CHECKLIST.md).
 
-Every pull request also gets an automatic Claude code review
+A Claude code review is also manual: **Actions** → **Claude Code Review** →
+**Run workflow**, with the pull request's number
 (`.github/workflows/claude-code-review.yml`).
 
 ## Real-Hub session

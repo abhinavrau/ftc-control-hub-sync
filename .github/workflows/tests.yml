@@ -1,8 +1,10 @@
 name: tests
 
+# Manual only, so nothing uses billed Actions minutes on its own (macOS minutes
+# cost the most). Run it from the Actions tab: tests → Run workflow.
+# Every test also runs locally: see docs/development.md.
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
 
 jobs:
   test:

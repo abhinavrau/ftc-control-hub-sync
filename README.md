@@ -612,7 +612,7 @@ ftc-control-hub-sync/
 * [Reference](docs/reference.md): every config key, the helper's HTTP API,
   and exactly what sync and restore guarantee.
 * [Development and testing](docs/development.md): running the tests (no Hub
-  needed), CI, the real-Hub session, and recording the videos.
+  needed), running CI by hand, the real-Hub session, and recording the videos.
 * [Firefox manual checklist](extension/FIREFOX_CHECKLIST.md).
 
 The helper keeps a raw copy of each pull in `backups/` (newest 20), in this
