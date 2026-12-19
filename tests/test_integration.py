@@ -476,6 +476,62 @@ def test_push_refused_on_detached_head(client, hub, robot_repo):
     assert payload["pushed"] is False and "detached HEAD" in payload["pushError"]
 
 
+def teammate_pushes(tmp_path: Path, path: str, text: str, name: str = "mate") -> str:
+    """Another laptop clones origin, changes one file, and pushes."""
+    mate = tmp_path / name
+    subprocess.run(["git", "clone", "-q", str(tmp_path / "origin.git"), str(mate)], check=True)
+    git(mate, "config", "user.name", "Teammate")
+    git(mate, "config", "user.email", "mate@example.invalid")
+    git(mate, "config", "commit.gpgsign", "false")
+    f = mate / path
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(text)
+    git(mate, "add", path)
+    git(mate, "commit", "-q", "-m", f"Teammate changed {path}")
+    git(mate, "push", "-q", "origin", "main")
+    return head(mate)
+
+
+def test_push_pulls_teammates_backups_first(client, hub, robot_repo, tmp_path):
+    seed(hub)
+    mate_commit = teammate_pushes(tmp_path, "notes.txt", "from the other laptop\n")
+    status, payload = client.sync(push=True)
+    assert status == 200, payload
+    assert payload["pushed"] is True and payload["pushError"] is None
+    origin_main = git(tmp_path / "origin.git", "rev-parse", "main")
+    assert origin_main == head(robot_repo)
+    assert payload["commitHash"] and origin_main.startswith(payload["commitHash"])
+    git(robot_repo, "merge-base", "--is-ancestor", mate_commit, "HEAD")
+    assert (robot_repo / "notes.txt").read_text() == "from the other laptop\n"
+
+
+def test_push_conflict_keeps_backup_and_explains(client, hub, robot_repo, tmp_path):
+    seed(hub)
+    status, payload = client.sync()
+    assert status == 200 and payload["committed"] is True
+    java = git(robot_repo, "ls-files", "*AutoBlue.java")
+    teammate_pushes(tmp_path, java, "// changed on the other laptop\n")
+    hub.put(f"{TEAMCODE}/AutoBlue.java", "// changed on this Hub\n")
+    before = head(robot_repo)
+    status, payload = client.sync(push=True)
+    assert status == 200, payload
+    assert payload["committed"] is True and payload["pushed"] is False
+    assert "teammate" in payload["pushError"] and "still saved" in payload["pushError"]
+    assert git(robot_repo, "rev-parse", "HEAD~1") == before
+    assert not (robot_repo / ".git" / "rebase-merge").exists()
+    assert not (robot_repo / ".git" / "rebase-apply").exists()
+    assert git(robot_repo, "status", "--porcelain", "--", java) == ""
+    assert (robot_repo / java).read_text() == "// changed on this Hub\n"
+
+
+def test_first_push_to_empty_github_repo(client, hub, robot_repo, tmp_path):
+    seed(hub)
+    git(tmp_path / "origin.git", "update-ref", "-d", "refs/heads/main")
+    status, payload = client.sync(push=True)
+    assert status == 200 and payload["pushed"] is True, payload
+    assert git(tmp_path / "origin.git", "rev-parse", "main") == head(robot_repo)
+
+
 def test_auto_push_config_default(start_helper, hub, tmp_path, robot_repo):
     client, _ = start_helper(auto_push=True)
     seed(hub)

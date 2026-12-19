@@ -768,6 +768,9 @@ class Helper:
                 pushed, push_error = False, None
                 if push:
                     pushed, push_error = self._push(auto_wifi, hub_ssid, internet_ssid)
+                    if committed and pushed:  # the rebase may have moved the commit
+                        commit_hash = self.git_ok("rev-parse", "--short", "HEAD",
+                                                  what="git rev-parse")
                 ok = True
             finally:
                 if not ok:  # a failed or partial pull must not push good backups out
@@ -860,14 +863,47 @@ class Helper:
                 if not ok:
                     return False, f"Could not switch Wi-Fi to '{internet_ssid}': {detail}"
                 time.sleep(self.cfg["push_wait_s"])
-            rc, out, err = self.git("push", "origin", f"HEAD:{branch}",
-                                    env={"GIT_TERMINAL_PROMPT": "0"})
+            no_prompt = {"GIT_TERMINAL_PROMPT": "0"}
+            caught_up, why = self._catch_up_with_origin(branch, no_prompt)
+            if not caught_up:
+                return False, why
+            rc, out, err = self.git("push", "origin", f"HEAD:{branch}", env=no_prompt)
             if rc != 0:
                 return False, _combined(out, err) or f"git push exited {rc}"
             return True, None
         finally:
             if switched and hub_ssid:
                 self.switch_wifi(hub_ssid)
+
+    def _catch_up_with_origin(self, branch: str, env: dict) -> tuple[bool, str | None]:
+        """Put this laptop's unpushed backups on top of what teammates pushed.
+
+        Another laptop may have pushed backups since this one last pulled, and
+        a plain push would then be rejected. Fetch the branch and rebase onto
+        it. A branch that is not on GitHub yet (first push) needs nothing. If
+        the rebase stops on a conflict it is aborted, so the repo is exactly as
+        before and every backup is still in it.
+        """
+        rc, out, err = self.git("fetch", "origin", branch, env={**env, "LC_ALL": "C"})
+        if rc != 0:
+            text = _combined(out, err)
+            if "couldn't find remote ref" in text.lower():
+                return True, None
+            return False, text or f"git fetch exited {rc}"
+        rc, _, _ = self.git("merge-base", "--is-ancestor", "FETCH_HEAD", "HEAD")
+        if rc == 0:
+            return True, None
+        rc, out, err = self.git("rebase", "--autostash", "FETCH_HEAD", env=env)
+        if rc == 0:
+            self.log("Pulled teammates' backups from GitHub before pushing.")
+            return True, None
+        self.git("rebase", "--abort")
+        return False, (
+            "A teammate pushed a backup that changes the same lines as yours, so "
+            "Git can't combine them on its own. Your backup is still saved on "
+            "this laptop. Ask a mentor to run 'git pull --rebase' in the robot "
+            "code folder, fix the conflict, then 'git push'. "
+            f"Git said: {_combined(out, err) or f'rebase exited {rc}'}")
 
     def _prune_backups(self) -> None:
         try:

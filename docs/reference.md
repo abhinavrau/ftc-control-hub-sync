@@ -67,6 +67,12 @@ message.
 * No Hub changes means `committed: false` and no empty commit.
 * A failed push still returns 200 with `pushed: false` and `pushError`, since
   the local commit is safe.
+* Before pushing, the helper fetches the branch from `origin` and rebases this
+  laptop's unpushed commits onto it (`--autostash`), so backups another laptop
+  pushed are kept. A branch that is not on `origin` yet is simply pushed. If
+  the rebase stops on a conflict, it is aborted, the repo is left exactly as
+  it was, and the push fails with `pushed: false` and an explanation. After a
+  rebase, `commitHash` is the new hash.
 * Pushes run with no terminal prompt, so Git must already have saved
   credentials for the robot repo's `origin`.
 

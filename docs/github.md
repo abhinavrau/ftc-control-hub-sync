@@ -57,13 +57,16 @@ and when.
 3. Tick **Push to GitHub after each backup** in the popup on that laptop too.
 
 Now either laptop can restore any backup that was pushed, even one made on the
-other laptop. Run `git pull` in the robot code folder first so the newest
-backups show up in **Get an old version back**.
+other laptop. Each push pulls the teammates' backups first, so after a
+backup with **Push to GitHub** ticked, the newest backups from every laptop
+show up in **Get an old version back**. To get them without backing up, run
+`git pull` in the robot code folder.
 
 ## Daily habits for a team
 
-* **Start of practice:** on internet Wi-Fi, run `git pull` in the robot code
-  folder. You now have everyone's backups.
+* **Start of practice (optional):** on internet Wi-Fi, run `git pull` in the
+  robot code folder to see everyone's backups right away. Otherwise the
+  helper pulls them at your first push.
 * **During practice:** back up from the popup as usual. If you're on the
   Hub's Wi-Fi, pushes fail, and that's fine: the backups wait on the laptop.
 * **End of practice:** on internet Wi-Fi, run `git push` in the robot code
@@ -87,10 +90,10 @@ listed by its date and note.
 | Git says | What happened | Do this in the robot code folder |
 | --- | --- | --- |
 | `Could not resolve host` | No internet. Usually you're on the Hub's Wi-Fi. | Switch to internet Wi-Fi, then `git push`. |
-| `rejected` or `fetch first` | A teammate pushed first. | `git pull --rebase`, then `git push`. |
+| "A teammate pushed a backup that changes the same lines" | Two laptops changed the same lines, so Git can't combine them on its own. The helper pulls teammates' backups before every push and stops here instead of guessing. | A mentor runs `git pull --rebase`, fixes the conflicted files, `git add` them, `git rebase --continue`, then `git push`. If unsure, `git rebase --abort` puts everything back. |
+| `rejected` or `fetch first` (pushing by hand) | A teammate pushed first. | `git pull --rebase`, then `git push`. |
 | `Authentication failed` or `could not read Username` | This laptop isn't signed in to GitHub. | `gh auth login`, then `git push`. |
 | `Permission denied` or `403` | Your GitHub account can't write to the repo. | Ask whoever owns the repo to add you under **Settings → Collaborators**. |
-| `CONFLICT` | Two laptops changed the same file differently. | Stop and ask a mentor. Nothing is lost: both versions are still in Git. |
 
 Your backup is **always** saved on the laptop before the push, so a failed
 push never loses code.

@@ -200,25 +200,17 @@ click **Commits** to see it.
 
 * **One Hub, many laptops is fine.** The Hub is the real copy of your code.
   Each laptop just saves snapshots of it.
-* **Pull before you back up from a different laptop.** If a teammate backed up
-  from another laptop since you last did, get their backups first. In a
-  terminal, in your robot code folder:
-
-  ```bash
-  git pull
-  ```
-
-* **If a push fails with "rejected" or "fetch first",** a teammate pushed
-  first. In your robot code folder run:
-
-  ```bash
-  git pull --rebase
-  git push
-  ```
-
-  If Git says **conflict**, stop and ask a mentor. Nothing is lost.
-* **Push by hand anytime** once you're on internet Wi-Fi: `git push` in the
-  robot code folder sends every backup that hasn't gone up yet.
+* **Teammates' backups come down for you.** Before each push, the helper first
+  pulls any backups your teammates pushed from other laptops, then puts yours
+  on top. You don't have to type anything.
+* **If two laptops changed the same lines,** Git can't combine them on its
+  own. The push stops, the popup says so, and **your backup stays saved on
+  the laptop**. Ask a mentor to fix the conflict (see
+  [When a push fails](docs/github.md#when-a-push-fails)). Backing up often
+  makes this rare.
+* **Push by hand anytime** once you're on internet Wi-Fi: `git pull` then
+  `git push` in the robot code folder sends every backup that hasn't gone up
+  yet.
 
 [More about GitHub for teams](docs/github.md): reading history on GitHub,
 seeing what changed between two backups, and adding a second laptop.
@@ -411,7 +403,7 @@ top turns green and says **Connected to robot**.
 | **Already backed up. Nothing changed since last time.** | Nothing changed since your last backup, so there's nothing new to save. That's fine. |
 | **Please tell me who you are** | Git doesn't know the laptop's name yet. Run the two `git config` lines in Setup Step 1. |
 | **Push to GitHub failed** | Your code is still saved on the laptop. Usually you're on the Hub's Wi-Fi, which has no internet. Get on internet Wi-Fi and run `git push` in the robot code folder. |
-| Push failed with **rejected** or **fetch first** | A teammate pushed first. Run `git pull --rebase` then `git push` in the robot code folder ([team rules](#rules-for-working-as-a-team)). |
+| Push failed: **a teammate pushed a backup that changes the same lines** | Two laptops changed the same code. Your backup is safe on the laptop. A mentor runs `git pull --rebase` in the robot code folder, fixes the conflict, then `git push` ([how](docs/github.md#when-a-push-fails)). |
 | Push failed with **Authentication failed** or **could not read Username** | This laptop isn't signed in to GitHub. Run `gh auth login` once. |
 | **Names already exist on the Hub** | A restore with that prefix was already done. Change the prefix under **Advanced**. |
 | **● Not saved** in the Blocks editor | Click the editor's **Save OpMode** button. A backup saves what's saved on the Hub. |
