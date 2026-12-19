@@ -11,10 +11,11 @@ import os
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import expect
 
-from conftest import TEAMCODE
-from test_extension import (  # noqa: F401  (fixtures)
+expect = pytest.importorskip("playwright.sync_api").expect  # like test_extension.py
+
+from conftest import TEAMCODE  # noqa: E402
+from test_extension import (  # noqa: E402,F401  (fixtures)
     FAKE_EDITOR, OPMODE, browser, ext_id, helper_on_47821, open_popup, playwright_instance, set_token)
 
 pytestmark = pytest.mark.skipif(not os.environ.get("FTC_SCREENSHOTS"),
