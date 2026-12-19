@@ -29,22 +29,23 @@ placeholder, or if `code_repo_path` is not a Git repo or is this tool's repo.
 The helper listens on `127.0.0.1:47821` only. It sends no CORS headers,
 rejects any request whose `Host` is not `127.0.0.1:47821` or
 `localhost:47821`, and rejects any `Origin` that is not a `chrome-extension://`
-or `moz-extension://` page. Both POSTs need the `X-FTC-Token` header.
+or `moz-extension://` page. Every POST needs the `X-FTC-Token` header.
 
 | Endpoint | Does |
 | --- | --- |
 | `GET /status` | Helper online, Hub reachable, busy, and the last operation's result. |
-| `GET /commits` | Last 15 commits of the robot repo: `hash`, `time` (commit time in Unix seconds, shown in the popup as a date) and `message`. |
+| `GET /commits` | Last 15 commits of the robot repo: `hash`, `time` (commit time in Unix seconds, shown in the popup as a date), `author` (the Git author name, shown as "by ...") and `message`. |
 | `GET /commits/<hash>/files` | The `.blk` and `.java` files that commit can restore (a program's `.js` is not listed; it travels with its `.blk`). |
 | `POST /sync` | Pull `blocks/` and `java/src/` from the Hub, commit, optionally push. `blocksPrograms` (a list of Blocks program names) picks which Blocks programs are committed; `[]` means Java only. The extension sends the program open in the Blocks editor and the commit message becomes `"<program>: <note> - <status>"` (`"Java: ..."` for none). Leaving `blocksPrograms` out commits every Blocks program. |
 | `POST /hub-status` | `{"blocksProgram": name or null}`. Compares that program and all of `java/src` on the Hub with the last commit, without committing: `onHub`, `matchesBackup` and `lastBackup` (`hash`, `time`). Needs the token. A sync or restore waits for a running check instead of answering `busy`. |
+| `POST /pull` | "Get teammates' backups". `{"autoWifi", "hubSsid", "internetSsid"}` like `/sync`. Fetches the current branch from `origin` and rebases this laptop's unpushed commits onto it (switching to the internet Wi-Fi and back when `autoWifi` is on), then answers `newBackups`: how many commits came from `origin`. A conflict is aborted and leaves the repo as it was (502 `pull_failed`); no `origin` is 409 `pull_failed`. |
 | `POST /restore` | Push the picked files from a commit back to the Hub as `<prefix>_<name>`, renaming Java classes. An empty `newName` keeps the original names (for a new or wiped Hub). |
 
 Errors always look like
 `{"success": false, "error": "<what went wrong>", "code": "<code>"}` with codes
 `unauthorized`, `bad_origin`, `bad_request`, `busy`, `hub_unreachable`,
 `adb_failed`, `git_failed`, `unknown_commit`, `name_collision`, `push_failed`, `program_not_found`,
-`not_found` and `internal_error`. The `error` text carries the real adb or git
+`pull_failed`, `not_found` and `internal_error`. The `error` text carries the real adb or git
 message.
 
 ## What sync guarantees
@@ -67,6 +68,12 @@ message.
 * No Hub changes means `committed: false` and no empty commit.
 * A failed push still returns 200 with `pushed: false` and `pushError`, since
   the local commit is safe.
+* Before pushing, the helper fetches the branch from `origin` and rebases this
+  laptop's unpushed commits onto it (`--autostash`), so backups another laptop
+  pushed are kept. A branch that is not on `origin` yet is simply pushed. If
+  the rebase stops on a conflict, it is aborted, the repo is left exactly as
+  it was, and the push fails with `pushed: false` and an explanation. After a
+  rebase, `commitHash` is the new hash.
 * Pushes run with no terminal prompt, so Git must already have saved
   credentials for the robot repo's `origin`.
 

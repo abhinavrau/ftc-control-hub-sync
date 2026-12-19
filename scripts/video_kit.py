@@ -5,7 +5,7 @@
 * Pointer: a visible mouse pointer drawn in the page, so viewers see where each click goes
   (the real mouse does not move when Playwright clicks).
 * Studio: records the screen, keeps the timeline of titles and subtitles, and renders the
-  final video with a title band on top and subtitles underneath, so text never covers
+  final video with a title band and a subtitle band above the picture, so text never covers
   what it describes.
 
 Needs macOS (the screen is recorded with ffmpeg's avfoundation input), Playwright and
@@ -332,11 +332,11 @@ def _ass_text(text: str) -> str:
 
 
 class Studio:
-    """Screen recording plus a timeline of titles (top band) and subtitles (bottom band)."""
+    """Screen recording plus a timeline of titles (top band) and subtitles (a band under the titles)."""
 
     WIDTH = 1280          # output width of the browser picture
     TOP_BAND = 66
-    BOTTOM_BAND = 104
+    SUB_BAND = 104
 
     def __init__(self, ffmpeg: str, out: Path, pause):
         self.ffmpeg = ffmpeg
@@ -392,6 +392,9 @@ class Studio:
     # ---- render
 
     def _ass(self, height: int) -> str:
+        # Subtitles sit in their band under the title, above the picture: a video
+        # player's controls cover the bottom of the picture.
+        sub_margin = height - self.TOP_BAND - self.SUB_BAND + 18
         head = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {self.WIDTH}
@@ -402,7 +405,7 @@ ScaledBorderAndShadow: yes
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Title,Helvetica Neue,33,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,1,0,0,0,100,100,0,0,1,0,0,8,30,30,15,1
-Style: Sub,Helvetica Neue,29,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,2,60,60,18,1
+Style: Sub,Helvetica Neue,29,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,2,60,60,{sub_margin},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -432,7 +435,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         # Every stretch is scaled to the same width; the tallest decides the picture height.
         scaled = {n: round(h * self.WIDTH / w / 2) * 2 for n, (_, _, w, h) in sizes.items()}
         pic_h = max(scaled.values())
-        total_h = pic_h + self.TOP_BAND + self.BOTTOM_BAND
+        total_h = pic_h + self.TOP_BAND + self.SUB_BAND
         ass = self.out / "captions.ass"
         ass.write_text(self._ass(total_h), encoding="utf-8")
 
@@ -451,7 +454,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             labels.append(f"[{lab}]")
         concat = f"{''.join(labels)}concat=n={len(labels)}:v=1:a=0[pic]"
         fonts = "/System/Library/Fonts"
-        bands = (f"[pic]pad={self.WIDTH}:{total_h}:0:{self.TOP_BAND}:color=0x111827,"
+        bands = (f"[pic]pad={self.WIDTH}:{total_h}:0:{self.TOP_BAND + self.SUB_BAND}:color=0x111827,"
                  f"ass={ass}:fontsdir={fonts},fps=15[out]")
         graph = ";".join(parts + [concat, bands])
         subprocess.run([self.ffmpeg, "-y", "-loglevel", "error", "-i", str(self.raw),

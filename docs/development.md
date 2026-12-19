@@ -85,16 +85,30 @@ FTC_SCREENSHOTS=1 python3 -m pytest tests/test_screenshots.py
 The videos in `docs/videos/` are recorded on a real Control Hub, on a Mac, by
 scripts that drive a visible Chromium window, the extension's real toolbar
 popup and the Hub's real web pages, then add a title band on top and
-subtitles underneath (`scripts/video_kit.py`). Each needs Playwright,
+subtitles under the title, above the picture, where a player's controls can't cover them (`scripts/video_kit.py`). Each needs Playwright,
 `imageio-ffmpeg`, Screen Recording permission for the terminal app, the
 laptop on the Hub's Wi-Fi, and nobody touching the Mac while it records:
 
 | Script | Makes | Notes |
 | --- | --- | --- |
 | `python3 scripts/tutorial_video.py` | `tutorial.mp4` | Puts `MecanumTeleOp` (and the restored copy) on the Hub and deletes both at the end. The active robot configuration needs motors `frontLeft`, `frontRight`, `backLeft`, `backRight`. Backups go to a new temporary repo. |
-| `python3 scripts/setup_video.py --robot-repo <throwaway clone>` | `setup.mp4` | A real zsh in a stand-in home folder, drawn in the browser. Clones this repo from GitHub; add `--code-from .` to record unmerged changes. |
+| `python3 scripts/setup_video.py --robot-repo <throwaway clone>` | `setup.mp4` | A real zsh in a stand-in home folder, drawn in the browser. Needs `gh` signed in on this Mac: `gh auth login` runs for real up to the one-time code, then the stand-in home is signed in off camera with this Mac's login (the video shows that GitHub username and profile name). Clones this repo from GitHub, and the `--robot-repo` clone as `YOUR-TEAM/team-12345-robot-code`; add `--code-from .` to record unmerged changes. |
 | `python3 scripts/hub_e2e_video.py --robot-repo <throwaway clone>` | `e2e.mp4` + `report.md` | Not a tutorial: checks 13 steps on the real Hub and records them as proof. |
 
 Output goes to `hub-backups/` (ignored by Git); copy the final videos into
 `docs/videos/`. The Hub's home page shows its Wi-Fi password, so the tutorial
 and setup scripts never open it.
+
+The README's animated clips (`docs/videos/preview-*.gif`) are cut from the raw,
+full-resolution `screen.mp4` of a recording, cropped to the popup or the
+Blocks editor, with a step caption on top. Rebuild them after re-recording
+(update the times in `CLIPS` from the new `captions.ass` first):
+
+```bash
+python3 scripts/make_readme_clips.py hub-backups/tutorial-<time> hub-backups/setup-<time>
+```
+
+GitHub only plays a video in the README when it was uploaded through the
+README editor on github.com. Drag the new `tutorial.mp4` and `setup.mp4` into
+it, and replace the two `user-attachments` links in the README (the clips link
+to them too).

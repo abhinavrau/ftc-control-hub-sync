@@ -11,7 +11,7 @@ common ones:
   4. OnBot Java
   5. Tips for power users
 
-The video gets a title band on top and running commentary underneath. Run it on a Mac on
+The video gets a title band on top and running commentary just under it. Run it on a Mac on
 the Hub's Wi-Fi, with nothing covering the browser window (about 6 minutes):
 
     python3 scripts/tutorial_video.py
@@ -188,8 +188,8 @@ def main() -> int:
     # A new robot repo for each recording: the first backup is really the first.
     repo = Path(tempfile.mkdtemp(prefix="ftc-tutorial-")) / "team-robot-code"
     repo.mkdir()
-    for cmd in (["init", "-q", "-b", "main"], ["config", "user.name", "FTC Team"],
-                ["config", "user.email", "team@example.com"],
+    for cmd in (["init", "-q", "-b", "main"], ["config", "user.name", "Maya Lee"],
+                ["config", "user.email", "maya@example.com"],
                 ["commit", "-q", "--allow-empty", "-m", "Start of the season"]):
         subprocess.run(["git", *cmd], cwd=repo, check=True)
 
@@ -452,7 +452,7 @@ def main() -> int:
                     const o = [...s.options].find(o => o.textContent.includes('Mecanum drive with gamepad 1'));
                     return o ? o.value : null; }""")
             assert first, "the first backup is not in the list"
-            say("Each backup is listed by its date and time, with your note.", wait=False)
+            say("Each backup is listed by its date and time, who made it, and your note.", wait=False)
             pop.select("#commitSelect", first)
             box = f"#fileList input[value='blocks/{PROGRAM}.blk']"
             pop.wait("checked", box, lambda v: v is True, 15, "the open program to be ticked")
@@ -517,6 +517,11 @@ def main() -> int:
             pop.top()
             pop.click("#restoreDrawer summary")
             pause(1.0)
+            pop.show("#getTeamBtn")
+            say("Your team backs up from more than one laptop? Click Get teammates' backups, "
+                "and the list also shows the backups they pushed to GitHub.", wait=False)
+            pop._call("flash", "#getTeamBtn")
+            pause(studio_wait(studio) + 0.5)
             pop.click("#restoreAdvanced summary")
             pop.show("#keepNamesCheck")
             say("Setting up a new or wiped Control Hub? In Get an old version back, under Advanced, "

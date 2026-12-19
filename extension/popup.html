@@ -45,10 +45,15 @@
   <details id="restoreDrawer">
     <summary>Get an old version back</summary>
     <div class="drawer-body">
-      <label for="commitSelect" class="field-label">Which backup?</label>
+      <div class="label-row">
+        <label for="commitSelect" class="field-label">Which backup?</label>
+        <button id="getTeamBtn" type="button" class="link" title="Download the backups your teammates pushed to GitHub">Get teammates' backups</button>
+      </div>
       <select id="commitSelect">
         <option value="">Open this to load backups</option>
       </select>
+      <div id="pullMsg" class="hint" hidden></div>
+      <div id="commitDetail" class="hint muted"></div>
       <div class="label-row">
         <span class="field-label">Which programs?</span>
         <span><span id="fileCount" class="muted"></span>

@@ -492,8 +492,9 @@ def test_restore_with_original_names_onto_empty_hub(helper_on_47821, hub, robot_
     page.click("#restoreDrawer summary")
     expect(page.locator("#commitSelect option")).to_have_count(3)  # placeholder + 2 commits
     label = page.locator(f"#commitSelect option[value='{short}']").inner_text()
-    assert re.match(r"^\w{3}, \w{3} \d{1,2}, \d{1,2}:\d{2}\s?[AP]M - Baseline \(Works on robot\)$", label), label
+    assert re.match(r"^\w{3}, \w{3} \d{1,2}, \d{1,2}:\d{2}\s?[AP]M by Test Student - Baseline \(Works on robot\)$", label), label
     page.select_option("#commitSelect", short)
+    expect(page.locator("#commitDetail")).to_have_text("By Test Student: Baseline (Works on robot)")
     expect(page.locator("#selectAllBtn")).to_have_text("Select all")
     page.click("#selectAllBtn")
     expect(page.locator("#fileCount")).to_have_text("2 of 2 picked")
@@ -515,3 +516,55 @@ def test_restore_with_original_names_onto_empty_hub(helper_on_47821, hub, robot_
     page.click("#restoreBtn")
     page.click("#restoreConfirmBtn")
     expect(page.locator("#logConsole")).to_contain_text("never replaces a program", timeout=20000)
+
+
+def test_get_teammates_backups_button(helper_on_47821, robot_repo, open_popup, tmp_path):
+    from test_integration import teammate_pushes
+    helper_on_47821()
+    page = open_popup()
+    set_token(page)
+    page.click("#restoreDrawer summary")
+    expect(page.locator("#commitSelect option")).to_have_count(2)  # placeholder + repo init
+
+    teammate_pushes(tmp_path, "notes.txt", "from the other laptop\n")
+    try:
+        expect(page.locator("#getTeamBtn")).to_be_enabled(timeout=15000)
+    except AssertionError:
+        state = page.evaluate("""() => ({conn: document.getElementById('connText').textContent,
+            helper: document.getElementById('helperBadge').textContent,
+            token: document.getElementById('tokenInput').value.length,
+            syncHint: document.getElementById('syncHint').textContent})""")
+        raise AssertionError(f"Get teammates' backups stayed disabled: {state}\n{log_text(page)}")
+    page.click("#getTeamBtn")
+    expect(page.locator("#pullMsg")).to_have_text("Got 1 new backup from GitHub.")
+    expect(page.locator("#commitSelect option")).to_have_count(3)
+    expect(page.locator("#commitSelect option").nth(1)).to_contain_text("by Teammate - Teammate changed notes.txt")
+    expect(page.locator("#getTeamBtn")).to_be_enabled()
+
+    page.click("#getTeamBtn")
+    expect(page.locator("#pullMsg")).to_have_text("Up to date: no new backups on GitHub.")
+
+    git(robot_repo, "remote", "set-url", "origin", str(tmp_path / "missing.git"))
+    page.click("#getTeamBtn")
+    expect(page.locator("#pullMsg")).to_contain_text("Couldn't get teammates' backups:")
+
+
+def test_typing_before_storage_loads_keeps_the_token(helper_on_47821, browser, ext_id):
+    """The popup reads saved settings after it is drawn; a token typed first must survive."""
+    helper_on_47821()
+    page = browser.new_page()
+    page.add_init_script("""
+        const area = (globalThis.browser || globalThis.chrome).storage.local;
+        const get = area.get.bind(area);
+        area.get = (keys) => {  // read now, answer late
+            const read = get(keys);
+            return new Promise((r) => setTimeout(() => r(read), 800));
+        };
+    """)
+    page.goto(f"chrome-extension://{ext_id}/popup.html")
+    set_token(page)
+    page.fill("#noteInput", "Typed early")
+    page.wait_for_timeout(1500)
+    expect(page.locator("#tokenInput")).to_have_value(TOKEN)
+    expect(page.locator("#noteInput")).to_have_value("Typed early")
+    expect(page.locator("#syncHint")).not_to_have_text("Paste the helper token under More options first.")

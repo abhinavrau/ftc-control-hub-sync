@@ -14,7 +14,7 @@ import pytest
 
 expect = pytest.importorskip("playwright.sync_api").expect  # like test_extension.py
 
-from conftest import TEAMCODE  # noqa: E402
+from conftest import TEAMCODE, git  # noqa: E402
 from test_extension import (  # noqa: E402,F401  (fixtures)
     FAKE_EDITOR, OPMODE, browser, ext_id, helper_on_47821, open_popup, playwright_instance, set_token)
 
@@ -30,7 +30,8 @@ def shoot(page, name: str) -> None:
     page.locator("body").screenshot(path=str(IMAGES / name), scale="device")
 
 
-def test_retake_popup_pictures(helper_on_47821, hub, browser, open_popup):  # noqa: F811
+def test_retake_popup_pictures(helper_on_47821, hub, browser, open_popup, robot_repo):  # noqa: F811
+    git(robot_repo, "config", "user.name", "Maya Lee")  # the restore list says who backed up
     helper_on_47821()
     hub.put(f"/sdcard/FIRST/blocks/{PROGRAM}.blk", "<xml>speed 0.8</xml>")
     hub.put(f"/sdcard/FIRST/blocks/{PROGRAM}.js", "// generated")
