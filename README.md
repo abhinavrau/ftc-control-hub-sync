@@ -80,7 +80,8 @@ before you leave the build room.
 1. **Save in the editor.** Click **Save OpMode** in the Blocks editor (or
    Build in OnBot Java). The backup only gets what's saved on the Hub.
 2. **Open the popup.** Keep your Blocks program open and click the extension's
-   icon. Check that the **Backing up** line names your program.
+   icon. It opens on the **Back up** tab. Check that the **Backing up** line
+   names your program.
 3. **Say what you did.** Under **What did you change?** write a few words,
    like `Slowed arm near the top`. Under **How well does it work?** pick one.
 4. **Click Back Up.** A green box that says **I'll be back(ed up).** means it's saved. 🎉
@@ -148,7 +149,7 @@ Restoring **never overwrites** anything on the Hub. It puts the old version
 on the Hub as a **copy**, with the backup's date in front of its name, so you
 can test the old one next to the new one.
 
-1. In the popup, open **Get an old version back**. Want a backup a teammate
+1. In the popup, click the **Get old code back** tab. Want a backup a teammate
    made on another laptop? Click **Get teammates' backups** first (see
    [working as a team](#rules-for-working-as-a-team)).
 2. Pick a backup by its date, who made it, and its note (the last 15 are
@@ -161,7 +162,7 @@ can test the old one next to the new one.
    **Dec16_743pm ...**
 
 <p align="center">
-  <img src="docs/images/popup-restore.png" alt="Get an old version back: Come with me if you want your code. A backup picked by date, MecanumTeleOp ticked, and a yellow box asking to confirm restoring it as a dated copy" width="340">
+  <img src="docs/images/popup-restore.png" alt="The Get old code back tab: Come with me if you want your code. A backup picked by date, MecanumTeleOp ticked, and a yellow box asking to confirm restoring it as a dated copy" width="340">
 </p>
 
 Java copies build without changes: the tool renames the Java class and the
@@ -553,7 +554,7 @@ Both are backed up and restored together.
 
 ```mermaid
 flowchart TD
-    A["Open 'Get an old version back'"] --> B["Pick a backup by date<br/>(last 15 backups)"]
+    A["Click the 'Get old code back' tab"] --> B["Pick a backup by date<br/>(last 15 backups)"]
     B --> C["Tick the programs you want back<br/>(the open one is ticked for you)"]
     C --> D["Click 'Restore as a copy'<br/>new name starts with the backup's date, like Dec16_743pm"]
     D --> E{"Any of those names<br/>already on the Hub?"}

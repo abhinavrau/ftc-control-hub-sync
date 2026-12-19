@@ -84,6 +84,34 @@ body {
 .conn-bad { color: var(--danger); background: var(--danger-bg); }
 .conn-wait { color: #8F2219; background: var(--brand-tint); }
 
+/* ---------- tabs: Back up / Get old code back */
+.tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 12px;
+  background: #F3E2C4;
+  border-radius: 12px;
+}
+.tab {
+  flex: 1;
+  min-height: 36px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-family: "Fredoka", "Nunito", sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+}
+.tab:hover { color: var(--text); }
+.tab[aria-selected="true"] {
+  background: var(--panel-bg);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(43, 27, 18, 0.25);
+}
+.tab:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+
 /* ---------- messages */
 .setup, .warning {
   padding: 8px 10px;
@@ -148,6 +176,32 @@ body {
 .heat-mild .peppers i:nth-child(-n+1),
 .heat-hot .peppers i:nth-child(-n+2),
 .heat-ghost .peppers i { opacity: 1; }
+
+/* ---------- the backup note: the one thing to type, so it stands out */
+.note-box {
+  margin-bottom: 12px;
+  padding: 10px 12px 10px;
+  background: var(--panel-bg);
+  border: 2px solid var(--charred);
+  border-radius: 12px;
+}
+.note-label {
+  display: block;
+  margin-bottom: 6px;
+  font-family: "Fredoka", "Nunito", sans-serif;
+  font-size: 17px;
+  font-weight: 600;
+}
+.note-box input[type="text"] {
+  margin-bottom: 6px;
+  padding: 9px 10px;
+  font-size: 15px;
+  border: 1.5px solid var(--border);
+  border-radius: 8px;
+  background: #FFFDF8;
+}
+.note-box input[type="text"]:focus { outline: 2px solid var(--brand); outline-offset: 0; border-color: var(--brand); }
+.note-help { font-size: 12px; color: var(--muted); line-height: 1.35; }
 
 /* ---------- note + status */
 .field-label, label.field-label {
@@ -231,7 +285,7 @@ label.check { display: flex; gap: 6px; align-items: center; margin: 8px 0; font-
 
 /* ---------- collapsed sections */
 details {
-  margin-top: 12px;
+  margin-top: 14px;
   border-top: 1px solid var(--border);
   padding-top: 10px;
 }

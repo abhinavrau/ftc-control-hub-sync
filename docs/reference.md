@@ -97,8 +97,11 @@ message.
   Firefox-only `browser_specific_settings` key without a warning.
 * The extension asks only for `storage` and for `http://127.0.0.1:47821/*`.
   Opening the Hub's page in a tab needs no permission.
-* The popup shows the everyday controls only: one connection light (Helper not
-  running / Robot not connected / Connected to robot), what will be backed up,
+* The popup has two tabs, **Back up** and **Get old code back**, so each shows
+  only its own fields; it opens on Back up (or on Get old code back when a
+  restore was still running when it closed). Above them is one connection light
+  (Helper not running / Robot not connected / Connected to robot). Back up shows
+  what will be backed up and its heat level,
   **What did you change?** (the commit note), **How well does it work?** (Works
   on robot, Not tested yet, In progress: sent as `tested on bot`,
   `compiles only`, `untested draft`) and **Back Up**. Results show in a box
@@ -109,7 +112,7 @@ message.
   note is blank, the token is missing, the helper is offline, or another
   operation is running. The note and status are kept as a draft if the popup
   closes before you back up.
-* **Get an old version back** lists the last 15 commits by date, then the
+* **Get old code back** lists the last 15 commits by date, then the
   `.blk` and `.java` files of the picked commit. The open Blocks program is
   ticked and scrolled into view; **Select all** ticks them all. **Restore as a
   copy** uses a prefix that defaults to the commit's date, like `Dec16_743pm`.

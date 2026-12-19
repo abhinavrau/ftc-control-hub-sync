@@ -41,7 +41,10 @@ const el = {
   pushCheck: $("pushCheck"),
   syncBtn: $("syncBtn"),
   syncHint: $("syncHint"),
-  restoreDrawer: $("restoreDrawer"),
+  tabBackup: $("tabBackup"),
+  tabRestore: $("tabRestore"),
+  backupPanel: $("backupPanel"),
+  restorePanel: $("restorePanel"),
   commitSelect: $("commitSelect"),
   fileList: $("fileList"),
   fileCount: $("fileCount"),
@@ -495,7 +498,7 @@ async function refreshStatus() {
   renderConnection();
   if (state.hubReachable && !hubWas) log("Target acquired: Control Hub.");
 
-  if (s && wasOnline === false && el.restoreDrawer.open) loadCommits();
+  if (s && wasOnline === false && restoreTabOpen()) loadCommits();
   if (state.editor !== undefined && state.hubReachable && (!hubWas || wasOnline !== true)) refreshHubStatus();
   try {
     if (s) await checkRecovery(s);
@@ -649,7 +652,7 @@ async function doSync() {
   });
   if (res && res.ok) {
     await clearNoteDraft();
-    if (el.restoreDrawer.open) loadCommits();
+    if (restoreTabOpen()) loadCommits();
     refreshHubStatus();
   }
 }
@@ -879,9 +882,38 @@ el.statusChips.addEventListener("change", saveDraft);
 el.pushCheck.addEventListener("change", saveDraft);
 el.syncBtn.addEventListener("click", doSync);
 
-el.restoreDrawer.addEventListener("toggle", () => {
-  if (el.restoreDrawer.open) loadCommits();
-});
+// ---------------------------------------------------------------- tabs
+// Back up and Get old code back each show only their own fields.
+
+function restoreTabOpen() {
+  return !el.restorePanel.hidden;
+}
+
+function showTab(name, focus = false) {
+  const restore = name === "restore";
+  const wasRestore = restoreTabOpen();
+  el.tabBackup.setAttribute("aria-selected", String(!restore));
+  el.tabRestore.setAttribute("aria-selected", String(restore));
+  el.tabBackup.tabIndex = restore ? -1 : 0;
+  el.tabRestore.tabIndex = restore ? 0 : -1;
+  el.backupPanel.hidden = restore;
+  el.restorePanel.hidden = !restore;
+  if (focus) (restore ? el.tabRestore : el.tabBackup).focus();
+  if (restore && !wasRestore) loadCommits();
+}
+
+el.tabBackup.addEventListener("click", () => showTab("backup"));
+el.tabRestore.addEventListener("click", () => showTab("restore"));
+for (const tab of [el.tabBackup, el.tabRestore]) {
+  tab.addEventListener("keydown", (e) => {
+    if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) {
+      e.preventDefault();
+      const toRestore = e.key === "End" || (e.key !== "Home" && tab === el.tabBackup);
+      showTab(toRestore ? "restore" : "backup", true);
+    }
+  });
+}
+
 el.commitSelect.addEventListener("change", onCommitPicked);
 el.getTeamBtn.addEventListener("click", getTeammatesBackups);
 el.restorePrefixInput.addEventListener("input", () => { hideConfirm(); updateControls(); });
@@ -913,6 +945,8 @@ async function init() {
   if (cfg.statusDraft) setStatus(cfg.statusDraft);
   if (typeof cfg.pushChecked === "boolean") el.pushCheck.checked = cfg.pushChecked;
   if (!state.token) el.settingsDrawer.open = true;
+  // The popup opens on Back up, unless a restore was running when it closed.
+  if (cfg.pendingOp && cfg.pendingOp.kind === "restore") showTab("restore");
 
   const pending = cfg.pendingOp;
   if (pending && pending.kind && Date.now() - pending.startedAt < PENDING_MAX_AGE_MS) {

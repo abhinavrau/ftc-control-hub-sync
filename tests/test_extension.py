@@ -200,6 +200,30 @@ def test_helper_offline_shows_hint(open_popup):
     expect(page.locator("#syncBtn")).to_be_disabled()
 
 
+def test_tabs_show_only_backup_or_restore_fields(open_popup):
+    page = open_popup()
+    # Opens on Back up: the note and button show, the restore fields don't.
+    expect(page.locator("#tabBackup")).to_have_attribute("aria-selected", "true")
+    expect(page.locator("#noteInput")).to_be_visible()
+    expect(page.locator("#syncBtn")).to_be_visible()
+    expect(page.locator("#commitSelect")).to_be_hidden()
+    expect(page.locator("#restoreBtn")).to_be_hidden()
+
+    page.click("#tabRestore")
+    expect(page.locator("#tabRestore")).to_have_attribute("aria-selected", "true")
+    expect(page.locator("#commitSelect")).to_be_visible()
+    expect(page.locator("#noteInput")).to_be_hidden()
+    expect(page.locator("#syncBtn")).to_be_hidden()
+
+    # Arrow keys move between tabs, like any tab list.
+    page.focus("#tabRestore")
+    page.keyboard.press("ArrowLeft")
+    expect(page.locator("#tabBackup")).to_be_focused()
+    expect(page.locator("#noteInput")).to_be_visible()
+    # More options stays reachable from both tabs.
+    expect(page.locator("#settingsDrawer summary")).to_be_visible()
+
+
 def test_badges_token_field_and_note_validation(helper_on_47821, hub, open_popup):
     helper_on_47821()
     page = open_popup()
@@ -287,7 +311,7 @@ def test_restore_picker_inline_confirm_and_collision(helper_on_47821, hub, robot
 
     page = open_popup()
     set_token(page)
-    page.click("#restoreDrawer summary")
+    page.click("#tabRestore")
     expect(page.locator("#commitSelect option")).to_have_count(3)  # placeholder + 2 commits
     expect(page.locator("#restoreBtn")).to_be_disabled()
     page.select_option("#commitSelect", short)
@@ -473,7 +497,7 @@ def test_open_blocks_program_unsaved_warning_and_sync(helper_on_47821, hub, robo
     expect(page.locator("#blocksStatus")).to_contain_text("LogGamepad: changed since the backup on", timeout=8000)
 
     # Getting an old version back starts with the open program already ticked.
-    page.click("#restoreDrawer summary")
+    page.click("#tabRestore")
     expect(page.locator("#commitSelect option")).to_have_count(3)  # placeholder, sync, repo init
     page.select_option("#commitSelect", index=1)
     expect(page.locator("#fileList input[value='blocks/LogGamepad.blk']")).to_be_checked()
@@ -492,7 +516,7 @@ def test_restore_with_original_names_onto_empty_hub(helper_on_47821, hub, robot_
 
     page = open_popup()
     set_token(page)
-    page.click("#restoreDrawer summary")
+    page.click("#tabRestore")
     expect(page.locator("#commitSelect option")).to_have_count(3)  # placeholder + 2 commits
     label = page.locator(f"#commitSelect option[value='{short}']").inner_text()
     assert re.match(r"^\w{3}, \w{3} \d{1,2}, \d{1,2}:\d{2}\s?[AP]M by Test Student - Baseline \(Works on robot\)$", label), label
@@ -526,7 +550,7 @@ def test_get_teammates_backups_button(helper_on_47821, robot_repo, open_popup, t
     helper_on_47821()
     page = open_popup()
     set_token(page)
-    page.click("#restoreDrawer summary")
+    page.click("#tabRestore")
     expect(page.locator("#commitSelect option")).to_have_count(2)  # placeholder + repo init
 
     teammate_pushes(tmp_path, "notes.txt", "from the other laptop\n")

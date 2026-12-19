@@ -69,7 +69,7 @@ def test_retake_popup_pictures(helper_on_47821, hub, browser, open_popup, robot_
     expect(page.locator("#logConsole")).to_contain_text("Slower drive speed for practice - compiles only (",
                                                          timeout=20000)
     page.evaluate("() => document.getElementById('resultMsg').hidden = true")
-    page.click("#restoreDrawer summary")
+    page.click("#tabRestore")
     first = page.locator("#commitSelect option", has_text="Mecanum drive with gamepad 1")
     page.select_option("#commitSelect", first.get_attribute("value"))
     expect(page.locator(f"#fileList input[value='blocks/{PROGRAM}.blk']")).to_be_checked()

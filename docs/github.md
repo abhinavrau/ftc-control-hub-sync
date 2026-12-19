@@ -68,7 +68,7 @@ with **by** and the name of whoever made it. Every push also gets them first.
 ## Daily habits for a team
 
 * **Start of practice:** on internet Wi-Fi, click **Get teammates' backups**
-  in the popup (under **Get an old version back**) so you have everyone's
+  in the popup (on the **Get old code back** tab) so you have everyone's
   backups. With **Switch Wi-Fi automatically** ticked, it works from the
   Hub's Wi-Fi too.
 * **During practice:** back up from the popup as usual. If you're on the
