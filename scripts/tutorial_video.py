@@ -14,14 +14,15 @@ common ones:
 The video gets a title band on top and running commentary underneath. Run it on a Mac on
 the Hub's Wi-Fi, with nothing covering the browser window (about 6 minutes):
 
-    python3 scripts/tutorial_video.py --robot-repo ~/code/zz-throwaway-robot
+    python3 scripts/tutorial_video.py
 
 Needs what hub_e2e_video.py needs. The active robot configuration must have motors named
 frontLeft, frontRight, backLeft and backRight (or pass --check-hardware no to skip).
 
 The Hub must not already have MecanumTeleOp. The script puts it there, plus the
 restored copy the tutorial makes, and deletes both at the end. Your other programs are
-only read. Backups go to the --robot-repo, which should be a throwaway clone.
+only read. Backups go to a new, empty robot repo in a temporary folder, so the story
+starts from "never backed up" every time.
 
 Output, in hub-backups/tutorial-<time>/ (ignored by Git): tutorial.mp4, captions.ass,
 screen.mp4 (the raw recording) and helper.log.
@@ -30,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import secrets
+import subprocess
 import sys
 import tempfile
 import threading
@@ -180,11 +182,16 @@ class Hub:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--robot-repo", type=Path, required=True, help="a THROWAWAY robot repo clone")
     ap.add_argument("--adb", default="adb")
     ap.add_argument("--check-hardware", default="yes", choices=["yes", "no"])
     args = ap.parse_args()
-    repo = args.robot_repo.expanduser().resolve()
+    # A new robot repo for each recording: the first backup is really the first.
+    repo = Path(tempfile.mkdtemp(prefix="ftc-tutorial-")) / "team-robot-code"
+    repo.mkdir()
+    for cmd in (["init", "-q", "-b", "main"], ["config", "user.name", "FTC Team"],
+                ["config", "user.email", "team@example.com"],
+                ["commit", "-q", "--allow-empty", "-m", "Start of the season"]):
+        subprocess.run(["git", *cmd], cwd=repo, check=True)
 
     import imageio_ffmpeg
     from playwright.sync_api import expect, sync_playwright
@@ -222,7 +229,7 @@ def main() -> int:
     bounds = None
     with sync_playwright() as p:
         ctx = p.chromium.launch_persistent_context(
-            str(profile), channel="chromium", headless=False, viewport=None, color_scheme="light",
+            str(profile), channel="chromium", headless=False, no_viewport=True, color_scheme="light",
             args=[f"--disable-extensions-except={EXT_DIR}", f"--load-extension={EXT_DIR}",
                   "--window-position=40,60", "--window-size=900,600", "--no-first-run",
                   "--no-default-browser-check", "--hide-crash-restore-bubble"],

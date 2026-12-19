@@ -212,7 +212,7 @@ def main() -> int:
 
     with sync_playwright() as p:
         ctx = p.chromium.launch_persistent_context(
-            str(profile), channel="chromium", headless=False, viewport=None,
+            str(profile), channel="chromium", headless=False, no_viewport=True,
             args=[f"--disable-extensions-except={EXT_DIR}", f"--load-extension={EXT_DIR}",
                   "--window-position=40,60", "--window-size=900,600", "--no-first-run",
                   "--no-default-browser-check", "--hide-crash-restore-bubble"],

@@ -243,7 +243,7 @@ def main() -> int:
     with sync_playwright() as p:
         profile = Path(tempfile.mkdtemp(prefix="ftc-setup-profile-"))
         ctx = p.chromium.launch_persistent_context(
-            str(profile), channel="chromium", headless=False, viewport=None, color_scheme="light",
+            str(profile), channel="chromium", headless=False, no_viewport=True, color_scheme="light",
             ignore_default_args=["--disable-extensions"],
             args=["--enable-unsafe-extension-debugging", "--no-first-run", "--no-default-browser-check",
                   "--hide-crash-restore-bubble", "--window-position=0,30", "--window-size=1200,760"],

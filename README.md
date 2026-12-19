@@ -9,6 +9,17 @@ with what's there now.
   <img src="docs/images/popup-sync.png" alt="The extension popup: Connected to robot, Backing up MecanumTeleOp plus all Java, a note about what changed, Works on robot picked, and a blue Back Up button" width="340">
 </p>
 
+## 📺 Watch it first
+
+| Video | What it shows |
+| --- | --- |
+| **[How to use it](docs/videos/tutorial.mp4)** (4 min, for students) | Your first backup, catching a change you forgot to save, getting an old version back, OnBot Java, and tips for power users. One program, `MecanumTeleOp`, all the way through. |
+| **[Set it up](docs/videos/setup.mp4)** (3 min, for mentors, once per laptop) | Checking Python, Git and adb, getting the code, making the config file and token, starting the helper, adding the extension, and pasting the token. |
+
+<!-- To play the videos right on this page: edit README.md on github.com, drag each
+     .mp4 from docs/videos into the editor, and GitHub turns it into a
+     https://github.com/user-attachments/... link that plays inline. -->
+
 ---
 
 ## Why you want this
@@ -113,7 +124,7 @@ Each Blocks program is two files: `LogGamepad.blk` (your blocks) and
 Both are backed up and restored together.
 
 <p align="center">
-  <img src="docs/images/popup-synced.png" alt="The popup after a backup: a green box says Backed up at 7:43 PM: MecanumTeleOp + all Java" width="340">
+  <img src="docs/images/popup-synced.png" alt="The popup after a backup: a green box says Backed up, MecanumTeleOp + all Java, and both status lines say backed up" width="340">
 </p>
 
 ### What happens when you Restore

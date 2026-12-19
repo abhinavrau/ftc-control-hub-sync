@@ -88,6 +88,8 @@ def browser(playwright_instance, tmp_path):
         kwargs["executable_path"] = exe
     else:
         kwargs["channel"] = "chromium"  # full Chromium in new headless mode: loads extensions
+    if os.environ.get("FTC_SCREENSHOTS"):
+        kwargs["device_scale_factor"] = 2  # test_screenshots.py retakes the README pictures at 2x
     ctx = playwright_instance.chromium.launch_persistent_context(
         str(tmp_path / "chrome-profile"),
         headless=True,
