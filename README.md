@@ -114,7 +114,7 @@ teammates' backups, so it works on the Hub's Wi-Fi with no internet.
 | In the popup | Saved in Git as | Use it when |
 | --- | --- | --- |
 | ✅ **Works on robot** (green) | `tested on bot` | You ran it on the real robot and it did what you wanted. |
-| 🧪 **Not tested yet** (yellow) | `compiles only` | It builds, but nobody has tried it on the robot yet. |
+| 🤷 **Not tested yet** (yellow) | `compiles only` | It builds, but nobody has tried it on the robot yet. |
 | 🚧 **In progress** (tan) | `untested draft` | Work in progress. It might not even build. |
 
 Future you, hunting for "the last version that actually worked", will thank
@@ -456,7 +456,8 @@ top turns green and says **Connected to robot**.
 
 ## ⚙️ Advanced and More options
 
-Two folded sections hold the settings you rarely need. Click one to open it.
+Two folded sections hold the settings you rarely need. Click one to open it. There's no Save button: every change saves by itself, and a green
+**✓ Saved** shows under the Wi-Fi boxes when it does.
 
 ### Advanced (on the Get old code back tab)
 
@@ -479,7 +480,7 @@ Two folded sections hold the settings you rarely need. Click one to open it.
 | --- | --- |
 | **Helper token** | The password the popup uses to talk to the helper. Paste the `helper_token` value from `config.local.json` once ([Step 6](#step-6-paste-the-token)). **Show** lets you check it. |
 | **Push to GitHub after each backup** | Also sends every backup to your team's GitHub, so the heat level can reach Ghost Pepper ([how](#-back-up-to-github-and-work-as-a-team)). |
-| **Switch Wi-Fi automatically** | Lets the helper join the Hub's Wi-Fi to back up and the internet Wi-Fi to push, then switch back. Fill in both Wi-Fi names: the Hub's first, then the internet one ([more](#optional-let-the-helper-switch-wi-fi-for-you)). |
+| **Switch Wi-Fi automatically** | Lets the helper join the Hub's Wi-Fi to back up and the internet Wi-Fi to push, then switch back. Fill in **Robot Wi-Fi** (the Hub's network, like `FTC-12345-RC`) and **Internet Wi-Fi** (your school or home network) ([more](#optional-let-the-helper-switch-wi-fi-for-you)). |
 | **Helper / Hub badges** | Whether the helper is running on this laptop and whether it can reach the Hub. |
 | **Open Hub web page** | Opens the Hub's Blocks and OnBot Java page in a new tab. |
 | **Activity log** | Everything the popup did, newest first. Copy it for a mentor when something goes wrong. |

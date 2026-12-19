@@ -109,6 +109,7 @@
   <details id="settingsDrawer">
     <summary>More options</summary>
     <div class="drawer-body">
+      <div class="autosave-note">Changes here save by themselves as you type or tick. There's no Save button.</div>
       <label for="tokenInput" class="field-label">Helper token</label>
       <div class="row">
         <input type="password" id="tokenInput" autocomplete="off" spellcheck="false"
@@ -117,11 +118,19 @@
       </div>
       <label class="check"><input type="checkbox" id="pushCheck"> Push to GitHub after each backup</label>
       <label class="check"><input type="checkbox" id="autoWifiCheck"> Switch Wi-Fi automatically</label>
-      <div class="row two">
-        <input type="text" id="hubSsidInput" placeholder="Hub Wi-Fi (FTC-12345-RC)" aria-label="Control Hub Wi-Fi name">
-        <input type="text" id="internetSsidInput" placeholder="Internet Wi-Fi" aria-label="Internet Wi-Fi name">
+      <div class="wifi-fields">
+        <div class="wifi-field">
+          <label for="hubSsidInput" class="wifi-label">Robot Wi-Fi</label>
+          <div class="wifi-help">The Control Hub's network, for backing up</div>
+          <input type="text" id="hubSsidInput" placeholder="e.g., FTC-12345-RC" spellcheck="false">
+        </div>
+        <div class="wifi-field">
+          <label for="internetSsidInput" class="wifi-label">Internet Wi-Fi</label>
+          <div class="wifi-help">Your school or home network, for GitHub</div>
+          <input type="text" id="internetSsidInput" placeholder="e.g., SchoolWiFi" spellcheck="false">
+        </div>
       </div>
-      <div id="settingsSaved" class="muted" aria-live="polite"></div>
+      <div id="settingsSaved" class="saved-msg" aria-live="polite"></div>
       <div class="details-row">
         Helper: <span id="helperBadge" class="badge badge-offline">Offline</span>
         Hub: <span id="hubBadge" class="badge badge-offline">Offline</span>

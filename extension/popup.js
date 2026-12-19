@@ -614,9 +614,9 @@ function updateControls() {
 
 let savedTimer = null;
 function flashSaved() {
-  el.settingsSaved.textContent = "Saved.";
+  el.settingsSaved.textContent = "Saved";
   clearTimeout(savedTimer);
-  savedTimer = setTimeout(() => { el.settingsSaved.textContent = ""; }, 1500);
+  savedTimer = setTimeout(() => { el.settingsSaved.textContent = ""; }, 2000);
 }
 
 async function saveSettings() {
@@ -908,16 +908,17 @@ el.tokenShowBtn.addEventListener("click", () => {
   el.tokenShowBtn.textContent = show ? "Hide" : "Show";
   el.tokenShowBtn.setAttribute("aria-pressed", String(show));
 });
-for (const input of [el.hubSsidInput, el.internetSsidInput, el.autoWifiCheck]) {
-  input.addEventListener("change", saveSettings);
-}
+// No Save button: Wi-Fi names save on every keystroke, like the token.
+el.hubSsidInput.addEventListener("input", saveSettings);
+el.internetSsidInput.addEventListener("input", saveSettings);
+el.autoWifiCheck.addEventListener("change", saveSettings);
 
 el.noteInput.addEventListener("input", () => { updateControls(); saveDraft(); });
 el.noteInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !el.syncBtn.disabled) doSync();
 });
 el.statusChips.addEventListener("change", saveDraft);
-el.pushCheck.addEventListener("change", saveDraft);
+el.pushCheck.addEventListener("change", async () => { await saveDraft(); flashSaved(); });
 el.syncBtn.addEventListener("click", doSync);
 
 // ---------------------------------------------------------------- tabs

@@ -224,6 +224,20 @@ def test_tabs_show_only_backup_or_restore_fields(open_popup):
     expect(page.locator("#settingsDrawer summary")).to_be_visible()
 
 
+def test_wifi_names_save_without_a_save_button(open_popup):
+    page = open_popup()
+    if not page.locator("#settingsDrawer").evaluate("d => d.open"):
+        page.click("#settingsDrawer summary")
+    expect(page.get_by_label("Robot Wi-Fi")).to_be_visible()
+    page.get_by_label("Robot Wi-Fi").press_sequentially("FTC-12345-RC")
+    page.get_by_label("Internet Wi-Fi").press_sequentially("SchoolWiFi")
+    expect(page.locator("#settingsSaved")).to_have_text("Saved")
+    page.close()
+    page = open_popup()  # nothing was clicked away from, and the names are still there
+    expect(page.locator("#hubSsidInput")).to_have_value("FTC-12345-RC")
+    expect(page.locator("#internetSsidInput")).to_have_value("SchoolWiFi")
+
+
 def test_badges_token_field_and_note_validation(helper_on_47821, hub, open_popup):
     helper_on_47821()
     page = open_popup()

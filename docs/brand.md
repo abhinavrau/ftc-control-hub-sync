@@ -72,5 +72,5 @@ picked backup share one color and emoji per status:
 | Status | Emoji | Color |
 | --- | --- | --- |
 | Works on robot | ✅ | Light green `#E6F2E4`, border Guac Green |
-| Not tested yet | 🧪 | Light yellow `#FFE9B8`, border `#D9921F` |
+| Not tested yet | 🤷 | Light yellow `#FFE9B8`, border `#D9921F` |
 | In progress | 🚧 | Tan `#EFE3CF`, border `#8A6E4F` |
