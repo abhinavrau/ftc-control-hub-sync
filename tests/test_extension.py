@@ -547,3 +547,24 @@ def test_get_teammates_backups_button(helper_on_47821, robot_repo, open_popup, t
     git(robot_repo, "remote", "set-url", "origin", str(tmp_path / "missing.git"))
     page.click("#getTeamBtn")
     expect(page.locator("#pullMsg")).to_contain_text("Couldn't get teammates' backups:")
+
+
+def test_typing_before_storage_loads_keeps_the_token(helper_on_47821, browser, ext_id):
+    """The popup reads saved settings after it is drawn; a token typed first must survive."""
+    helper_on_47821()
+    page = browser.new_page()
+    page.add_init_script("""
+        const area = (globalThis.browser || globalThis.chrome).storage.local;
+        const get = area.get.bind(area);
+        area.get = (keys) => {  // read now, answer late
+            const read = get(keys);
+            return new Promise((r) => setTimeout(() => r(read), 800));
+        };
+    """)
+    page.goto(f"chrome-extension://{ext_id}/popup.html")
+    set_token(page)
+    page.fill("#noteInput", "Typed early")
+    page.wait_for_timeout(1500)
+    expect(page.locator("#tokenInput")).to_have_value(TOKEN)
+    expect(page.locator("#noteInput")).to_have_value("Typed early")
+    expect(page.locator("#syncHint")).not_to_have_text("Paste the helper token under More options first.")

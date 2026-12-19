@@ -861,12 +861,14 @@ async function init() {
     "helperToken", "hubSsid", "internetSsid", "autoWifi",
     "noteDraft", "statusDraft", "pushChecked", "pendingOp",
   ]);
-  state.token = (cfg.helperToken || "").trim();
+  // Storage answers after the popup is drawn, so a student (or a test) may already have
+  // typed a token or a note. Keep what they typed; the input handlers saved it already.
+  state.token = el.tokenInput.value.trim() || (cfg.helperToken || "").trim();
   el.tokenInput.value = state.token;
   if (cfg.hubSsid) el.hubSsidInput.value = cfg.hubSsid;
   if (cfg.internetSsid) el.internetSsidInput.value = cfg.internetSsid;
   if (typeof cfg.autoWifi === "boolean") el.autoWifiCheck.checked = cfg.autoWifi;
-  if (typeof cfg.noteDraft === "string") el.noteInput.value = cfg.noteDraft;
+  if (typeof cfg.noteDraft === "string" && !el.noteInput.value) el.noteInput.value = cfg.noteDraft;
   if (cfg.statusDraft) setStatus(cfg.statusDraft);
   if (typeof cfg.pushChecked === "boolean") el.pushCheck.checked = cfg.pushChecked;
   if (!state.token) el.settingsDrawer.open = true;
