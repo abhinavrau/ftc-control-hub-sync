@@ -6,7 +6,7 @@ changed. Another click brings an old version back onto the Hub, side by side
 with what's there now.
 
 <p align="center">
-  <img src="docs/images/popup-sync.png" alt="The extension popup: Helper Online, Hub Reachable, a Test Status menu set to tested on bot, a commit note, and a blue Sync Code to Git button" width="340">
+  <img src="docs/images/popup-sync.png" alt="The extension popup: Connected to robot, Backing up MecanumTeleOp plus all Java, a note about what changed, Works on robot picked, and a blue Back Up button" width="340">
 </p>
 
 ---
@@ -58,7 +58,7 @@ flowchart LR
 * **The robot code repo** is your team's Git repository for robot code. It's a
   different repo from this one, so your robot's history stays clean.
 
-### What happens when you click Sync
+### What happens when you click Back Up
 
 ```mermaid
 sequenceDiagram
@@ -69,7 +69,7 @@ sequenceDiagram
     participant Repo as 📁 Robot repo
     participant GH as ☁️ GitHub
 
-    You->>Ext: Write a note, pick a test status, click Sync
+    You->>Ext: Say what you changed, pick how well it works, click Back Up
     Ext->>Hub: Which Blocks program is open? Is it saved?
     Ext->>Helper: Sync request for that program
     Helper->>Hub: Is the Hub there?
@@ -80,7 +80,7 @@ sequenceDiagram
         Helper->>GH: git push
     end
     Helper-->>Ext: Done
-    Ext-->>You: ✅ Sync complete at 7:43 PM
+    Ext-->>You: ✅ Backed up at 7:43 PM
 ```
 
 If copying from the Hub fails partway, **nothing is committed**, so a
@@ -93,27 +93,27 @@ half-copied mess never ends up in your history.
   sweeps up someone else's half-finished work.
 * **Java:** all of your OnBot Java code, every time. Java files use each
   other, so they are saved together.
-* No Blocks program open (say you're in OnBot Java)? Then Sync backs up Java only.
+* No Blocks program open (say you're in OnBot Java)? Then Back Up saves Java only.
 
 The popup tells you what it will save and how it compares with the last backup:
 
 ```text
-Will back up: LogGamepad (Blocks) + all Java
-✓ LogGamepad: same as backup from Tue, Dec 16, 7:43 PM
-● All Java: changed since backup from Tue, Dec 16, 7:43 PM
+Backing up: LogGamepad + all Java
+✓ LogGamepad: backed up Tue, Dec 16, 7:43 PM
+● All Java: changed since the backup on Tue, Dec 16, 7:43 PM
 ```
 
 **Forgot to click Save?** The Hub only has what you saved. When the open Blocks
 program has unsaved changes, an orange **● Not saved** label appears next to
-the editor's Save button, and the popup warns you before you sync. Click
-**Save** in the Blocks editor first, so the backup has your latest blocks.
+the editor's Save button, and the popup warns you before you back up. Click
+**Save OpMode** in the Blocks editor first, so the backup has your latest blocks.
 
 Each Blocks program is two files: `LogGamepad.blk` (your blocks) and
 `LogGamepad.js` (made by the editor when you save; it's what the robot runs).
 Both are backed up and restored together.
 
 <p align="center">
-  <img src="docs/images/popup-synced.png" alt="The popup after a sync: the log says Sync complete. Commit a70221c: Tuned intake servo rest position - tested on bot (3 files pulled)" width="340">
+  <img src="docs/images/popup-synced.png" alt="The popup after a backup: a green box says Backed up at 7:43 PM: MecanumTeleOp + all Java" width="340">
 </p>
 
 ### What happens when you Restore
@@ -126,11 +126,11 @@ can tell which copy is which.
 
 ```mermaid
 flowchart TD
-    A["Open 'Restore Historical Revision'"] --> B["Pick a version by date<br/>(last 15 syncs)"]
-    B --> C["Tick the files you want back"]
-    C --> D["Choose a name prefix<br/>default: the version's date, like Dec16_743pm"]
+    A["Open 'Get an old version back'"] --> B["Pick a backup by date<br/>(last 15 backups)"]
+    B --> C["Tick the programs you want back<br/>(the open one is ticked for you)"]
+    C --> D["Click 'Restore as a copy'<br/>new name starts with the backup's date, like Dec16_743pm"]
     D --> E{"Any of those names<br/>already on the Hub?"}
-    E -- "Yes" --> F["❌ Stop. Nothing is copied.<br/>Pick a different prefix."]
+    E -- "Yes" --> F["❌ Stop. Nothing is copied.<br/>Change the prefix under Advanced."]
     E -- "No" --> G["✅ Copy files to the Hub<br/>with the new names"]
     G --> H["Java class names and OpMode names<br/>get the prefix too, so it still builds"]
 ```
@@ -154,13 +154,14 @@ Driver Station as **Dec16_743pm Auto Blue**.
 
 ### Setting up a new Control Hub
 
-A new or wiped Hub has none of your programs. In the restore drawer, pick the
-newest version, click **Select all**, and tick **Keep original names**. Your
+A new or wiped Hub has none of your programs. In **Get an old version back**,
+pick the newest backup, click **Select all**, open **Advanced**, and tick
+**Keep original names**. Your
 programs go back on the Hub under their real names. This still never replaces
 anything: if any of those names is already on the Hub, nothing is copied.
 
 <p align="center">
-  <img src="docs/images/popup-restore.png" alt="The restore drawer: a snapshot picked, AutoBlue.java ticked, prefix Restored_a70221c, and a yellow confirm box with Confirm and Cancel buttons" width="340">
+  <img src="docs/images/popup-restore.png" alt="Get an old version back: a backup picked by date, MecanumTeleOp ticked, and a yellow box asking to confirm restoring it as a dated copy" width="340">
 </p>
 
 ---
@@ -299,9 +300,10 @@ Mozilla, which hasn't been done yet.
 
 ### Step 6: Paste the token
 
-Open the extension popup, click **Settings**, and paste the **same token**
-from Step 3. Both badges at the top should turn green:
-**Helper: Online** and **Hub: Reachable** (when you're on the Hub's Wi-Fi).
+Click the extension's icon. The first time, **More options** is already open:
+paste the **same token** from Step 3 into **Helper token**. The light at the
+top turns green and says **Connected to robot** (when you're on the Hub's
+Wi-Fi and the helper is running).
 
 🎉 You're set up.
 
@@ -310,28 +312,31 @@ from Step 3. Both badges at the top should turn green:
 ## Everyday use
 
 1. Start the helper (`python3 scripts/local_helper.py`) if it isn't running.
-2. Join the Hub's Wi-Fi and code like normal. The **Open Hub Web** button
-   takes you to the Hub's editor.
-3. When you reach a good stopping point, click **Save** in the editor, keep the
-   Blocks program you worked on open, and open the popup:
-   * Check the **Will back up** line names your program.
-   * Pick a **Test Status**.
-   * Write a short **Commit Note** saying what you changed, like
+2. Join the Hub's Wi-Fi and code like normal.
+3. When you reach a good stopping point, click **Save OpMode** in the editor,
+   keep the Blocks program you worked on open, and click the extension's icon:
+   * Check the **Backing up** line names your program.
+   * Under **What did you change?**, write a few words, like
      `Slowed arm near the top`.
-   * Tick **Push to GitHub** if you want it online too.
-   * Click **Sync Code to Git**.
-4. Read the log at the bottom. ✅ means it's saved.
+   * Under **How well does it work?**, pick one.
+   * Click **Back Up**.
+4. A green box means it's saved.
 
-Sync often. Before a big change, after something works, and always before you
-leave the build room.
+Back up often. Before a big change, after something works, and always before
+you leave the build room.
+
+The popup keeps the everyday controls in front. Everything else is folded away:
+**Get an old version back** (restore), and **More options** (helper token,
+**Push to GitHub after each backup**, automatic Wi-Fi switching, connection
+details and the activity log).
 
 ### Pick an honest test status
 
-| Status | Use it when |
-| --- | --- |
-| `tested on bot` | You ran it on the real robot and it did what you wanted. |
-| `compiles only` | It builds, but nobody has tried it on the robot yet. |
-| `untested draft` | Work in progress. It might not even build. |
+| In the popup | Saved in Git as | Use it when |
+| --- | --- | --- |
+| **Works on robot** | `tested on bot` | You ran it on the real robot and it did what you wanted. |
+| **Not tested yet** | `compiles only` | It builds, but nobody has tried it on the robot yet. |
+| **In progress** | `untested draft` | Work in progress. It might not even build. |
 
 Future you, hunting for "the last version that actually worked", will thank
 you.
@@ -339,7 +344,7 @@ you.
 ### Optional: let the helper switch Wi-Fi for you
 
 The Hub has its own Wi-Fi with no internet, but pushing to GitHub needs
-internet. If you tick **Auto-manage Wi-Fi switching** in Settings and fill in
+internet. If you tick **Switch Wi-Fi automatically** under More options and fill in
 both Wi-Fi names, the helper hops networks for you:
 
 ```mermaid
@@ -358,16 +363,16 @@ passwords. Wi-Fi switching is off by default.
 
 | You see | Try this |
 | --- | --- |
-| **Helper: Offline** | The helper window isn't running. Start it (Setup Step 4). |
-| **Token not set** | Paste the token in the popup's Settings (Setup Step 6). |
-| **Token mismatch** | The token in Settings doesn't match `helper_token` in `config.local.json`. Copy it again. |
-| **Hub: Offline** | Join the Hub's Wi-Fi, and make sure the Hub is powered on. |
+| **Helper not running** | The helper window isn't running. Start it: `python3 scripts/local_helper.py` (Setup Step 4). |
+| **One-time setup: paste your team's helper token** | Paste the token under **More options** (Setup Step 6). |
+| **Token mismatch** | The token under **More options** doesn't match `helper_token` in `config.local.json`. Copy it again. |
+| **Robot not connected** | Join the Hub's Wi-Fi, and make sure the Hub is powered on. |
 | **reports it as not ready** or **device offline** | The laptop's link to the Hub went stale (the Wi-Fi dropped or the Hub restarted). Turn the Hub off and on, rejoin its Wi-Fi, and sync again. |
-| **No changes on the Hub** | Nothing changed since your last sync, so there's nothing new to save. That's fine. |
-| **Push to GitHub failed** | Your code is still saved on the laptop. Get on internet Wi-Fi, then push from a terminal, or sync again with Push ticked. |
-| **Names already exist on the Hub** | A restore with that prefix was already done. Pick a different prefix. |
-| **● Not saved** in the Blocks editor | Click the editor's **Save** button. Sync backs up what's saved on the Hub. |
-| **Will back up: all Java** but you changed Blocks | Open your Blocks program in the Hub's Blocks editor, then reopen the popup. |
+| **Already backed up. Nothing changed since last time.** | Nothing changed since your last backup, so there's nothing new to save. That's fine. |
+| **Push to GitHub failed** | Your code is still saved on the laptop. Get on internet Wi-Fi, then push from a terminal, or back up again with Push ticked. |
+| **Names already exist on the Hub** | A restore with that prefix was already done. Change the prefix under **Advanced**. |
+| **● Not saved** in the Blocks editor | Click the editor's **Save OpMode** button. A backup saves what's saved on the Hub. |
+| **Backing up: all Java** but you changed Blocks | Open your Blocks program in the Hub's Blocks editor, then reopen the popup. |
 | **Not found on the Hub** | The program was renamed or deleted, or never saved. Save it in the Blocks editor and sync again. |
 | **Busy** | Another sync or restore is still running. Wait for it to finish. |
 | The popup closed during a sync | That's normal when you click the Hub page. Reopen the popup and it shows the result. |

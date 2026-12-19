@@ -47,6 +47,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import local_helper as lh  # noqa: E402
+from video_kit import (Popup, start_screen_recording,  # noqa: E402
+                       stop_screen_recording, video_size)
 
 TOOL_ROOT = HERE.parent
 EXT_DIR = TOOL_ROOT / "extension"
@@ -57,116 +59,8 @@ DEMO = f"ZZTest_Demo{datetime.now():%H%M%S}"  # new each run, so it starts out n
 HELPER_PORT = 47821
 WINDOW = {"left": 0, "top": 30, "width": 1440, "height": 860}
 
-POPUP_JS = """([op, sel, val]) => {
-    const w = chrome.extension.getViews({type: 'popup'})[0];
-    if (!w) return {missing: true};
-    const d = w.document;
-    const el = sel ? d.querySelector(sel) : null;
-    const vis = e => !!e && !e.hidden && e.getClientRects().length > 0;
-    const need = () => { if (!el) throw new Error('popup has no ' + sel); };
-    switch (op) {
-        case 'text': return {v: el ? el.innerText : null};
-        case 'visible': return {v: vis(el)};
-        case 'value': return {v: el ? el.value : null};
-        case 'count': return {v: d.querySelectorAll(sel).length};
-        case 'enabled': return {v: !!el && !el.disabled};
-        case 'open': return {v: !!el && el.open};
-        case 'fill':
-            need(); el.focus(); el.value = val;
-            el.dispatchEvent(new w.Event('input', {bubbles: true}));
-            el.dispatchEvent(new w.Event('change', {bubbles: true}));
-            return {v: true};
-        case 'click': need(); el.scrollIntoView({block: 'nearest'}); el.click(); return {v: true};
-        case 'check': need(); if (!el.checked) el.click(); return {v: true};
-        case 'select':
-            need(); el.value = val;
-            el.dispatchEvent(new w.Event('change', {bubbles: true}));
-            return {v: true};
-        case 'show': need(); el.scrollIntoView({block: 'center'}); return {v: true};
-        case 'close': w.close(); return {v: true};
-    }
-    throw new Error('unknown op ' + op);
-}"""
-
-
 def hub_page_url(page: str) -> str:
     return f"{HUB}/?page={page}&pop=true"
-
-
-class Popup:
-    """The extension's real toolbar popup, opened and read through a hidden extension page."""
-
-    def __init__(self, driver, window_id: int):
-        self.driver = driver
-        self.window_id = window_id
-
-    def _call(self, op: str, sel: str | None = None, val=None):
-        r = self.driver.evaluate(POPUP_JS, [op, sel, val])
-        if r.get("missing"):
-            raise RuntimeError("the popup is not open")
-        return r["v"]
-
-    def is_open(self) -> bool:
-        return not self.driver.evaluate(POPUP_JS, ["count", "body", None]).get("missing")
-
-    def open(self) -> None:
-        """Close and reopen it, like a student clicking the toolbar icon."""
-        if self.is_open():
-            self._call("close")
-            time.sleep(0.6)
-        self.driver.evaluate("wid => chrome.action.openPopup({windowId: wid})", self.window_id)
-        self.wait("count", "#helperBadge", lambda v: v == 1, 10, "popup to open")
-        time.sleep(1.2)  # let it poll the helper once
-
-    def ensure_open(self) -> None:
-        if not self.is_open():
-            self.open()
-
-    def wait(self, op, sel, pred, timeout: float, what: str):
-        deadline = time.time() + timeout
-        last = None
-        while True:
-            try:
-                last = self._call(op, sel)
-                if pred(last):
-                    return last
-            except RuntimeError:
-                self.ensure_open()  # it closed (focus moved); reopen and keep checking
-            if time.time() > deadline:
-                raise AssertionError(f"timed out waiting for {what}; last {sel} {op} = {last!r}")
-            time.sleep(0.3)
-
-    def text_is(self, sel, text, timeout=15.0):
-        return self.wait("text", sel, lambda v: (v or "").strip() == text, timeout, f"{sel} == {text!r}")
-
-    def text_has(self, sel, text, timeout=15.0):
-        return self.wait("text", sel, lambda v: text in (v or ""), timeout, f"{sel} contains {text!r}")
-
-    def visible(self, sel, want=True, timeout=15.0):
-        return self.wait("visible", sel, lambda v: v is want, timeout, f"{sel} visible={want}")
-
-    def type(self, sel, text):
-        for i in range(1, len(text) + 1):
-            self._call("fill", sel, text[:i])
-            time.sleep(0.03)
-
-    def click(self, sel):
-        self._call("click", sel)
-
-    def check(self, sel):
-        self._call("check", sel)
-
-    def select(self, sel, value):
-        self._call("select", sel, value)
-
-    def show(self, sel):
-        self._call("show", sel)
-
-    def value(self, sel):
-        return self._call("value", sel)
-
-    def text(self, sel):
-        return self._call("text", sel)
 
 
 class Run:
@@ -267,35 +161,6 @@ class Run:
 
 def git(repo: Path, *args: str) -> str:
     return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True).stdout.strip()
-
-
-def start_screen_recording(ffmpeg: str, path: Path) -> subprocess.Popen:
-    proc = subprocess.Popen(
-        [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-f", "avfoundation",
-         "-pixel_format", "nv12", "-capture_cursor", "1", "-framerate", "15",
-         "-i", "Capture screen 0:none", "-c:v", "libx264", "-preset", "ultrafast",
-         "-pix_fmt", "yuv420p", str(path)],
-        stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-    time.sleep(2.0)
-    if proc.poll() is not None:
-        raise RuntimeError("screen recording did not start: " + proc.stderr.read().decode()[-400:])
-    return proc
-
-
-def stop_screen_recording(proc: subprocess.Popen) -> None:
-    try:
-        proc.communicate(b"q", timeout=30)
-    except subprocess.TimeoutExpired:
-        proc.terminate()
-        proc.wait(10)
-
-
-def video_size(ffmpeg: str, path: Path) -> tuple[int, int]:
-    r = subprocess.run([ffmpeg, "-hide_banner", "-i", str(path)], capture_output=True, text=True)
-    m = re.search(r"Video:.*?(\d{3,5})x(\d{3,5})", r.stderr)
-    if not m:
-        raise RuntimeError("could not read the screen recording's size")
-    return int(m.group(1)), int(m.group(2))
 
 
 def main() -> int:
@@ -437,8 +302,8 @@ def main() -> int:
             def s2():
                 state["frame"] = open_program(DEMO)
                 pop.open()
-                pop.text_is("#scopeText", f"Will back up: {DEMO} (Blocks) + all Java", 15)
-                pop.text_is("#blocksStatus", f"{DEMO}: not backed up yet", 30)
+                pop.text_is("#scopeText", f"Backing up: {DEMO} + all Java", 15)
+                pop.text_is("#blocksStatus", f"{DEMO}: never backed up", 30)
                 pop.text_has("#javaStatus", "All Java:", 5)
                 run.pause(2)
                 return (f"popup: '{pop.text('#scopeText')}' / '{pop.text('#blocksStatus')}' / "
@@ -467,7 +332,7 @@ def main() -> int:
                 run.pause(2)
                 pop.open()
                 pop.visible("#unsavedWarning", True, 10)
-                pop.text_has("#unsavedWarning", f'"{DEMO}" has changes', 5)
+                pop.text_has("#unsavedWarning", f'"{DEMO}" is not saved', 5)
                 run.pause(2)
                 return "'Not saved' label beside Save OpMode; popup shows the warning"
             run.step("3. Move a block without saving: 'Not saved' in the editor, warning in the popup", s3)
@@ -490,7 +355,7 @@ def main() -> int:
                 first_sync["hash"] = git(repo, "rev-parse", "--short", "HEAD")
                 run.pause(2)
                 pop.show("#scopeBox")
-                pop.text_has("#blocksStatus", f"{DEMO}: same as backup from", 30)
+                pop.text_has("#blocksStatus", f"{DEMO}: backed up ", 30)
                 run.pause(2)
                 return f"commit '{subject}'; Blocks files in it: {', '.join(blocks)}"
             run.step("4. Sync anyway: it warns, and backs up only the open program + all Java", s4)
@@ -505,10 +370,10 @@ def main() -> int:
                 run.pause(2)
                 pop.open()
                 pop.visible("#unsavedWarning", False, 10)
-                pop.text_has("#blocksStatus", f"{DEMO}: changed since backup from", 30)
+                pop.text_has("#blocksStatus", f"{DEMO}: changed since the backup on", 30)
                 run.pause(2)
                 return f"label gone; popup: '{pop.text('#blocksStatus')}'"
-            run.step("5. Click Save OpMode: the warning clears; popup says 'changed since backup'", s5)
+            run.step("5. Click Save OpMode: the warning clears; popup says 'changed since the backup'", s5)
 
             # 6 ----------------------------------------------------------------
             def s6():
@@ -522,10 +387,10 @@ def main() -> int:
                 pop.show("#logConsole")
                 run.pause(1.5)
                 pop.show("#scopeBox")
-                pop.text_has("#blocksStatus", f"{DEMO}: same as backup from", 30)
+                pop.text_has("#blocksStatus", f"{DEMO}: backed up ", 30)
                 run.pause(2)
                 return f"commit '{subject}'; popup: '{pop.text('#blocksStatus')}'"
-            run.step("6. Sync the saved program: popup says 'same as backup'", s6)
+            run.step("6. Sync the saved program: popup says 'backed up'", s6)
 
             # 7 ----------------------------------------------------------------
             def s7():
@@ -577,7 +442,7 @@ def main() -> int:
                 assert on_hub == backed_up, "restored blocks differ from the backed-up version"
                 run.pause(2.5)
                 pop.open()
-                pop.text_is("#scopeText", f"Will back up: {name} (Blocks) + all Java", 15)
+                pop.text_is("#scopeText", f"Backing up: {name} + all Java", 15)
                 run.pause(2)
                 return f"{name} opens with {n_blocks} blocks, identical to the version from step 4"
             run.step("8. The restored copy opens in the Blocks editor with the old blocks", s8)
@@ -593,8 +458,10 @@ def main() -> int:
                 pop.wait("count", box, lambda v: v == 1, 15, "files to load")
                 pop.check(box)
                 if keep_names:
+                    if not pop._call("open", "#restoreAdvanced"):
+                        pop.click("#restoreAdvanced summary")
                     pop.check("#keepNamesCheck")
-                    pop.text_is("#restoreBtnLabel", "Restore to Hub With Original Names", 5)
+                    pop.text_is("#restoreBtnLabel", "Restore with original names", 5)
                 pop.show("#restoreBtn")
                 run.pause(1.5)
                 pop.click("#restoreBtn")
@@ -652,7 +519,7 @@ def main() -> int:
                 run.caption()
                 run.pause(2.5)
                 pop.open()
-                pop.text_has("#scopeText", "Will back up: all Java", 15)
+                pop.text_has("#scopeText", "Backing up: all Java", 15)
                 run.pause(2.5)
                 return f"popup: '{pop.text('#scopeText')}'"
             run.step("12. In OnBot Java (no Blocks program open): Sync would back up all Java only", s12)

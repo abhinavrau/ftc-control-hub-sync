@@ -29,7 +29,11 @@ const el = {
   internetSsidInput: $("internetSsidInput"),
   autoWifiCheck: $("autoWifiCheck"),
   settingsSaved: $("settingsSaved"),
-  statusSelect: $("statusSelect"),
+  statusChips: $("statusChips"),
+  connStatus: $("connStatus"),
+  connText: $("connText"),
+  resultMsg: $("resultMsg"),
+  restoreHint: $("restoreHint"),
   noteInput: $("noteInput"),
   pushCheck: $("pushCheck"),
   syncBtn: $("syncBtn"),
@@ -85,6 +89,56 @@ function log(msg) {
 function setBadge(badge, text, kind) {
   badge.textContent = text;
   badge.className = `badge badge-${kind}`;
+}
+
+// The three "How well does it work?" buttons. The values are what the helper expects.
+const STATUS_LABELS = {
+  "tested on bot": "Works on robot",
+  "compiles only": "Not tested yet",
+  "untested draft": "In progress",
+};
+
+function getStatus() {
+  const picked = el.statusChips.querySelector("input:checked");
+  return picked ? picked.value : "tested on bot";
+}
+
+function setStatus(value) {
+  const box = el.statusChips.querySelector(`input[value="${value}"]`) ||
+    el.statusChips.querySelector("input");
+  box.checked = true;
+}
+
+// "Fix arm - compiles only" (the helper's commit message) -> "Fix arm (Not tested yet)".
+function friendlyMessage(message) {
+  for (const [value, label] of Object.entries(STATUS_LABELS)) {
+    if (message.endsWith(` - ${value}`)) return `${message.slice(0, -value.length - 3)} (${label})`;
+  }
+  return message;
+}
+
+// The one light at the top: everything a student needs to know about the connection.
+function renderConnection() {
+  let text;
+  let kind;
+  if (state.helperOnline === null) { text = "Checking..."; kind = "wait"; }
+  else if (!state.helperOnline) { text = "Helper not running"; kind = "bad"; }
+  else if (state.helperBusy || state.running) { text = "Working..."; kind = "wait"; }
+  else if (!state.hubReachable) { text = "Robot not connected"; kind = "bad"; }
+  else { text = "Connected to robot"; kind = "ok"; }
+  el.connText.textContent = text;
+  el.connStatus.className = `conn conn-${kind}`;
+}
+
+// A short result under a button, in words a student can act on.
+function showMessage(node, text, kind) {
+  node.textContent = text;
+  node.className = `result result-${kind}`;
+  node.hidden = !text;
+}
+
+function clockTime(date = new Date()) {
+  return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
 function setSpinner(button, on) {
@@ -151,7 +205,7 @@ async function api(method, path, body, timeoutMs) {
 function describeError(status, data) {
   const code = data.code;
   if (status === 401 || code === "unauthorized") {
-    return "Token mismatch: check Helper token in settings.";
+    return "Token mismatch: check Helper token under More options.";
   }
   if (code === "name_collision") {
     const names = (data.collisions || []).join(", ") || "(see helper window)";
@@ -160,7 +214,7 @@ function describeError(status, data) {
         "so nothing was changed. Untick those files, or turn off Keep original names.";
     }
     return `These names already exist on the Hub: ${names}. ` +
-      "Pick a different prefix. Nothing was changed.";
+      "Nothing was changed. Change the name prefix under Advanced.";
   }
   if (code === "program_not_found") return data.error;
   if (code === "push_failed" && Array.isArray(data.restoredFiles) && data.restoredFiles.length) {
@@ -173,18 +227,27 @@ function describeError(status, data) {
 
 function showSyncResult(d) {
   const files = plural(d.filesTransferred ?? 0, "file");
+  const what = d.blocksPrograms && d.blocksPrograms.length
+    ? `${d.blocksPrograms.join(", ")} + all Java` : "All Java";
+  let text;
+  let kind = "ok";
   if (d.committed) {
-    log(`Sync complete at ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}: ` +
-      `${d.commitMessage} (${files} backed up).`);
+    log(`Sync complete at ${clockTime()}: ${d.commitMessage} (${files} backed up).`);
+    text = `Backed up at ${clockTime()}: ${what}.`;
   } else {
     log(`Nothing changed since the last backup (${files} checked).`);
+    text = "Already backed up. Nothing changed since last time.";
   }
   if (d.pushed) {
     log("Pushed to GitHub.");
+    text += " Also sent to GitHub.";
   } else if (d.pushError) {
     log(`Push to GitHub failed: ${d.pushError} The commit is saved on this laptop; ` +
       "it goes up on the next sync with Push ticked.");
+    text += " Sending to GitHub failed; it is saved on this laptop and goes up next time.";
+    kind = "warn";
   }
+  showMessage(el.resultMsg, text, kind);
 }
 
 function showRestoreResult(d) {
@@ -195,6 +258,9 @@ function showRestoreResult(d) {
   } else {
     log("Press Refresh Projects on the Hub to see the restored files.");
   }
+  const shown = names.filter((n) => !n.endsWith(".js")).map((n) => n.replace(/\.blk$/, ""));
+  showMessage(el.restoreHint, `Restored: ${shown.join(", ")}. ` +
+    "On the Hub, go to the Blocks page (or OnBot Java) and refresh to see it.", "ok");
 }
 
 function showResult(kind, status, data, prefix = "") {
@@ -204,7 +270,9 @@ function showResult(kind, status, data, prefix = "") {
     if (kind === "sync") showSyncResult(data); else showRestoreResult(data);
     return true;
   }
-  log(`${prefix ? prefix + " " : ""}${label} failed: ${describeError(status, data || {})}`);
+  const why = describeError(status, data || {});
+  log(`${prefix ? prefix + " " : ""}${label} failed: ${why}`);
+  showMessage(kind === "sync" ? el.resultMsg : el.restoreHint, `${label === "Sync" ? "Backup" : label} failed: ${why}`, "error");
   return false;
 }
 
@@ -325,16 +393,16 @@ function statusLine(node, name, info) {
   let text;
   let kind;
   if (info.onHub === false) {
-    text = `${name}: not found on the Hub. Save it in the Blocks editor.`;
+    text = `${name}: not on the Hub yet. Click Save OpMode.`;
     kind = "none";
   } else if (!info.lastBackup) {
-    text = `${name}: not backed up yet`;
+    text = `${name}: never backed up`;
     kind = "none";
   } else if (info.matchesBackup) {
-    text = `${name}: same as backup from ${formatTime(info.lastBackup.time)}`;
+    text = `${name}: backed up ${formatTime(info.lastBackup.time)}`;
     kind = "same";
   } else {
-    text = `${name}: changed since backup from ${formatTime(info.lastBackup.time)}`;
+    text = `${name}: changed since the backup on ${formatTime(info.lastBackup.time)}`;
     kind = "changed";
   }
   node.textContent = text;
@@ -345,15 +413,15 @@ function renderScope() {
   const ed = state.editor;
   if (ed === undefined) return;
   el.scopeText.textContent = ed
-    ? `Will back up: ${ed.program} (Blocks) + all Java`
-    : "Will back up: all Java. To include a Blocks program, open it in the Hub's Blocks editor.";
+    ? `Backing up: ${ed.program} + all Java`
+    : "Backing up: all Java. To add a Blocks program, open it on the Hub first.";
   const hs = state.hubStatus && state.hubStatusKey === (ed ? ed.program : null) ? state.hubStatus : null;
   statusLine(el.blocksStatus, ed ? ed.program : "", hs && hs.blocks);
   statusLine(el.javaStatus, "All Java", hs && hs.java);
   el.unsavedWarning.hidden = !(ed && ed.dirty === true);
   el.unsavedWarning.textContent = ed && ed.dirty === true
-    ? `"${ed.program}" has changes that are not saved on the Hub. Click Save in the Blocks ` +
-      "editor first, or this sync backs up the last saved version."
+    ? `"${ed.program}" is not saved. Click Save OpMode in the Blocks editor first, ` +
+      "or the backup gets the last saved version."
     : "";
 }
 
@@ -381,6 +449,7 @@ async function refreshStatus() {
   else setBadge(el.helperBadge, "Online", "online");
   setBadge(el.hubBadge, state.hubReachable ? "Reachable" : "Offline",
     state.hubReachable ? "online" : "offline");
+  renderConnection();
 
   if (s && wasOnline === false && el.restoreDrawer.open) loadCommits();
   if (state.editor !== undefined && state.hubReachable && (!hubWas || wasOnline !== true)) refreshHubStatus();
@@ -428,11 +497,12 @@ function updateControls() {
 
   el.syncBtn.disabled = !noteOk || opBusy || !tokenSet || !online;
   let hint = "";
-  if (state.helperOnline === false) hint = "Helper is offline. Start it: python3 scripts/local_helper.py";
-  else if (!tokenSet) hint = "Set the helper token in Settings first.";
-  else if (state.running === "sync" || state.recovering?.kind === "sync") hint = "Syncing...";
-  else if (opBusy) hint = "Waiting for the helper to finish the current task.";
-  else if (!noteOk) hint = "Write a note to enable Sync.";
+  if (state.helperOnline === false) hint = "Start the helper on this laptop: python3 scripts/local_helper.py";
+  else if (!tokenSet) hint = "Paste the helper token under More options first.";
+  else if (state.running === "sync" || state.recovering?.kind === "sync") hint = "Backing up...";
+  else if (opBusy) hint = "Waiting for the helper to finish.";
+  else if (!state.hubReachable && state.helperOnline) hint = "Connect this laptop to the robot's Wi-Fi.";
+  else if (!noteOk) hint = "Type what you changed, then click Back Up.";
   el.syncHint.textContent = hint;
 
   const prefix = prefixState();
@@ -441,7 +511,7 @@ function updateControls() {
 
   el.prefixGroup.hidden = el.keepNamesCheck.checked;
   el.restoreBtnLabel.textContent = el.keepNamesCheck.checked
-    ? "Restore to Hub With Original Names" : "Restore to Hub Under New Name";
+    ? "Restore with original names" : "Restore as a copy";
   const picked = pickedFiles().length;
   el.selectAllBtn.hidden = state.commitFiles.length === 0;
   el.selectAllBtn.textContent = picked === state.commitFiles.length && picked > 0 ? "Select none" : "Select all";
@@ -476,14 +546,14 @@ async function saveSettings() {
 async function saveDraft() {
   await storage.set({
     noteDraft: el.noteInput.value,
-    statusDraft: el.statusSelect.value,
+    statusDraft: getStatus(),
     pushChecked: el.pushCheck.checked,
   });
 }
 
 async function clearNoteDraft() {
   el.noteInput.value = "";
-  el.statusSelect.selectedIndex = 0;
+  setStatus("tested on bot");
   await storage.remove(["noteDraft", "statusDraft"]);
   updateControls();
 }
@@ -494,6 +564,7 @@ async function runOperation(kind, path, payload) {
   const button = kind === "sync" ? el.syncBtn : el.restoreBtn;
   state.running = kind;
   setSpinner(button, true);
+  renderConnection();
   updateControls();
   await markPending(kind);
   let res = null;
@@ -517,14 +588,15 @@ async function doSync() {
   if (!note) return;  // the button is disabled anyway
   await refreshEditor();
   const program = state.editor ? state.editor.program : null;
-  log(`Starting sync of ${program ? program + " + " : ""}all Java: ${note} - ${el.statusSelect.value}`);
+  log(`Starting sync of ${program ? program + " + " : ""}all Java: ${note} - ${getStatus()}`);
+  el.resultMsg.hidden = true;
   if (state.editor && state.editor.dirty === true) {
     log(`Note: ${program} has unsaved changes in the Blocks editor; they are not in this backup.`);
   }
   const res = await runOperation("sync", "/sync", {
     note,
     blocksPrograms: program ? [program] : [],
-    status: el.statusSelect.value,
+    status: getStatus(),
     push: el.pushCheck.checked,
     hubSsid: el.hubSsidInput.value.trim(),
     internetSsid: el.internetSsidInput.value.trim(),
@@ -557,12 +629,12 @@ async function loadCommits() {
   el.commitSelect.textContent = "";
   const first = document.createElement("option");
   first.value = "";
-  first.textContent = commits.length ? "Pick a version..." : "Nothing backed up yet";
+  first.textContent = commits.length ? "Pick a backup..." : "Nothing backed up yet";
   el.commitSelect.appendChild(first);
   for (const c of commits) {
     const opt = document.createElement("option");
     opt.value = c.hash;
-    opt.textContent = c.time ? `${formatTime(c.time)} - ${c.message}` : `${c.hash} - ${c.message}`;
+    opt.textContent = `${c.time ? formatTime(c.time) : c.hash} - ${friendlyMessage(c.message)}`;
     el.commitSelect.appendChild(opt);
   }
   if (previous && commits.some((c) => c.hash === previous)) {
@@ -601,20 +673,28 @@ function renderFiles(files) {
       const box = document.createElement("input");
       box.type = "checkbox";
       box.value = f.path;
+      box.checked = !!(state.editor && f.path === `blocks/${state.editor.program}.blk`);
       box.addEventListener("change", () => { hideConfirm(); updateControls(); });
       label.append(box, document.createTextNode(displayName(f.path)));
       el.fileList.appendChild(label);
     }
   }
+  // The open program is ticked already; scroll the list so the student can see it.
+  const ticked = el.fileList.querySelector("input:checked");
+  if (ticked) {
+    const label = ticked.closest("label");
+    el.fileList.scrollTop = label.offsetTop - el.fileList.clientHeight / 2;
+  }
 }
 
 async function onCommitPicked() {
   hideConfirm();
+  el.restoreHint.hidden = true;
   const hash = el.commitSelect.value;
   state.commitFiles = [];
   const seq = ++state.filesLoadSeq;
   if (!hash) {
-    el.fileList.innerHTML = '<div class="muted">Pick a version first.</div>';
+    el.fileList.innerHTML = '<div class="muted">Pick a backup first.</div>';
     updateControls();
     return;
   }
@@ -654,11 +734,10 @@ function askRestoreConfirm() {
   const more = files.length > 4 ? `, and ${files.length - 4} more` : "";
   const when = commitLabel(el.commitSelect.value);
   el.restoreConfirmText.textContent = prefix.prefix
-    ? `Restore ${plural(files.length, "file")} from ${when} as ${prefix.prefix}_...? ` +
-      `(${names.join(", ")}${more})`
-    : `Restore ${plural(files.length, "file")} from ${when} with their original names? ` +
-      `(${names.join(", ")}${more}) Nothing on the Hub is replaced: if a name is already ` +
-      "there, nothing is copied.";
+    ? `Put ${names.join(", ")}${more} from ${when} on the Hub? ` +
+      "Your current programs stay as they are."
+    : `Put ${names.join(", ")}${more} from ${when} on the Hub with the original names? ` +
+      "Nothing on the Hub is replaced: if a name is already there, nothing is copied.";
   el.restoreConfirm.hidden = false;
   updateControls();
   el.restoreConfirmBtn.focus();
@@ -704,7 +783,7 @@ el.noteInput.addEventListener("input", () => { updateControls(); saveDraft(); })
 el.noteInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !el.syncBtn.disabled) doSync();
 });
-el.statusSelect.addEventListener("change", saveDraft);
+el.statusChips.addEventListener("change", saveDraft);
 el.pushCheck.addEventListener("change", saveDraft);
 el.syncBtn.addEventListener("click", doSync);
 
@@ -736,7 +815,7 @@ async function init() {
   if (cfg.internetSsid) el.internetSsidInput.value = cfg.internetSsid;
   if (typeof cfg.autoWifi === "boolean") el.autoWifiCheck.checked = cfg.autoWifi;
   if (typeof cfg.noteDraft === "string") el.noteInput.value = cfg.noteDraft;
-  if (cfg.statusDraft) el.statusSelect.value = cfg.statusDraft;
+  if (cfg.statusDraft) setStatus(cfg.statusDraft);
   if (typeof cfg.pushChecked === "boolean") el.pushCheck.checked = cfg.pushChecked;
   if (!state.token) el.settingsDrawer.open = true;
 

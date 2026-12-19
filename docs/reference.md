@@ -90,15 +90,25 @@ message.
   Firefox-only `browser_specific_settings` key without a warning.
 * The extension asks only for `storage` and for `http://127.0.0.1:47821/*`.
   Opening the Hub's page in a tab needs no permission.
-* The popup polls `GET /status` every 3 seconds. Sync is disabled while the
+* The popup shows the everyday controls only: one connection light (Helper not
+  running / Robot not connected / Connected to robot), what will be backed up,
+  **What did you change?** (the commit note), **How well does it work?** (Works
+  on robot, Not tested yet, In progress: sent as `tested on bot`,
+  `compiles only`, `untested draft`) and **Back Up**. Results show in a box
+  under the button; the full log is under **More options**, with the helper
+  token, **Push to GitHub after each backup**, Wi-Fi switching and the
+  Helper/Hub badges.
+* The popup polls `GET /status` every 3 seconds. Back Up is disabled while the
   note is blank, the token is missing, the helper is offline, or another
   operation is running. The note and status are kept as a draft if the popup
-  closes before you sync.
-* The restore drawer lists the last 15 commits by date, then the `.blk` and
-  `.java` files of the picked commit (none ticked; **Select all** ticks them
-  all). The prefix defaults to the commit's date, like `Dec16_743pm`.
-  **Keep original names** sends an empty prefix. Restore asks for an inline
-  Confirm, never a browser dialog.
+  closes before you back up.
+* **Get an old version back** lists the last 15 commits by date, then the
+  `.blk` and `.java` files of the picked commit. The open Blocks program is
+  ticked and scrolled into view; **Select all** ticks them all. **Restore as a
+  copy** uses a prefix that defaults to the commit's date, like `Dec16_743pm`.
+  Under **Advanced**, the prefix can be changed, and **Keep original names**
+  sends an empty prefix. Restore asks for an inline confirm, never a browser
+  dialog.
 * The extension also has host access to `http://192.168.43.1:8080/*`. It
   reads the Hub tab's address to find the open Blocks program
   (`?page=FtcBlocks.html?project=<name>`), and two content scripts run in the
