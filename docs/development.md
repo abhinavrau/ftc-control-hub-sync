@@ -99,14 +99,16 @@ Output goes to `hub-backups/` (ignored by Git); copy the final videos into
 `docs/videos/`. The Hub's home page shows its Wi-Fi password, so the tutorial
 and setup scripts never open it.
 
-The README's short clips (`docs/videos/preview-*.gif`) are cut from those
-videos with ffmpeg, so retake them when a video changes. For example, the
-backup clip:
+The README's animated clips (`docs/videos/preview-*.gif`) are cut from the raw,
+full-resolution `screen.mp4` of a recording, cropped to the popup or the
+Blocks editor, with a step caption on top. Rebuild them after re-recording
+(update the times in `CLIPS` from the new `captions.ass` first):
 
-```
-ffmpeg -ss 40 -t 19 -i docs/videos/tutorial.mp4 -filter_complex "fps=8,scale=900:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" docs/videos/preview-backup.gif
+```bash
+python3 scripts/make_readme_clips.py hub-backups/tutorial-<time> hub-backups/setup-<time>
 ```
 
-The restore clip is `-ss 117 -t 46` of `tutorial.mp4` and the setup clip is
-`-ss 175 -t 48` of `setup.mp4`, both sped up 2x by adding `setpts=PTS/2,`
-before `fps=8`. Keep each GIF under about 1 MB.
+GitHub only plays a video in the README when it was uploaded through the
+README editor on github.com. Drag the new `tutorial.mp4` and `setup.mp4` into
+it, and replace the two `user-attachments` links in the README (the clips link
+to them too).

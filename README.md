@@ -1,74 +1,61 @@
 # 🤖 FTC Control Hub Sync & Backup
 
-**Never lose working robot code again.** One click saves every Blocks and
-OnBot Java program on your Control Hub, with a note about what you changed.
-Another click brings an old version back onto the Hub, next to the one that's
-there now. Tick one box and every backup goes to GitHub too, so your whole
-team has it.
+**Never lose working robot code again.** Back up your Blocks and OnBot Java
+programs from the Control Hub in one click, and get any old version back
+when something breaks.
 
-<p align="center">
-  <img src="docs/images/popup-sync.png" alt="The extension popup: Connected to robot, Backing up MecanumTeleOp plus all Java, a note about what changed, Works on robot picked, and a blue Back Up button" width="340">
-</p>
+### 💾 Back up in one click
 
-## 👋 Start here
+Type what you changed, pick how well it works, click **Back Up**.
 
-| I want to... | Go to |
-| --- | --- |
-| See it work in 30 seconds | [Watch it first](#-watch-it-first) |
-| Back up my code (students, every practice) | [Back up in 4 steps](#-back-up-in-4-steps) |
-| Get an old version back | [Get an old version back](#-get-an-old-version-back) |
-| Share code with my team on GitHub | [Back up to GitHub and work as a team](#-back-up-to-github-and-work-as-a-team) |
-| Set up a laptop (mentors) or yourself (students, once) | [One-time setup](#-one-time-setup) |
-| Fix an error message | [Troubleshooting](#-troubleshooting) |
+<a href="https://github.com/user-attachments/assets/2b66a345-1954-41db-9684-5509bbc18317"><img src="docs/videos/preview-backup.gif" alt="Clip: the popup knows MecanumTeleOp is open; typing a note, picking Works on robot, clicking Back Up, and a green Backed up box" width="100%"></a>
 
-New to Git words like *repo*, *commit* and *push*? They're explained in
-[Words you'll see](#-words-youll-see).
+### ⚠️ Forgot to save? It tells you
 
-## 📺 Watch it first
+An orange **Not saved** tag shows in the Blocks editor, and the popup warns you
+before you back up.
 
-Each clip below plays right here. Click one to open the full video with sound
-and subtitles.
+<a href="https://github.com/user-attachments/assets/2b66a345-1954-41db-9684-5509bbc18317"><img src="docs/videos/preview-unsaved.gif" alt="Clip: changing the speed to 0.5 shows an orange Not saved tag, the popup warns that MecanumTeleOp is not saved, and clicking Save OpMode clears it" width="100%"></a>
 
-<table>
-<tr>
-<td width="50%" valign="top">
+### ⏪ Get any old version back
 
-**Back up your code** (from the tutorial)
+Pick a backup by date, and it goes back on the Hub as a **copy**. Your current
+program is never touched.
 
-<a href="docs/videos/tutorial.mp4"><img src="docs/videos/preview-backup.gif" alt="Clip: typing a note, picking Works on robot, clicking Back Up, and the green Backed up box" width="100%"></a>
+<a href="https://github.com/user-attachments/assets/2b66a345-1954-41db-9684-5509bbc18317"><img src="docs/videos/preview-restore.gif" alt="Clip: picking an older backup by date and who made it, restoring MecanumTeleOp as a copy, and opening the dated copy in the Blocks editor with speed back to 0.8" width="100%"></a>
 
+Tick one box and every backup also goes to your team's GitHub, so the whole
+team has it ([how](#-back-up-to-github-and-work-as-a-team)).
 
+## 📺 Full videos
 
+**▶️ How to use it** · 4 min · for students
 
-
-</td>
-<td width="50%" valign="top">
-
-**Get an old version back** (from the tutorial)
-
-<a href="docs/videos/tutorial.mp4"><img src="docs/videos/preview-restore.gif" alt="Clip: picking an older backup by date, ticking MecanumTeleOp, clicking Restore as a copy, and opening the dated copy in the Blocks editor" width="100%"></a>
-
-</td>
-</tr>
-</table>
-
-| Full video | Chapters |
-| --- | --- |
-| ▶️ ** Tutorial ** 
 https://github.com/user-attachments/assets/2b66a345-1954-41db-9684-5509bbc18317
-· 4 min · for students | 0:17 Your first backup · 0:59 Change something (and forget to save) · 1:52 Get an old version back · 2:43 OnBot Java · 3:13 Tips for power users |
-| ▶️ ** Install ** 
+
+0:17 Your first backup · 0:59 Change something (and forget to save) ·
+1:52 Get an old version back · 2:43 OnBot Java · 3:13 Tips for power users
+
+**▶️ Set it up** · 4 min · once per laptop and student (shown on a Mac)
 
 https://github.com/user-attachments/assets/c50111c6-637f-4f61-a05a-36ad8acd9365
 
- · 4 min · for mentors and students, once (shown on a Mac) | 0:16 Install the tools · 0:36 Sign in and get the code · 1:53 Make your config file · 2:35 Start the helper · 2:48 Add the extension · 3:12 Paste the token |
+0:16 Install the tools · 0:36 Sign in and get the code · 1:53 Make your config
+file · 2:35 Start the helper · 2:48 Add the extension · 3:12 Paste the token
 
-<!-- Maintainers: GitHub only shows a video player for videos uploaded through
-     its own editor. To swap the clips above for real players, edit README.md on
-     github.com, drag docs/videos/tutorial.mp4 into the editor, wait for the
-     https://github.com/user-attachments/assets/... line to appear, and put that
-     line on its own where you want the player. Same for setup.mp4. Keep the
-     links above too: they work in editors and on laptops without GitHub. -->
+<!-- Maintainers: the players above are the user-attachments links GitHub made
+     when docs/videos/tutorial.mp4 and setup.mp4 were dragged into the README
+     editor on github.com. After re-recording, drag the new files in the same
+     way and replace both links (and the clip links above, which open the
+     tutorial). The clips come from scripts/make_readme_clips.py. -->
+
+## 👋 Where to next?
+
+* **First time?** A mentor and each student do the [one-time setup](#-one-time-setup) (about 20 minutes).
+* **Every practice:** [back up in 4 steps](#-back-up-in-4-steps).
+* **Something broke?** [Get an old version back](#-get-an-old-version-back).
+* **An error message?** See [Troubleshooting](#-troubleshooting).
+* **New to Git words** like *repo*, *commit* and *push*? See [Words you'll see](#-words-youll-see).
 
 ---
 
@@ -260,11 +247,10 @@ passwords. Wi-Fi switching is off by default.
   own laptop account (about 10 minutes). That way every backup is labeled with
   the right person's name, and everyone's GitHub sign-in stays their own.
 
-The [setup video](docs/videos/setup.mp4) shows every step on a Mac.
+The [setup video](https://github.com/user-attachments/assets/c50111c6-637f-4f61-a05a-36ad8acd9365) shows every step on a Mac. Its last step looks like
+this:
 
-<p align="center">
-  <a href="docs/videos/setup.mp4"><img src="docs/videos/preview-setup.gif" alt="Clip from the setup video: adding the extension in Chrome, opening the popup on the Hub's page, pasting the token, and the light turning green" width="600"></a>
-</p>
+<a href="https://github.com/user-attachments/assets/c50111c6-637f-4f61-a05a-36ad8acd9365"><img src="docs/videos/preview-setup.gif" alt="Clip from the setup video: clicking the extension's icon on the Hub's page, pasting the token, the light turning green with Connected to robot, and ticking Push to GitHub" width="100%"></a>
 
 ### Step 1: Install Python, Git and adb
 
