@@ -8,25 +8,27 @@ when something breaks.
 
 Type what you changed, pick how well it works, click **Back Up**.
 
+<img src="docs/videos/preview-backup.gif" alt="Clip: the popup knows MecanumTeleOp is open; typing a note, picking Works on robot, clicking Back Up, and a green Backed up box" width="100%">
 
-https://github.com/user-attachments/assets/fb6d5633-a56c-4d15-9b04-af0b7651c244
-
-
-<a href="https://github.com/user-attachments/assets/fb6d5633-a56c-4d15-9b04-af0b7651c244"><img src="docs/videos/preview-backup.gif" alt="Clip: the popup knows MecanumTeleOp is open; typing a note, picking Works on robot, clicking Back Up, and a green Backed up box" width="100%"></a>
+<sub>In the [full tutorial](#-full-videos) at 0:17.</sub>
 
 ### ⚠️ Forgot to save? It tells you
 
 An orange **Not saved** tag shows in the Blocks editor, and the popup warns you
 before you back up.
 
-<a href="https://github.com/user-attachments/assets/fb6d5633-a56c-4d15-9b04-af0b7651c244"><img src="docs/videos/preview-unsaved.gif" alt="Clip: changing the speed to 0.5 shows an orange Not saved tag, the popup warns that MecanumTeleOp is not saved, and clicking Save OpMode clears it" width="100%"></a>
+<img src="docs/videos/preview-unsaved.gif" alt="Clip: changing the speed to 0.5 shows an orange Not saved tag, the popup warns that MecanumTeleOp is not saved, and clicking Save OpMode clears it" width="100%">
+
+<sub>In the [full tutorial](#-full-videos) at 0:59.</sub>
 
 ### ⏪ Get any old version back
 
 Pick a backup by date, and it goes back on the Hub as a **copy**. Your current
 program is never touched.
 
-<a href="https://github.com/user-attachments/assets/fb6d5633-a56c-4d15-9b04-af0b7651c244"><img src="docs/videos/preview-restore.gif" alt="Clip: picking an older backup by date and who made it, restoring MecanumTeleOp as a copy, and opening the dated copy in the Blocks editor with speed back to 0.8" width="100%"></a>
+<img src="docs/videos/preview-restore.gif" alt="Clip: picking an older backup by date and who made it, restoring MecanumTeleOp as a copy, and opening the dated copy in the Blocks editor with speed back to 0.8" width="100%">
+
+<sub>In the [full tutorial](#-full-videos) at 1:52.</sub>
 
 Tick one box and every backup also goes to your team's GitHub, so the whole
 team has it ([how](#-back-up-to-github-and-work-as-a-team)).
@@ -42,10 +44,7 @@ https://github.com/user-attachments/assets/fb6d5633-a56c-4d15-9b04-af0b7651c244
 
 **▶️ Set it up** · 4 min · once per laptop and student (shown on a Mac)
 
-
-
 https://github.com/user-attachments/assets/952b8cfc-c8de-4bbe-8203-848c4d007f91
-
 
 0:16 Install the tools · 0:36 Sign in and get the code · 1:53 Make your config
 file · 2:35 Start the helper · 2:48 Add the extension · 3:12 Paste the token
@@ -53,8 +52,9 @@ file · 2:35 Start the helper · 2:48 Add the extension · 3:12 Paste the token
 <!-- Maintainers: the players above are the user-attachments links GitHub made
      when docs/videos/tutorial.mp4 and setup.mp4 were dragged into the README
      editor on github.com. After re-recording, drag the new files in the same
-     way and replace both links (and the clip links above, which open the
-     tutorial). The clips come from scripts/make_readme_clips.py. -->
+     way and replace both links (and the setup video link in One-time setup).
+     The clips are GIFs from scripts/make_readme_clips.py: they show one
+     feature each, since the player always starts a video at 0:00. -->
 
 ## 👋 Where to next?
 
@@ -254,10 +254,10 @@ passwords. Wi-Fi switching is off by default.
   own laptop account (about 10 minutes). That way every backup is labeled with
   the right person's name, and everyone's GitHub sign-in stays their own.
 
-The [setup video](https://github.com/user-attachments/assets/c50111c6-637f-4f61-a05a-36ad8acd9365) shows every step on a Mac. Its last step looks like
+The [setup video](https://github.com/user-attachments/assets/952b8cfc-c8de-4bbe-8203-848c4d007f91) shows every step on a Mac. Its last step looks like
 this:
 
-<a href="https://github.com/user-attachments/assets/c50111c6-637f-4f61-a05a-36ad8acd9365"><img src="docs/videos/preview-setup.gif" alt="Clip from the setup video: clicking the extension's icon on the Hub's page, pasting the token, the light turning green with Connected to robot, and ticking Push to GitHub" width="100%"></a>
+<img src="docs/videos/preview-setup.gif" alt="Clip from the setup video: clicking the extension's icon on the Hub's page, pasting the token, the light turning green with Connected to robot, and ticking Push to GitHub" width="100%">
 
 ### Step 1: Install Python, Git and adb
 
