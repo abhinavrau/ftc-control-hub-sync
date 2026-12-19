@@ -52,12 +52,11 @@ and when.
 
 ## Add another laptop or another student
 
-1. A mentor does Step 1 of the [one-time setup](../README.md#-one-time-setup)
-   on a new laptop and makes a laptop account for each student.
-2. Each student, logged in as themselves, does Steps 2 to 6. In Step 2 they
-   clone the **same** robot code repo from GitHub, which arrives with every
-   backup anyone has pushed, and run `use_my_github_name.py` so their backups
-   say **by** them.
+1. A mentor makes a laptop account for each student on the new laptop.
+2. Each student, logged in as themselves, does the
+   [one-time setup](../README.md#-one-time-setup). When it asks for the robot
+   code repo, they pick the **same** one, which arrives with every backup
+   anyone has pushed. Setup also labels their backups with their GitHub name.
 3. Each student ticks **Push to GitHub after each backup** in the popup.
 
 Now any laptop can restore any backup that was pushed, even one made on

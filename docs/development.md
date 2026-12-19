@@ -42,6 +42,12 @@ flowchart LR
   python3 -m playwright install chromium
   python3 -m pytest tests/test_extension.py
   ```
+* `tests/test_setup.py`: the one-command setup (`scripts/setup.py`) with real
+  Git and fake `gh`, `systemctl` and `launchctl`, including the Windows startup
+  file and the macOS LaunchAgent. The starters themselves are checked with
+  `shellcheck setup.sh` and by parsing `scripts/setup_windows.ps1` in `pwsh`;
+  they were run against fake `winget` and `dnf`, but not yet on a real Windows,
+  Mac or Fedora laptop.
 * `tests/test_recordings.py`: checks the fake adb against output recorded from
   a real Hub (skips until the first real-Hub session).
 
