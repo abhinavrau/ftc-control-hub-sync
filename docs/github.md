@@ -41,6 +41,8 @@ Open your robot code repo on github.com.
 | Every backup, newest first | **Commits** (the clock icon above the file list). Each line is one backup: `MecanumTeleOp: Slowed arm near the top - tested on bot`. |
 | What changed in one backup | Click that backup in **Commits**. Removed lines are red, added lines are green. |
 | The history of one program | Open its file (like `java/src/.../AutoBlue.java` or `blocks/MecanumTeleOp.blk`) and click **History**. |
+| Who made a backup | Each line in **Commits** shows the student's GitHub name and picture, because each student signs in as themselves. |
+| Everything one student backed up | In **Commits**, open the **All users** menu and pick their name. |
 | The last backup that worked on the robot | In **Commits**, use your browser's find (Ctrl+F or ⌘F) and search for `tested on bot`. |
 | What changed between two backups | Go to `https://github.com/YOUR-TEAM/YOUR-ROBOT-CODE/compare/OLD...NEW`, with the short codes of the two backups (like `a1b2c3d`) in place of `OLD` and `NEW`. |
 
@@ -48,15 +50,17 @@ Java changes are easy to read this way. Blocks files (`.blk`) are XML, so the
 changes are harder to read, but you can still see *that* something changed
 and when.
 
-## Add another laptop
+## Add another laptop or another student
 
-1. Do the [one-time setup](../README.md#-one-time-setup-per-laptop) on the new
-   laptop, including `gh auth login` and the `git config` lines.
-2. In Step 2, clone the **same** robot code repo from GitHub. It arrives with
-   every backup anyone has pushed.
-3. Tick **Push to GitHub after each backup** in the popup on that laptop too.
+1. A mentor does Step 1 of the [one-time setup](../README.md#-one-time-setup)
+   on a new laptop and makes a laptop account for each student.
+2. Each student, logged in as themselves, does Steps 2 to 6. In Step 2 they
+   clone the **same** robot code repo from GitHub, which arrives with every
+   backup anyone has pushed, and run `use_my_github_name.py` so their backups
+   say **by** them.
+3. Each student ticks **Push to GitHub after each backup** in the popup.
 
-Now either laptop can restore any backup that was pushed, even one made on the
+Now any laptop can restore any backup that was pushed, even one made on the
 other laptop. Each push pulls the teammates' backups first, so after a
 backup with **Push to GitHub** ticked, the newest backups from every laptop
 show up in **Get an old version back**. To get them without backing up, run
@@ -103,5 +107,8 @@ push never loses code.
 * Keep the robot code repo **Private** unless your team decides to share it.
 * `config.local.json` (with your helper token) lives in this tool's folder and
   is never committed or pushed. Don't paste the token into GitHub.
-* Students under 13 can't have their own GitHub account. Use the team's
-  account or a mentor's for them.
+* Each student signs in to GitHub with their own account, on their own laptop
+  account, so nobody pushes as someone else. Don't share a laptop account or
+  a GitHub sign-in: the backups would show the wrong name.
+* Students under 13 can't have their own GitHub account. They back up while a
+  mentor is signed in, and those backups show the mentor's name.

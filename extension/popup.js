@@ -34,6 +34,7 @@ const el = {
   connText: $("connText"),
   resultMsg: $("resultMsg"),
   restoreHint: $("restoreHint"),
+  commitDetail: $("commitDetail"),
   noteInput: $("noteInput"),
   pushCheck: $("pushCheck"),
   syncBtn: $("syncBtn"),
@@ -634,7 +635,9 @@ async function loadCommits() {
   for (const c of commits) {
     const opt = document.createElement("option");
     opt.value = c.hash;
-    opt.textContent = `${c.time ? formatTime(c.time) : c.hash} - ${friendlyMessage(c.message)}`;
+    const when = c.time ? formatTime(c.time) : c.hash;
+    const who = c.author ? ` by ${c.author}` : "";
+    opt.textContent = `${when}${who} - ${friendlyMessage(c.message)}`;
     el.commitSelect.appendChild(opt);
   }
   if (previous && commits.some((c) => c.hash === previous)) {
@@ -694,11 +697,15 @@ async function onCommitPicked() {
   state.commitFiles = [];
   const seq = ++state.filesLoadSeq;
   if (!hash) {
+    el.commitDetail.textContent = "";
     el.fileList.innerHTML = '<div class="muted">Pick a backup first.</div>';
     updateControls();
     return;
   }
   const commit = state.commits.find((c) => c.hash === hash);
+  // The dropdown cuts long lines off, so spell out who made the backup and the whole note.
+  el.commitDetail.textContent = commit
+    ? `${commit.author ? `By ${commit.author}: ` : ""}${friendlyMessage(commit.message)}` : "";
   el.restorePrefixInput.value = commit && commit.time ? datePrefix(commit.time) : `Restored_${hash}`;
   el.fileList.innerHTML = '<div class="muted">Loading files...</div>';
   updateControls();

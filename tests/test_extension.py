@@ -492,8 +492,9 @@ def test_restore_with_original_names_onto_empty_hub(helper_on_47821, hub, robot_
     page.click("#restoreDrawer summary")
     expect(page.locator("#commitSelect option")).to_have_count(3)  # placeholder + 2 commits
     label = page.locator(f"#commitSelect option[value='{short}']").inner_text()
-    assert re.match(r"^\w{3}, \w{3} \d{1,2}, \d{1,2}:\d{2}\s?[AP]M - Baseline \(Works on robot\)$", label), label
+    assert re.match(r"^\w{3}, \w{3} \d{1,2}, \d{1,2}:\d{2}\s?[AP]M by Test Student - Baseline \(Works on robot\)$", label), label
     page.select_option("#commitSelect", short)
+    expect(page.locator("#commitDetail")).to_have_text("By Test Student: Baseline (Works on robot)")
     expect(page.locator("#selectAllBtn")).to_have_text("Select all")
     page.click("#selectAllBtn")
     expect(page.locator("#fileCount")).to_have_text("2 of 2 picked")

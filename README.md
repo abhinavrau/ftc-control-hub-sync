@@ -18,7 +18,7 @@ team has it.
 | Back up my code (students, every practice) | [Back up in 4 steps](#-back-up-in-4-steps) |
 | Get an old version back | [Get an old version back](#-get-an-old-version-back) |
 | Share code with my team on GitHub | [Back up to GitHub and work as a team](#-back-up-to-github-and-work-as-a-team) |
-| Set up a laptop (mentors, once) | [One-time setup](#-one-time-setup-per-laptop) |
+| Set up a laptop (mentors) or yourself (students, once) | [One-time setup](#-one-time-setup) |
 | Fix an error message | [Troubleshooting](#-troubleshooting) |
 
 New to Git words like *repo*, *commit* and *push*? They're explained in
@@ -51,7 +51,7 @@ and subtitles.
 | Full video | Chapters |
 | --- | --- |
 | ▶️ **[How to use it](docs/videos/tutorial.mp4)** · 4 min · for students | 0:17 Your first backup · 0:59 Change something (and forget to save) · 1:52 Get an old version back · 2:42 OnBot Java · 3:12 Tips for power users |
-| ▶️ **[Set it up](docs/videos/setup.mp4)** · 3 min · for mentors, once per laptop (shown on a Mac) | 0:16 Check Python, Git and adb · 0:34 Get the code · 0:51 Make your config file · 1:32 Start the helper · 1:45 Add the extension · 2:10 Paste the token |
+| ▶️ **[Set it up](docs/videos/setup.mp4)** · 3 min · for mentors and students, once (shown on a Mac) | 0:16 Check Python, Git and adb · 0:34 Get the code · 0:51 Make your config file · 1:32 Start the helper · 1:45 Add the extension · 2:10 Paste the token |
 
 <!-- Maintainers: GitHub only shows a video player for videos uploaded through
      its own editor. To swap the clips above for real players, edit README.md on
@@ -125,7 +125,9 @@ on the Hub as a **copy**, with the backup's date in front of its name, so you
 can test the old one next to the new one.
 
 1. In the popup, open **Get an old version back**.
-2. Pick a backup by its date and note (the last 15 are listed).
+2. Pick a backup by its date, who made it, and its note (the last 15 are
+   listed), like `Sat, Dec 19, 10:34 AM by Maya Lee - MecanumTeleOp: Slowed
+   arm (Works on robot)`.
 3. Tick the programs you want. The one that's open is ticked for you.
 4. Click **Restore as a copy**, then confirm.
 5. Refresh the Hub's Blocks or OnBot Java page. Your copy is there, named
@@ -154,7 +156,7 @@ someone's house, so is your history. Turning on **Push to GitHub** sends every
 backup to your team's repo on GitHub, where everyone can see it:
 
 * 👀 **See every change.** GitHub's **Commits** page lists every backup with
-  its note, its test status and its time. Click one to see exactly which lines
+  who made it, its note, its test status and its time. Click one to see exactly which lines
   changed, in green and red.
 * 👥 **Work from any laptop.** Set up a second laptop with the same GitHub
   repo, and it can restore anything the first one backed up.
@@ -163,28 +165,30 @@ backup to your team's repo on GitHub, where everyone can see it:
 
 ### Turn it on in 5 steps
 
-A mentor usually does steps 1 to 3 once. Then each laptop does 4 and 5.
+A mentor does steps 1 and 2 once. Each student does 3 to 5, once.
 
-1. **Make a GitHub account for the team.** GitHub accounts are for ages 13
-   and up, so younger students use the team's account or a mentor's. (Free
-   [GitHub Education](https://github.com/education) and
-   [GitHub Organizations](https://docs.github.com/en/organizations) are good
-   fits for a team.)
-2. **Make the robot code repo.** On GitHub click **New repository**, name it
+1. **Make the robot code repo.** On GitHub click **New repository**, name it
    something like `team-12345-robot-code`, pick **Private**, and tick **Add a
-   README file**. This is a different repo from this tool.
-3. **Invite your team.** In the repo, go to **Settings → Collaborators** and
-   add each teammate's GitHub username.
-4. **Sign the laptop in to GitHub, once.** The helper pushes in the
-   background and can't type a password, so the laptop has to remember you.
-   The easiest way is GitHub's own `gh` tool:
+   README file**. This is a different repo from this tool. A free
+   [GitHub Organization](https://docs.github.com/en/organizations) for the
+   team is a good home for it.
+2. **Invite your team.** In the repo, go to **Settings → Collaborators** (or
+   add students to the organization) and add each student's GitHub username.
+3. **Get your own GitHub account** at [github.com](https://github.com) and
+   accept the invite. GitHub accounts are for ages 13 and up; a younger
+   student backs up while a mentor is signed in, and those backups show the
+   mentor's name.
+4. **Sign in as yourself.** Log in to the laptop with **your own** laptop
+   account, then in a terminal in the `ftc-control-hub-sync` folder:
 
    ```bash
-   gh auth login      # pick GitHub.com, HTTPS, "Yes" to Git, then log in with a browser
+   gh auth login                          # GitHub.com, HTTPS, "Yes" to Git, log in with a browser
+   python3 scripts/use_my_github_name.py  # labels your backups with your GitHub name
    ```
 
-   Install `gh` first with `winget install GitHub.cli` (Windows),
-   `brew install gh` (macOS) or `sudo dnf install gh` (Fedora).
+   The helper pushes in the background and can't type a password, so the
+   laptop has to remember you. The second command copies the name on your
+   GitHub profile into Git, so every backup you make says **by** you.
 5. **Tick the box.** In the popup, open **More options** and tick **Push to
    GitHub after each backup**.
 
@@ -232,9 +236,13 @@ passwords. Wi-Fi switching is off by default.
 
 ---
 
-## 🛠 One-time setup (per laptop)
+## 🛠 One-time setup
 
-Plan on about 20 minutes. A mentor can do this once for each team laptop.
+* **A mentor does Step 1 once per laptop** (about 10 minutes).
+* **Each student does Steps 2 to 6 once**, logged in to the laptop with their
+  own laptop account (about 10 minutes). That way every backup is labeled with
+  the right person's name, and everyone's GitHub sign-in stays their own.
+
 The [setup video](docs/videos/setup.mp4) shows every step on a Mac.
 
 <p align="center">
@@ -293,31 +301,47 @@ git --version
 adb version
 ```
 
-Then tell Git who's making the backups. Every backup is labeled with this
-name, so use the team's name or the laptop's name:
-
-```bash
-git config --global user.name "Team 12345 Laptop 1"
-git config --global user.email "team12345@example.com"
-git config --global pull.rebase true    # makes `git pull` simple for teams
-```
+Last, give each student their own account on the laptop: **Settings →
+Accounts → Other users** on Windows, **System Settings → Users & Groups** on
+macOS, or **Settings → Users** on Fedora.
 
 > **Chromebook?** Not supported yet. It's on the list for later.
 
-### Step 2: Get the code
+### Step 2: Sign in and get the code
 
-You need **two** repos on the laptop: this tool, and your team's robot code
-repo (see [Make the robot code repo](#turn-it-on-in-5-steps) if you don't
-have one yet).
+From here on, log in to the laptop **as yourself**. You need a GitHub account
+and an invite to your team's robot code repo (see
+[Turn it on in 5 steps](#turn-it-on-in-5-steps)). In a terminal:
 
 ```bash
-gh auth login        # sign this laptop in to GitHub, once
+gh auth login        # GitHub.com, HTTPS, "Yes" to Git, then log in with a browser
 git clone https://github.com/abhinavrau/ftc-control-hub-sync.git
 git clone https://github.com/YOUR-TEAM/YOUR-ROBOT-CODE.git
+cd ftc-control-hub-sync
+python3 scripts/use_my_github_name.py
+git config --global pull.rebase true
 ```
 
-Not using GitHub at all? Make an empty local repo instead:
-`git init team-robot-code`.
+* `gh auth login` lets the helper push to GitHub as you, without asking for a
+  password.
+* `use_my_github_name.py` copies the name on your GitHub profile into Git, so
+  your backups say **by** you. It uses GitHub's private no-reply email, so
+  your real email is never in the history.
+* `pull.rebase true` makes `git pull` simple when you pull by hand.
+
+<details>
+<summary>Not using GitHub at all?</summary>
+
+Skip `gh auth login` and the robot code clone. Make an empty local repo
+instead, and tell Git your name yourself:
+
+```bash
+git init team-robot-code
+git config --global user.name "Your Name"
+git config --global user.email "you@example.com"
+```
+
+</details>
 
 ### Step 3: Make your config file
 
@@ -401,7 +425,8 @@ top turns green and says **Connected to robot**.
 | **Robot not connected** | Join the Hub's Wi-Fi, and make sure the Hub is powered on. |
 | **reports it as not ready** or **device offline** | The laptop's link to the Hub went stale (the Wi-Fi dropped or the Hub restarted). Turn the Hub off and on, rejoin its Wi-Fi, and sync again. |
 | **Already backed up. Nothing changed since last time.** | Nothing changed since your last backup, so there's nothing new to save. That's fine. |
-| **Please tell me who you are** | Git doesn't know the laptop's name yet. Run the two `git config` lines in Setup Step 1. |
+| **Please tell me who you are** | Git doesn't know who you are yet. Run `python3 scripts/use_my_github_name.py` (Setup Step 2). |
+| The backup list says **by** the wrong person | Backups are labeled with whoever is logged in to the laptop. Log in as yourself, and run `python3 scripts/use_my_github_name.py` once (Setup Step 2). |
 | **Push to GitHub failed** | Your code is still saved on the laptop. Usually you're on the Hub's Wi-Fi, which has no internet. Get on internet Wi-Fi and run `git push` in the robot code folder. |
 | Push failed: **a teammate pushed a backup that changes the same lines** | Two laptops changed the same code. Your backup is safe on the laptop. A mentor runs `git pull --rebase` in the robot code folder, fixes the conflict, then `git push` ([how](docs/github.md#when-a-push-fails)). |
 | Push failed with **Authentication failed** or **could not read Username** | This laptop isn't signed in to GitHub. Run `gh auth login` once. |

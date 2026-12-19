@@ -672,14 +672,15 @@ class Helper:
             if rc2 != 0:
                 raise HelperError(500, "git_failed", f"Robot repo is not readable: {err2}")
             return {"commits": []}
-        out = self.git_ok("log", "-n", "15", "--pretty=format:%h|%ct|%s", what="git log")
+        out = self.git_ok("log", "-n", "15", "--pretty=format:%h%x1f%ct%x1f%an%x1f%s",
+                          what="git log")
         commits = []
         for line in out.splitlines():
-            parts = line.split("|", 2)
-            if len(parts) == 3:
-                h, t, m = parts
+            parts = line.split("\x1f", 3)
+            if len(parts) == 4:
+                h, t, a, m = parts
                 commits.append({"hash": h.strip(), "time": int(t) if t.isdigit() else None,
-                                "message": m.strip()})
+                                "author": a.strip(), "message": m.strip()})
         return {"commits": commits}
 
     def resolve_commit(self, value: Any) -> str:

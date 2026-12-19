@@ -230,6 +230,16 @@ def test_commits_lists_last_15(client, robot_repo):
     assert status == 200
     assert len(payload["commits"]) == 15
     assert payload["commits"][0]["message"] == "change 19 | with pipe"
+    assert payload["commits"][0]["author"] == "Test Student"
+
+
+def test_commits_show_who_made_each_backup(client, hub, robot_repo, tmp_path):
+    seed(hub)
+    teammate_pushes(tmp_path, "notes.txt", "hi\n")
+    status, payload = client.sync(push=True)
+    assert status == 200 and payload["pushed"] is True, payload
+    commits = client.get("/commits")[1]["commits"]
+    assert [c["author"] for c in commits[:2]] == ["Test Student", "Teammate"]
 
 
 def test_commits_empty_repo(start_helper, tmp_path):
