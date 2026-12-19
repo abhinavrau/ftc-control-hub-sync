@@ -347,7 +347,7 @@ def main() -> int:
 
             # ---- on camera -----------------------------------------------------------
             studio.start()
-            title("Robot Code Backup: how to use it")
+            title("Salsanator: how to use it")
             pause(0.5)
             say("This tool saves copies of your robot code from the Control Hub, "
                 "so you can always get back a version that worked.")

@@ -261,7 +261,7 @@ def main() -> int:
 
         recorder = start_screen_recording(ffmpeg, screen)
         run.t0 = time.time()
-        run.caption("FTC Control Hub Sync: the browser extension on a real Control Hub")
+        run.caption("Salsanator: the browser extension on a real Control Hub")
         run.pause(3)
 
         def editor_frame(program: str):

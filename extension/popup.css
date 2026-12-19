@@ -1,24 +1,45 @@
+/* Salsanator colors: see docs/brand.md */
+@font-face {
+  font-family: "Fredoka";
+  src: url("fonts/Fredoka-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Nunito";
+  src: url("fonts/Nunito.woff2") format("woff2");
+  font-weight: 200 1000;
+  font-display: swap;
+}
+
 :root {
-  --bg: #FFFFFF;
-  --text: #24292F;
-  --muted: #57606A;
-  --border: #D0D7DE;
-  --panel-bg: #F6F8FA;
-  --brand: #0969DA;
-  --brand-hover: #0858B8;
-  --success: #1A7F37;
-  --success-bg: #DAFBE1;
-  --danger: #CF222E;
-  --danger-bg: #FFEBE9;
-  --warn-bg: #FFF8C5;
-  --warn-border: #D4A72C;
+  --taco-shell: #F6B93B;
+  --salsa-red: #C9372C;
+  --guac-green: #2F7D32;
+  --charred: #2B1B12;
+  --crema: #FFF4E0;
+
+  --bg: var(--crema);
+  --text: var(--charred);
+  --muted: #5A4636;
+  --border: #CDB592;
+  --panel-bg: #FFFFFF;
+  --brand: var(--salsa-red);
+  --brand-hover: #A82B22;
+  --brand-tint: #FBE3DF;
+  --success: var(--guac-green);
+  --success-bg: #E6F2E4;
+  --danger: #A3241A;
+  --danger-bg: #FBE3DF;
+  --warn-bg: #FFE9B8;
+  --warn-border: #D9921F;
 }
 
 body {
   width: 340px;
   margin: 0;
   padding: 12px 14px 14px;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-family: "Nunito", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   font-size: 13px;
   color: var(--text);
   background-color: var(--bg);
@@ -34,7 +55,21 @@ body {
   align-items: center;
   margin-bottom: 10px;
 }
-.app-name { font-size: 15px; font-weight: 700; }
+.app-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: "Fredoka", "Nunito", sans-serif;
+  font-size: 19px;
+  font-weight: 600;
+}
+.quip {
+  font-family: "Fredoka", "Nunito", sans-serif;
+  font-weight: 600;
+  font-size: 15px;
+  margin-bottom: 10px;
+}
+.result .quip { display: block; margin: 0 0 2px; font-size: 14px; }
 .conn {
   display: inline-flex;
   align-items: center;
@@ -47,7 +82,7 @@ body {
 .conn .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 .conn-ok { color: var(--success); background: var(--success-bg); }
 .conn-bad { color: var(--danger); background: var(--danger-bg); }
-.conn-wait { color: var(--brand); background: #DDF4FF; }
+.conn-wait { color: #8F2219; background: var(--brand-tint); }
 
 /* ---------- messages */
 .setup, .warning {
@@ -56,7 +91,7 @@ body {
   border-radius: 8px;
   line-height: 1.35;
 }
-.setup { background: #DDF4FF; border: 1px solid #54AEFF; }
+.setup { background: #FFF0CC; border: 1px solid var(--taco-shell); }
 .warning-unsaved { background: var(--warn-bg); border: 1px solid var(--warn-border); color: #4D2D00; }
 .warning-unsaved::before { content: "\26A0\FE0F  "; }
 
@@ -68,7 +103,6 @@ body {
   font-weight: 500;
 }
 .result-ok { background: var(--success-bg); color: #0F5323; }
-.result-ok::before { content: "\2713  "; font-weight: 700; }
 .result-warn { background: var(--warn-bg); color: #4D2D00; }
 .result-error { background: var(--danger-bg); color: #82071E; }
 
@@ -87,6 +121,34 @@ body {
 .prog-status.changed::before { content: "\25CF  "; color: #BF8700; }
 .prog-status.none::before { content: "\25CB  "; }
 
+/* ---------- heat level: how far the code has got (robot -> laptop -> GitHub) */
+.heat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px dashed var(--border);
+  font-size: 12px;
+  line-height: 1.3;
+}
+.heat strong { font-family: "Fredoka", "Nunito", sans-serif; font-weight: 600; font-size: 13px; }
+.peppers { display: inline-flex; gap: 1px; flex: none; }
+.peppers i {
+  width: 15px;
+  height: 15px;
+  background-color: currentColor;
+  -webkit-mask: url("icons/pepper.svg") center / contain no-repeat;
+  mask: url("icons/pepper.svg") center / contain no-repeat;
+  opacity: 0.2;
+}
+.heat-mild .peppers { color: #B87708; }
+.heat-hot .peppers { color: var(--salsa-red); }
+.heat-ghost .peppers { color: var(--charred); }
+.heat-mild .peppers i:nth-child(-n+1),
+.heat-hot .peppers i:nth-child(-n+2),
+.heat-ghost .peppers i { opacity: 1; }
+
 /* ---------- note + status */
 .field-label, label.field-label {
   display: block;
@@ -94,6 +156,7 @@ body {
   font-weight: 600;
 }
 input[type="text"], input[type="password"], select {
+  font-family: inherit;
   width: 100%;
   box-sizing: border-box;
   padding: 7px 9px;
@@ -117,11 +180,12 @@ input[type="text"]:focus, select:focus { outline: 2px solid var(--brand); outlin
   font-weight: 500;
   line-height: 1.2;
 }
-.chip input:checked + span { border-color: var(--brand); background: #DDF4FF; color: #0A3069; font-weight: 600; }
+.chip input:checked + span { border-color: var(--brand); background: var(--brand-tint); color: #7A1E16; font-weight: 700; }
 .chip input:focus-visible + span { outline: 2px solid var(--brand); }
 
 /* ---------- buttons */
 button {
+  font-family: inherit;
   cursor: pointer;
   font-size: 13px;
   font-weight: 500;
@@ -140,7 +204,7 @@ button.primary {
   margin-top: 4px;
   font-weight: 600;
 }
-button.primary.big { font-size: 15px; padding: 10px 12px; }
+button.primary.big { font-size: 16px; font-weight: 800; padding: 11px 12px; border-radius: 10px; }
 button.primary:hover:not(:disabled) { background-color: var(--brand-hover); }
 button.danger { background-color: var(--danger); color: #FFFFFF; border-color: rgba(27, 31, 36, 0.15); }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -232,8 +296,8 @@ summary { font-weight: 600; cursor: pointer; user-select: none; }
 
 .console {
   height: 110px;
-  background: #24292F;
-  color: #F0F6FC;
+  background: var(--charred);
+  color: var(--crema);
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   font-size: 10px;
   padding: 6px;

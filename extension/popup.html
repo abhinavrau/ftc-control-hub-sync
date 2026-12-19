@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>FTC Control Hub Sync</title>
+  <title>Salsanator</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
   <!-- Everyday view: what will be backed up, a note, how well it works, one button. -->
   <header class="top">
-    <span class="app-name">Robot Code Backup</span>
+    <span class="app-name"><img src="icons/logo.svg" alt="" width="30" height="30">Salsanator</span>
     <span id="connStatus" class="conn conn-bad"><span class="dot"></span><span id="connText">Checking...</span></span>
   </header>
 
@@ -23,6 +23,10 @@
     <div id="scopeText" class="scope-title">Looking for the Blocks editor...</div>
     <div id="blocksStatus" class="prog-status" hidden></div>
     <div id="javaStatus" class="prog-status" hidden></div>
+    <div id="heatMeter" class="heat" hidden>
+      <span class="peppers" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span><strong id="heatName"></strong> <span id="heatText"></span></span>
+    </div>
   </section>
 
   <label for="noteInput" class="field-label">What did you change?</label>
@@ -45,6 +49,7 @@
   <details id="restoreDrawer">
     <summary>Get an old version back</summary>
     <div class="drawer-body">
+      <div class="quip">Come with me if you want your code.</div>
       <div class="label-row">
         <label for="commitSelect" class="field-label">Which backup?</label>
         <button id="getTeamBtn" type="button" class="link" title="Download the backups your teammates pushed to GitHub">Get teammates' backups</button>

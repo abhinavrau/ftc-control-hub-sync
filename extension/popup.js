@@ -1,6 +1,6 @@
 "use strict";
 
-// FTC Control Hub Sync popup. Talks only to the local helper (scripts/local_helper.py).
+// Salsanator popup. Talks only to the local helper (scripts/local_helper.py).
 // Works in Chrome and Firefox (Manifest V3): both expose promise-based storage APIs.
 
 const HELPER_URL = "http://127.0.0.1:47821";
@@ -48,6 +48,9 @@ const el = {
   scopeText: $("scopeText"),
   blocksStatus: $("blocksStatus"),
   javaStatus: $("javaStatus"),
+  heatMeter: $("heatMeter"),
+  heatName: $("heatName"),
+  heatText: $("heatText"),
   unsavedWarning: $("unsavedWarning"),
   selectAllBtn: $("selectAllBtn"),
   keepNamesCheck: $("keepNamesCheck"),
@@ -133,9 +136,17 @@ function renderConnection() {
   el.connStatus.className = `conn conn-${kind}`;
 }
 
-// A short result under a button, in words a student can act on.
-function showMessage(node, text, kind) {
-  node.textContent = text;
+// A short result under a button, in words a student can act on. A quip (the
+// Salsanator's one-liner) goes on top; the text under it always says plainly what happened.
+function showMessage(node, text, kind, quip = "") {
+  node.textContent = "";
+  if (quip && text) {
+    const q = document.createElement("span");
+    q.className = "quip";
+    q.textContent = quip;
+    node.append(q);
+  }
+  node.append(text);
   node.className = `result result-${kind}`;
   node.hidden = !text;
 }
@@ -234,6 +245,7 @@ function showSyncResult(d) {
     ? `${d.blocksPrograms.join(", ")} + all Java` : "All Java";
   let text;
   let kind = "ok";
+  const quip = d.committed ? "I'll be back(ed up)." : "Nothing new detected.";
   if (d.committed) {
     log(`Sync complete at ${clockTime()}: ${d.commitMessage} (${files} backed up).`);
     text = `Backed up at ${clockTime()}: ${what}.`;
@@ -250,7 +262,7 @@ function showSyncResult(d) {
     text += " Sending to GitHub failed; it is saved on this laptop and goes up next time.";
     kind = "warn";
   }
-  showMessage(el.resultMsg, text, kind);
+  showMessage(el.resultMsg, text, kind, quip);
 }
 
 function showRestoreResult(d) {
@@ -263,7 +275,7 @@ function showRestoreResult(d) {
   }
   const shown = names.filter((n) => !n.endsWith(".js")).map((n) => n.replace(/\.blk$/, ""));
   showMessage(el.restoreHint, `Restored: ${shown.join(", ")}. ` +
-    "On the Hub, go to the Blocks page (or OnBot Java) and refresh to see it.", "ok");
+    "On the Hub, go to the Blocks page (or OnBot Java) and refresh to see it.", "ok", "Mission complete.");
 }
 
 function showResult(kind, status, data, prefix = "") {
@@ -275,7 +287,8 @@ function showResult(kind, status, data, prefix = "") {
   }
   const why = describeError(status, data || {});
   log(`${prefix ? prefix + " " : ""}${label} failed: ${why}`);
-  showMessage(kind === "sync" ? el.resultMsg : el.restoreHint, `${label === "Sync" ? "Backup" : label} failed: ${why}`, "error");
+  showMessage(kind === "sync" ? el.resultMsg : el.restoreHint, `${label === "Sync" ? "Backup" : label} failed: ${why}`, "error",
+    "Malfunction detected.");
   return false;
 }
 
@@ -412,6 +425,32 @@ function statusLine(node, name, info) {
   node.className = `prog-status ${kind}`;
 }
 
+// Heat level: how far the code on the Hub has got.
+//   Mild         changes only on the robot (not backed up)
+//   Hot          backed up on this laptop, not on GitHub yet
+//   Ghost Pepper backed up on this laptop and on GitHub
+function renderHeat(hs) {
+  if (!hs) {
+    el.heatMeter.hidden = true;
+    return;
+  }
+  const parts = [hs.java, hs.blocks].filter((p) => p && p.onHub !== false);
+  let level;
+  let name;
+  let text;
+  if (parts.some((p) => !p.matchesBackup)) {
+    level = "mild"; name = "Mild:"; text = "changes only on the robot. Back them up!";
+  } else if (hs.github && hs.github.unpushed === 0) {
+    level = "ghost"; name = "Ghost Pepper:"; text = "backed up here and on GitHub.";
+  } else {
+    level = "hot"; name = "Hot:"; text = "backed up on this laptop, not on GitHub yet.";
+  }
+  el.heatMeter.className = `heat heat-${level}`;
+  el.heatName.textContent = name;
+  el.heatText.textContent = text;
+  el.heatMeter.hidden = false;
+}
+
 function renderScope() {
   const ed = state.editor;
   if (ed === undefined) return;
@@ -421,6 +460,7 @@ function renderScope() {
   const hs = state.hubStatus && state.hubStatusKey === (ed ? ed.program : null) ? state.hubStatus : null;
   statusLine(el.blocksStatus, ed ? ed.program : "", hs && hs.blocks);
   statusLine(el.javaStatus, "All Java", hs && hs.java);
+  renderHeat(hs);
   el.unsavedWarning.hidden = !(ed && ed.dirty === true);
   el.unsavedWarning.textContent = ed && ed.dirty === true
     ? `"${ed.program}" is not saved. Click Save OpMode in the Blocks editor first, ` +
@@ -453,6 +493,7 @@ async function refreshStatus() {
   setBadge(el.hubBadge, state.hubReachable ? "Reachable" : "Offline",
     state.hubReachable ? "online" : "offline");
   renderConnection();
+  if (state.hubReachable && !hubWas) log("Target acquired: Control Hub.");
 
   if (s && wasOnline === false && el.restoreDrawer.open) loadCommits();
   if (state.editor !== undefined && state.hubReachable && (!hubWas || wasOnline !== true)) refreshHubStatus();

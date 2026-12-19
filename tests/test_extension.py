@@ -240,7 +240,7 @@ def test_full_sync_from_popup(helper_on_47821, hub, robot_repo, open_popup):
     page.fill("#noteInput", "Raised lift speed")
     page.click("#syncBtn")
     expect(page.locator("#logConsole")).to_contain_text("Sync complete at", timeout=20000)
-    expect(page.locator("#resultMsg")).to_contain_text("Backed up at")
+    expect(page.locator("#resultMsg")).to_contain_text("I'll be back(ed up).Backed up at")
     expect(page.locator("#resultMsg")).to_contain_text(": All Java.")
     # No Blocks editor is open, so only Java is backed up.
     assert git(robot_repo, "log", "-1", "--format=%s") == "Java: Raised lift speed - compiles only"
@@ -438,6 +438,7 @@ def test_open_blocks_program_unsaved_warning_and_sync(helper_on_47821, hub, robo
     expect(page.locator("#scopeText")).to_have_text("Backing up: LogGamepad + all Java", timeout=8000)
     expect(page.locator("#blocksStatus")).to_have_text("LogGamepad: never backed up", timeout=8000)
     expect(page.locator("#javaStatus")).to_have_text("All Java: never backed up")
+    expect(page.locator("#heatMeter")).to_have_text("Mild: changes only on the robot. Back them up!")
     expect(page.locator("#unsavedWarning")).to_be_hidden()
 
     # A change in the editor that is not saved: label in the editor, warning in the popup.
@@ -457,6 +458,8 @@ def test_open_blocks_program_unsaved_warning_and_sync(helper_on_47821, hub, robo
     assert "blocks/BlueClose.blk" not in files
     expect(page.locator("#blocksStatus")).to_contain_text("LogGamepad: backed up ", timeout=8000)
     expect(page.locator("#javaStatus")).to_contain_text("All Java: backed up ")
+    # Push is off, so the backup is on this laptop only.
+    expect(page.locator("#heatMeter")).to_have_text("Hot: backed up on this laptop, not on GitHub yet.")
 
     # Saving clears both cues. (The fake save does not write to the fake Hub.)
     frame.locator("#save").click()

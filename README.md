@@ -1,4 +1,10 @@
-# 🤖 FTC Control Hub Sync & Backup
+<p align="center">
+  <img src="extension/icons/logo.svg" alt="The Salsanator: a smiling taco, half tortilla and half chrome robot with a red eye, inside two sync arrows" width="150">
+</p>
+
+# Salsanator
+
+*FTC Control Hub Sync & Backup, made by the Taco Terminators. I'll be back(ed up).*
 
 **Never lose working robot code again.** Back up your Blocks and OnBot Java
 programs from the Control Hub in one click, and get any old version back
@@ -77,11 +83,25 @@ before you leave the build room.
    icon. Check that the **Backing up** line names your program.
 3. **Say what you did.** Under **What did you change?** write a few words,
    like `Slowed arm near the top`. Under **How well does it work?** pick one.
-4. **Click Back Up.** A green box means it's saved. 🎉
+4. **Click Back Up.** A green box that says **I'll be back(ed up).** means it's saved. 🎉
 
 <p align="center">
-  <img src="docs/images/popup-synced.png" alt="The popup after a backup: a green box says Backed up, MecanumTeleOp + all Java, and both status lines say backed up" width="340">
+  <img src="docs/images/popup-synced.png" alt="The popup after a backup: both status lines say backed up, the heat level is Hot (two peppers), and a green box says I'll be back(ed up), Backed up at 9:57 PM: MecanumTeleOp + all Java" width="340">
 </p>
+
+### 🌶️ Heat levels: how safe is your code?
+
+The box at the top of the popup shows a heat level. More peppers means your
+code is in more places.
+
+| Heat | Peppers | What it means | What to do |
+| --- | --- | --- | --- |
+| **Mild** | 1 | Changes are only on the robot. | Click **Back Up**. |
+| **Hot** | 2 | Backed up on this laptop, but not on GitHub. | Fine for now. Tick **Push to GitHub** so the team has it too. |
+| **Ghost Pepper** | 3 | Backed up on this laptop and on GitHub. | Nothing. You're fully synced. |
+
+The popup checks GitHub as of the last time this laptop pushed or got
+teammates' backups, so it works on the Hub's Wi-Fi with no internet.
 
 > **Is the helper running?** The popup needs the helper window open on the
 > laptop. If the popup says **Helper not running**, open a terminal in the
@@ -141,7 +161,7 @@ can test the old one next to the new one.
    **Dec16_743pm ...**
 
 <p align="center">
-  <img src="docs/images/popup-restore.png" alt="Get an old version back: a backup picked by date, MecanumTeleOp ticked, and a yellow box asking to confirm restoring it as a dated copy" width="340">
+  <img src="docs/images/popup-restore.png" alt="Get an old version back: Come with me if you want your code. A backup picked by date, MecanumTeleOp ticked, and a yellow box asking to confirm restoring it as a dated copy" width="340">
 </p>
 
 Java copies build without changes: the tool renames the Java class and the
@@ -405,7 +425,7 @@ the helper tells you what and stops.
 1. Go to `chrome://extensions` (or `edge://extensions`).
 2. Turn on **Developer mode** (top right).
 3. Click **Load unpacked** and pick the `extension` folder.
-4. Click the puzzle-piece icon and **pin** FTC Control Hub Sync.
+4. Click the puzzle-piece icon and **pin** Salsanator.
 
 </details>
 
@@ -600,7 +620,7 @@ ftc-control-hub-sync/
 │   ├── use_my_github_name.py  labels a student's backups with their GitHub name
 │   ├── hub_smoke.py        real-Hub test session
 │   └── *_video.py          record the tutorial, setup and real-Hub check videos
-├── extension/              Manifest V3 popup for Chrome and Firefox
+├── extension/              Manifest V3 popup for Chrome and Firefox (logo, icons, fonts)
 ├── tests/                  pytest suite with a fake Hub (no Control Hub needed)
 ├── docs/                   reference, development notes, GitHub guide, screenshots, videos
 ├── config.local.example.json
@@ -609,6 +629,8 @@ ftc-control-hub-sync/
 
 * [GitHub for teams](docs/github.md): sharing backups, reading history, and
   more than one laptop.
+* [Brand](docs/brand.md): the Salsanator logo, colors, fonts, catchphrases
+  and heat levels.
 * [Reference](docs/reference.md): every config key, the helper's HTTP API,
   and exactly what sync and restore guarantee.
 * [Development and testing](docs/development.md): running the tests (no Hub
