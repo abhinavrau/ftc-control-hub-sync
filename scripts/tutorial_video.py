@@ -11,7 +11,7 @@ common ones:
   4. OnBot Java
   5. Tips for power users
 
-The video gets a title band on top and running commentary underneath. Run it on a Mac on
+The video gets a title band on top and running commentary just under it. Run it on a Mac on
 the Hub's Wi-Fi, with nothing covering the browser window (about 6 minutes):
 
     python3 scripts/tutorial_video.py

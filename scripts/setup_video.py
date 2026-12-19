@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Records the install-and-setup video (macOS), on a real Control Hub.
 
-What it shows, with a title band on top and commentary underneath:
+What it shows, with a title band and commentary above the picture:
 
   1. Check that Python, Git, adb and GitHub's gh are installed (a mentor, once per laptop)
   2. Sign in and get the code: gh auth login, git clone this tool and the team's robot

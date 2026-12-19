@@ -85,7 +85,7 @@ FTC_SCREENSHOTS=1 python3 -m pytest tests/test_screenshots.py
 The videos in `docs/videos/` are recorded on a real Control Hub, on a Mac, by
 scripts that drive a visible Chromium window, the extension's real toolbar
 popup and the Hub's real web pages, then add a title band on top and
-subtitles underneath (`scripts/video_kit.py`). Each needs Playwright,
+subtitles under the title, above the picture, where a player's controls can't cover them (`scripts/video_kit.py`). Each needs Playwright,
 `imageio-ffmpeg`, Screen Recording permission for the terminal app, the
 laptop on the Hub's Wi-Fi, and nobody touching the Mac while it records:
 
