@@ -1,112 +1,116 @@
 # 🤖 FTC Control Hub Sync & Backup
 
 **Never lose working robot code again.** One click saves every Blocks and
-OnBot Java program on your Control Hub into Git, with a note about what you
-changed. Another click brings an old version back onto the Hub, side by side
-with what's there now.
+OnBot Java program on your Control Hub, with a note about what you changed.
+Another click brings an old version back onto the Hub, next to the one that's
+there now. Tick one box and every backup goes to GitHub too, so your whole
+team has it.
 
 <p align="center">
   <img src="docs/images/popup-sync.png" alt="The extension popup: Connected to robot, Backing up MecanumTeleOp plus all Java, a note about what changed, Works on robot picked, and a blue Back Up button" width="340">
 </p>
 
+## 👋 Start here
+
+| I want to... | Go to |
+| --- | --- |
+| See it work in 30 seconds | [Watch it first](#-watch-it-first) |
+| Back up my code (students, every practice) | [Back up in 4 steps](#-back-up-in-4-steps) |
+| Get an old version back | [Get an old version back](#-get-an-old-version-back) |
+| Share code with my team on GitHub | [Back up to GitHub and work as a team](#-back-up-to-github-and-work-as-a-team) |
+| Set up a laptop (mentors, once) | [One-time setup](#-one-time-setup-per-laptop) |
+| Fix an error message | [Troubleshooting](#-troubleshooting) |
+
+New to Git words like *repo*, *commit* and *push*? They're explained in
+[Words you'll see](#-words-youll-see).
+
 ## 📺 Watch it first
 
-| Video | What it shows |
-| --- | --- |
-| **[How to use it](docs/videos/tutorial.mp4)** (4 min, for students) | Your first backup, catching a change you forgot to save, getting an old version back, OnBot Java, and tips for power users. One program, `MecanumTeleOp`, all the way through. |
-| **[Set it up](docs/videos/setup.mp4)** (3 min, for mentors, once per laptop) | Checking Python, Git and adb, getting the code, making the config file and token, starting the helper, adding the extension, and pasting the token. |
+Each clip below plays right here. Click one to open the full video with sound
+and subtitles.
 
-<!-- To play the videos right on this page: edit README.md on github.com, drag each
-     .mp4 from docs/videos into the editor, and GitHub turns it into a
-     https://github.com/user-attachments/... link that plays inline. -->
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**Back up your code** (from the tutorial)
+
+<a href="docs/videos/tutorial.mp4"><img src="docs/videos/preview-backup.gif" alt="Clip: typing a note, picking Works on robot, clicking Back Up, and the green Backed up box" width="100%"></a>
+
+</td>
+<td width="50%" valign="top">
+
+**Get an old version back** (from the tutorial)
+
+<a href="docs/videos/tutorial.mp4"><img src="docs/videos/preview-restore.gif" alt="Clip: picking an older backup by date, ticking MecanumTeleOp, clicking Restore as a copy, and opening the dated copy in the Blocks editor" width="100%"></a>
+
+</td>
+</tr>
+</table>
+
+| Full video | Chapters |
+| --- | --- |
+| ▶️ **[How to use it](docs/videos/tutorial.mp4)** · 4 min · for students | 0:17 Your first backup · 0:59 Change something (and forget to save) · 1:52 Get an old version back · 2:42 OnBot Java · 3:12 Tips for power users |
+| ▶️ **[Set it up](docs/videos/setup.mp4)** · 3 min · for mentors, once per laptop (shown on a Mac) | 0:16 Check Python, Git and adb · 0:34 Get the code · 0:51 Make your config file · 1:32 Start the helper · 1:45 Add the extension · 2:10 Paste the token |
+
+<!-- Maintainers: GitHub only shows a video player for videos uploaded through
+     its own editor. To swap the clips above for real players, edit README.md on
+     github.com, drag docs/videos/tutorial.mp4 into the editor, wait for the
+     https://github.com/user-attachments/assets/... line to appear, and put that
+     line on its own where you want the player. Same for setup.mp4. Keep the
+     links above too: they work in editors and on laptops without GitHub. -->
 
 ---
 
-## Why you want this
+## 💾 Back up in 4 steps
 
-You know the story. Your autonomous scored 40 points on Saturday. On Tuesday
-someone "just tweaked one number", and now the robot drives into the wall. The
-Control Hub only keeps the **latest** copy of each program, so Saturday's
-version is gone.
+Do this every time you get something working, before a big change, and
+before you leave the build room.
 
-This tool fixes that:
+1. **Save in the editor.** Click **Save OpMode** in the Blocks editor (or
+   Build in OnBot Java). The backup only gets what's saved on the Hub.
+2. **Open the popup.** Keep your Blocks program open and click the extension's
+   icon. Check that the **Backing up** line names your program.
+3. **Say what you did.** Under **What did you change?** write a few words,
+   like `Slowed arm near the top`. Under **How well does it work?** pick one.
+4. **Click Back Up.** A green box means it's saved. 🎉
 
-| Without it | With it |
-| --- | --- |
-| The Hub keeps only the newest copy | Every sync is a saved snapshot in Git |
-| "Who changed this, and why?" | Each snapshot has a note and a test status |
-| Old code is gone after a bad save | Pick any snapshot and restore the files you want |
-| Backups mean copying files by hand | One button in your browser |
+<p align="center">
+  <img src="docs/images/popup-synced.png" alt="The popup after a backup: a green box says Backed up, MecanumTeleOp + all Java, and both status lines say backed up" width="340">
+</p>
 
-You keep coding exactly the way you do now, in the Hub's own Blocks and OnBot
-Java editors. This tool just adds **Save** and **Undo** on top.
+> **Is the helper running?** The popup needs the helper window open on the
+> laptop. If the popup says **Helper not running**, open a terminal in the
+> `ftc-control-hub-sync` folder and run `python3 scripts/local_helper.py`
+> (`py scripts/local_helper.py` on Windows).
 
-## How it works
+### Pick an honest test status
 
-There are three pieces. Two of them run on your laptop.
+| In the popup | Saved in Git as | Use it when |
+| --- | --- | --- |
+| **Works on robot** | `tested on bot` | You ran it on the real robot and it did what you wanted. |
+| **Not tested yet** | `compiles only` | It builds, but nobody has tried it on the robot yet. |
+| **In progress** | `untested draft` | Work in progress. It might not even build. |
 
-```mermaid
-flowchart LR
-    subgraph laptop["💻 Your laptop"]
-        ext["🧩 Browser extension<br/>(the popup you click)"]
-        helper["🐍 Helper<br/>local_helper.py"]
-        repo[("📁 Robot code repo<br/>(Git)")]
-    end
-    hub["🤖 Control Hub<br/>Blocks + OnBot Java"]
-    gh["☁️ GitHub"]
+Future you, hunting for "the last version that actually worked", will thank
+you.
 
-    ext -- "Sync / Restore" --> helper
-    helper -- "adb over the Hub's Wi-Fi" --> hub
-    helper -- "git commit" --> repo
-    repo -. "git push (optional)" .-> gh
-```
+### Forgot to click Save?
 
-* **The browser extension** is the button panel. It only talks to the helper on
-  your own laptop.
-* **The helper** is a small Python program you leave running in a terminal
-  window. It does the real work: copies files off the Hub with `adb`, then
-  saves them with `git`.
-* **The robot code repo** is your team's Git repository for robot code. It's a
-  different repo from this one, so your robot's history stays clean.
+When the open Blocks program has unsaved changes, an orange **● Not saved**
+label shows up next to the editor's Save button, and the popup warns you
+before you back up. Click **Save OpMode** first, then back up.
 
-### What happens when you click Back Up
+### What gets saved
 
-```mermaid
-sequenceDiagram
-    actor You
-    participant Ext as 🧩 Extension
-    participant Helper as 🐍 Helper
-    participant Hub as 🤖 Control Hub
-    participant Repo as 📁 Robot repo
-    participant GH as ☁️ GitHub
+* **Blocks:** the program that's open in the Blocks editor. Other Blocks
+  programs are left alone, so you never back up a teammate's half-finished
+  work by accident.
+* **Java:** all of your OnBot Java code, every time, because Java files use
+  each other.
+* In OnBot Java with no Blocks program open? Then it saves Java only.
 
-    You->>Ext: Say what you changed, pick how well it works, click Back Up
-    Ext->>Hub: Which Blocks program is open? Is it saved?
-    Ext->>Helper: Sync request for that program
-    Helper->>Hub: Is the Hub there?
-    Helper->>Hub: adb pull blocks/ and java/src/
-    Hub-->>Helper: Your programs
-    Helper->>Repo: Commit the open Blocks program + all Java<br/>as "LogGamepad: note - status"
-    opt Push to GitHub is ticked
-        Helper->>GH: git push
-    end
-    Helper-->>Ext: Done
-    Ext-->>You: ✅ Backed up at 7:43 PM
-```
-
-If copying from the Hub fails partway, **nothing is committed**, so a
-half-copied mess never ends up in your history.
-
-### What gets backed up
-
-* **Blocks:** only the program open in the Hub's Blocks editor. Other Blocks
-  programs stay as they were in their last backup, so one person's sync never
-  sweeps up someone else's half-finished work.
-* **Java:** all of your OnBot Java code, every time. Java files use each
-  other, so they are saved together.
-* No Blocks program open (say you're in OnBot Java)? Then Back Up saves Java only.
-
-The popup tells you what it will save and how it compares with the last backup:
+The popup shows what it will save and whether it changed since last time:
 
 ```text
 Backing up: LogGamepad + all Java
@@ -114,72 +118,136 @@ Backing up: LogGamepad + all Java
 ● All Java: changed since the backup on Tue, Dec 16, 7:43 PM
 ```
 
-**Forgot to click Save?** The Hub only has what you saved. When the open Blocks
-program has unsaved changes, an orange **● Not saved** label appears next to
-the editor's Save button, and the popup warns you before you back up. Click
-**Save OpMode** in the Blocks editor first, so the backup has your latest blocks.
+## ⏪ Get an old version back
 
-Each Blocks program is two files: `LogGamepad.blk` (your blocks) and
-`LogGamepad.js` (made by the editor when you save; it's what the robot runs).
-Both are backed up and restored together.
+Restoring **never overwrites** anything on the Hub. It puts the old version
+on the Hub as a **copy**, with the backup's date in front of its name, so you
+can test the old one next to the new one.
 
-<p align="center">
-  <img src="docs/images/popup-synced.png" alt="The popup after a backup: a green box says Backed up, MecanumTeleOp + all Java, and both status lines say backed up" width="340">
-</p>
-
-### What happens when you Restore
-
-Restoring **never overwrites** what's on the Hub. It copies the old files back
-under a new name, so the old and new versions sit side by side and you can
-test the old one. Versions are listed by when they were synced, like
-**Tue, Dec 16, 7:43 PM**, and the new name starts with that date, so everyone
-can tell which copy is which.
-
-```mermaid
-flowchart TD
-    A["Open 'Get an old version back'"] --> B["Pick a backup by date<br/>(last 15 backups)"]
-    B --> C["Tick the programs you want back<br/>(the open one is ticked for you)"]
-    C --> D["Click 'Restore as a copy'<br/>new name starts with the backup's date, like Dec16_743pm"]
-    D --> E{"Any of those names<br/>already on the Hub?"}
-    E -- "Yes" --> F["❌ Stop. Nothing is copied.<br/>Change the prefix under Advanced."]
-    E -- "No" --> G["✅ Copy files to the Hub<br/>with the new names"]
-    G --> H["Java class names and OpMode names<br/>get the prefix too, so it still builds"]
-```
-
-For example, restoring `AutoBlue.java` with the prefix `Dec16_743pm`
-gives you:
-
-```java
-// Before (from the old snapshot)
-@Autonomous(name = "Auto Blue")
-public class AutoBlue extends LinearOpMode { ... }
-
-// After (the new file on the Hub: Dec16_743pm_AutoBlue.java)
-@Autonomous(name = "Dec16_743pm Auto Blue")
-public class Dec16_743pm_AutoBlue extends LinearOpMode { ... }
-```
-
-Your hardware-map names like `"leftDrive"` are left alone, so the restored
-OpMode still finds your motors. Build it in OnBot Java, and it shows up on the
-Driver Station as **Dec16_743pm Auto Blue**.
-
-### Setting up a new Control Hub
-
-A new or wiped Hub has none of your programs. In **Get an old version back**,
-pick the newest backup, click **Select all**, open **Advanced**, and tick
-**Keep original names**. Your
-programs go back on the Hub under their real names. This still never replaces
-anything: if any of those names is already on the Hub, nothing is copied.
+1. In the popup, open **Get an old version back**.
+2. Pick a backup by its date and note (the last 15 are listed).
+3. Tick the programs you want. The one that's open is ticked for you.
+4. Click **Restore as a copy**, then confirm.
+5. Refresh the Hub's Blocks or OnBot Java page. Your copy is there, named
+   like `Dec16_743pm_MecanumTeleOp`. On the Driver Station it shows up as
+   **Dec16_743pm ...**
 
 <p align="center">
   <img src="docs/images/popup-restore.png" alt="Get an old version back: a backup picked by date, MecanumTeleOp ticked, and a yellow box asking to confirm restoring it as a dated copy" width="340">
 </p>
 
+Java copies build without changes: the tool renames the Java class and the
+OpMode name for you, and leaves your hardware names like `"leftDrive"` alone.
+[See an example](#restoring-a-java-file).
+
+**New or wiped Control Hub?** Pick the newest backup, click **Select all**,
+open **Advanced**, and tick **Keep original names**. All your programs go back
+under their real names. It still never replaces anything: if any of those
+names is already on the Hub, nothing is copied.
+
 ---
 
-## One-time setup (per laptop)
+## 🤝 Back up to GitHub and work as a team
+
+Backups start out only on the laptop. If that laptop is lost, broken or at
+someone's house, so is your history. Turning on **Push to GitHub** sends every
+backup to your team's repo on GitHub, where everyone can see it:
+
+* 👀 **See every change.** GitHub's **Commits** page lists every backup with
+  its note, its test status and its time. Click one to see exactly which lines
+  changed, in green and red.
+* 👥 **Work from any laptop.** Set up a second laptop with the same GitHub
+  repo, and it can restore anything the first one backed up.
+* 🛟 **Survive a dead laptop.** The code is safe on GitHub even if the laptop
+  isn't.
+
+### Turn it on in 5 steps
+
+A mentor usually does steps 1 to 3 once. Then each laptop does 4 and 5.
+
+1. **Make a GitHub account for the team.** GitHub accounts are for ages 13
+   and up, so younger students use the team's account or a mentor's. (Free
+   [GitHub Education](https://github.com/education) and
+   [GitHub Organizations](https://docs.github.com/en/organizations) are good
+   fits for a team.)
+2. **Make the robot code repo.** On GitHub click **New repository**, name it
+   something like `team-12345-robot-code`, pick **Private**, and tick **Add a
+   README file**. This is a different repo from this tool.
+3. **Invite your team.** In the repo, go to **Settings → Collaborators** and
+   add each teammate's GitHub username.
+4. **Sign the laptop in to GitHub, once.** The helper pushes in the
+   background and can't type a password, so the laptop has to remember you.
+   The easiest way is GitHub's own `gh` tool:
+
+   ```bash
+   gh auth login      # pick GitHub.com, HTTPS, "Yes" to Git, then log in with a browser
+   ```
+
+   Install `gh` first with `winget install GitHub.cli` (Windows),
+   `brew install gh` (macOS) or `sudo dnf install gh` (Fedora).
+5. **Tick the box.** In the popup, open **More options** and tick **Push to
+   GitHub after each backup**.
+
+Next backup, the green box says it was pushed. Open your repo on GitHub and
+click **Commits** to see it.
+
+> **The Hub's Wi-Fi has no internet.** Pushing needs internet, so a push made
+> while you're on the Hub's Wi-Fi fails, but **your backup is still saved on
+> the laptop**. Push later from a terminal (see below), or let the helper
+> [switch Wi-Fi for you](#optional-let-the-helper-switch-wi-fi-for-you).
+
+### Rules for working as a team
+
+* **One Hub, many laptops is fine.** The Hub is the real copy of your code.
+  Each laptop just saves snapshots of it.
+* **Pull before you back up from a different laptop.** If a teammate backed up
+  from another laptop since you last did, get their backups first. In a
+  terminal, in your robot code folder:
+
+  ```bash
+  git pull
+  ```
+
+* **If a push fails with "rejected" or "fetch first",** a teammate pushed
+  first. In your robot code folder run:
+
+  ```bash
+  git pull --rebase
+  git push
+  ```
+
+  If Git says **conflict**, stop and ask a mentor. Nothing is lost.
+* **Push by hand anytime** once you're on internet Wi-Fi: `git push` in the
+  robot code folder sends every backup that hasn't gone up yet.
+
+[More about GitHub for teams](docs/github.md): reading history on GitHub,
+seeing what changed between two backups, and adding a second laptop.
+
+### Optional: let the helper switch Wi-Fi for you
+
+If you tick **Switch Wi-Fi automatically** under More options and fill in both
+Wi-Fi names, the helper hops to internet Wi-Fi to push, then comes back:
+
+```mermaid
+flowchart LR
+    A["📶 Hub Wi-Fi<br/>copy code off the Hub"] --> B["💾 Save a backup<br/>(no network needed)"]
+    B --> C["🌐 Internet Wi-Fi<br/>push to GitHub"]
+    C --> D["📶 Back to Hub Wi-Fi"]
+```
+
+Join both networks once by hand first, so the laptop remembers their
+passwords. Wi-Fi switching is off by default.
+
+---
+
+## 🛠 One-time setup (per laptop)
 
 Plan on about 20 minutes. A mentor can do this once for each team laptop.
+The [setup video](docs/videos/setup.mp4) shows every step on a Mac.
+
+<p align="center">
+  <a href="docs/videos/setup.mp4"><img src="docs/videos/preview-setup.gif" alt="Clip from the setup video: adding the extension in Chrome, opening the popup on the Hub's page, pasting the token, and the light turning green" width="600"></a>
+</p>
 
 ### Step 1: Install Python, Git and adb
 
@@ -195,6 +263,7 @@ Open **PowerShell** and run:
 winget install Python.Python.3.12
 winget install Git.Git
 winget install Google.PlatformTools
+winget install GitHub.cli
 ```
 
 Close PowerShell and open a new one so it finds the new programs. On Windows,
@@ -209,7 +278,7 @@ Install [Homebrew](https://brew.sh) if you don't have it, then in
 **Terminal**:
 
 ```bash
-brew install python git
+brew install python git gh
 brew install --cask android-platform-tools
 ```
 
@@ -219,12 +288,12 @@ brew install --cask android-platform-tools
 <summary><b>🎩 Fedora Linux</b></summary>
 
 ```bash
-sudo dnf install python3 git android-tools
+sudo dnf install python3 git android-tools gh
 ```
 
 </details>
 
-Check that all three work:
+Check that they work:
 
 ```bash
 python3 --version     # 3.10 or higher
@@ -232,21 +301,31 @@ git --version
 adb version
 ```
 
+Then tell Git who's making the backups. Every backup is labeled with this
+name, so use the team's name or the laptop's name:
+
+```bash
+git config --global user.name "Team 12345 Laptop 1"
+git config --global user.email "team12345@example.com"
+git config --global pull.rebase true    # makes `git pull` simple for teams
+```
+
 > **Chromebook?** Not supported yet. It's on the list for later.
 
 ### Step 2: Get the code
 
 You need **two** repos on the laptop: this tool, and your team's robot code
-repo.
+repo (see [Make the robot code repo](#turn-it-on-in-5-steps) if you don't
+have one yet).
 
 ```bash
+gh auth login        # sign this laptop in to GitHub, once
 git clone https://github.com/abhinavrau/ftc-control-hub-sync.git
 git clone https://github.com/YOUR-TEAM/YOUR-ROBOT-CODE.git
 ```
 
-Then push once to the robot code repo by hand (or run `git fetch`). If Git asks
-you to sign in, do it now. The helper can't type a password for you later, so
-it needs Git to remember you.
+Not using GitHub at all? Make an empty local repo instead:
+`git init team-robot-code`.
 
 ### Step 3: Make your config file
 
@@ -311,66 +390,16 @@ Mozilla, which hasn't been done yet.
 
 ### Step 6: Paste the token
 
+Join the Hub's Wi-Fi and open the Hub's page (`http://192.168.43.1:8080`).
 Click the extension's icon. The first time, **More options** is already open:
 paste the **same token** from Step 3 into **Helper token**. The light at the
-top turns green and says **Connected to robot** (when you're on the Hub's
-Wi-Fi and the helper is running).
+top turns green and says **Connected to robot**.
 
-🎉 You're set up.
-
----
-
-## Everyday use
-
-1. Start the helper (`python3 scripts/local_helper.py`) if it isn't running.
-2. Join the Hub's Wi-Fi and code like normal.
-3. When you reach a good stopping point, click **Save OpMode** in the editor,
-   keep the Blocks program you worked on open, and click the extension's icon:
-   * Check the **Backing up** line names your program.
-   * Under **What did you change?**, write a few words, like
-     `Slowed arm near the top`.
-   * Under **How well does it work?**, pick one.
-   * Click **Back Up**.
-4. A green box means it's saved.
-
-Back up often. Before a big change, after something works, and always before
-you leave the build room.
-
-The popup keeps the everyday controls in front. Everything else is folded away:
-**Get an old version back** (restore), and **More options** (helper token,
-**Push to GitHub after each backup**, automatic Wi-Fi switching, connection
-details and the activity log).
-
-### Pick an honest test status
-
-| In the popup | Saved in Git as | Use it when |
-| --- | --- | --- |
-| **Works on robot** | `tested on bot` | You ran it on the real robot and it did what you wanted. |
-| **Not tested yet** | `compiles only` | It builds, but nobody has tried it on the robot yet. |
-| **In progress** | `untested draft` | Work in progress. It might not even build. |
-
-Future you, hunting for "the last version that actually worked", will thank
-you.
-
-### Optional: let the helper switch Wi-Fi for you
-
-The Hub has its own Wi-Fi with no internet, but pushing to GitHub needs
-internet. If you tick **Switch Wi-Fi automatically** under More options and fill in
-both Wi-Fi names, the helper hops networks for you:
-
-```mermaid
-flowchart LR
-    A["📶 Hub Wi-Fi<br/>pull code with adb"] --> B["💾 Commit<br/>(no network needed)"]
-    B --> C["🌐 Internet Wi-Fi<br/>git push"]
-    C --> D["📶 Back to Hub Wi-Fi"]
-```
-
-Join both networks once by hand first, so the laptop remembers their
-passwords. Wi-Fi switching is off by default.
+🎉 You're set up. Now [back up in 4 steps](#-back-up-in-4-steps).
 
 ---
 
-## Troubleshooting
+## 🧯 Troubleshooting
 
 | You see | Try this |
 | --- | --- |
@@ -380,7 +409,10 @@ passwords. Wi-Fi switching is off by default.
 | **Robot not connected** | Join the Hub's Wi-Fi, and make sure the Hub is powered on. |
 | **reports it as not ready** or **device offline** | The laptop's link to the Hub went stale (the Wi-Fi dropped or the Hub restarted). Turn the Hub off and on, rejoin its Wi-Fi, and sync again. |
 | **Already backed up. Nothing changed since last time.** | Nothing changed since your last backup, so there's nothing new to save. That's fine. |
-| **Push to GitHub failed** | Your code is still saved on the laptop. Get on internet Wi-Fi, then push from a terminal, or back up again with Push ticked. |
+| **Please tell me who you are** | Git doesn't know the laptop's name yet. Run the two `git config` lines in Setup Step 1. |
+| **Push to GitHub failed** | Your code is still saved on the laptop. Usually you're on the Hub's Wi-Fi, which has no internet. Get on internet Wi-Fi and run `git push` in the robot code folder. |
+| Push failed with **rejected** or **fetch first** | A teammate pushed first. Run `git pull --rebase` then `git push` in the robot code folder ([team rules](#rules-for-working-as-a-team)). |
+| Push failed with **Authentication failed** or **could not read Username** | This laptop isn't signed in to GitHub. Run `gh auth login` once. |
 | **Names already exist on the Hub** | A restore with that prefix was already done. Change the prefix under **Advanced**. |
 | **● Not saved** in the Blocks editor | Click the editor's **Save OpMode** button. A backup saves what's saved on the Hub. |
 | **Backing up: all Java** but you changed Blocks | Open your Blocks program in the Hub's Blocks editor, then reopen the popup. |
@@ -391,7 +423,109 @@ passwords. Wi-Fi switching is off by default.
 Still stuck? The helper's terminal window prints the real `adb` or `git`
 error. Show it to a mentor.
 
-## What this tool never does
+---
+
+## 🔍 How it works (for the curious)
+
+You don't need this part to use the tool. Read it if you want to know what's
+going on under the hood.
+
+There are three pieces. Two of them run on your laptop.
+
+```mermaid
+flowchart LR
+    subgraph laptop["💻 Your laptop"]
+        ext["🧩 Browser extension<br/>(the popup you click)"]
+        helper["🐍 Helper<br/>local_helper.py"]
+        repo[("📁 Robot code repo<br/>(Git)")]
+    end
+    hub["🤖 Control Hub<br/>Blocks + OnBot Java"]
+    gh["☁️ GitHub"]
+
+    ext -- "Sync / Restore" --> helper
+    helper -- "adb over the Hub's Wi-Fi" --> hub
+    helper -- "git commit" --> repo
+    repo -. "git push (optional)" .-> gh
+```
+
+* **The browser extension** is the button panel. It only talks to the helper on
+  your own laptop.
+* **The helper** is a small Python program you leave running in a terminal
+  window. It does the real work: copies files off the Hub with `adb`, then
+  saves them with `git`.
+* **The robot code repo** is your team's Git repository for robot code. It's a
+  different repo from this one, so your robot's history stays clean.
+
+<details>
+<summary><b>What happens when you click Back Up, step by step</b></summary>
+
+```mermaid
+sequenceDiagram
+    actor You
+    participant Ext as 🧩 Extension
+    participant Helper as 🐍 Helper
+    participant Hub as 🤖 Control Hub
+    participant Repo as 📁 Robot repo
+    participant GH as ☁️ GitHub
+
+    You->>Ext: Say what you changed, pick how well it works, click Back Up
+    Ext->>Hub: Which Blocks program is open? Is it saved?
+    Ext->>Helper: Sync request for that program
+    Helper->>Hub: Is the Hub there?
+    Helper->>Hub: adb pull blocks/ and java/src/
+    Hub-->>Helper: Your programs
+    Helper->>Repo: Commit the open Blocks program + all Java<br/>as "LogGamepad: note - status"
+    opt Push to GitHub is ticked
+        Helper->>GH: git push
+    end
+    Helper-->>Ext: Done
+    Ext-->>You: ✅ Backed up at 7:43 PM
+```
+
+If copying from the Hub fails partway, **nothing is committed**, so a
+half-copied mess never ends up in your history.
+
+Each Blocks program is two files: `LogGamepad.blk` (your blocks) and
+`LogGamepad.js` (made by the editor when you save; it's what the robot runs).
+Both are backed up and restored together.
+
+</details>
+
+<details>
+<summary><b>What happens when you Restore, step by step</b></summary>
+
+```mermaid
+flowchart TD
+    A["Open 'Get an old version back'"] --> B["Pick a backup by date<br/>(last 15 backups)"]
+    B --> C["Tick the programs you want back<br/>(the open one is ticked for you)"]
+    C --> D["Click 'Restore as a copy'<br/>new name starts with the backup's date, like Dec16_743pm"]
+    D --> E{"Any of those names<br/>already on the Hub?"}
+    E -- "Yes" --> F["❌ Stop. Nothing is copied.<br/>Change the prefix under Advanced."]
+    E -- "No" --> G["✅ Copy files to the Hub<br/>with the new names"]
+    G --> H["Java class names and OpMode names<br/>get the prefix too, so it still builds"]
+```
+
+</details>
+
+### Restoring a Java file
+
+Restoring `AutoBlue.java` from the backup made Dec 16 at 7:43 PM gives you:
+
+```java
+// Before (from the old snapshot)
+@Autonomous(name = "Auto Blue")
+public class AutoBlue extends LinearOpMode { ... }
+
+// After (the new file on the Hub: Dec16_743pm_AutoBlue.java)
+@Autonomous(name = "Dec16_743pm Auto Blue")
+public class Dec16_743pm_AutoBlue extends LinearOpMode { ... }
+```
+
+Your hardware-map names like `"leftDrive"` are left alone, so the restored
+OpMode still finds your motors. Build it in OnBot Java, and it shows up on the
+Driver Station as **Dec16_743pm Auto Blue**.
+
+## 🛡 What this tool never does
 
 * ❌ Overwrite a program on the Hub. Restores use a new name, and even with
   **Keep original names** nothing is copied if a name is already there.
@@ -402,7 +536,7 @@ error. Show it to a mentor.
 * ❌ Listen to other computers. The helper only accepts connections from your
   own laptop, and it only does anything when the extension sends the right token.
 
-## Words you'll see
+## 📖 Words you'll see
 
 | Word | Meaning |
 | --- | --- |
@@ -410,9 +544,13 @@ error. Show it to a mentor.
 | **OpMode** | One program you can pick on the Driver Station, like an autonomous or a TeleOp. |
 | **Blocks / OnBot Java** | The two editors built into the Hub's web page. |
 | **adb** | Android Debug Bridge. The Hub runs Android, and adb copies files to and from it. |
+| **Git** | A program that remembers every saved version of your files. |
 | **Repo** | A Git repository: a folder that remembers every saved version of its files. |
-| **Commit** | One saved snapshot in Git, with a note. |
+| **Commit** | One saved snapshot in Git, with a note. Every backup is one commit. |
+| **GitHub** | A website that stores Git repos online so your team can share them. |
 | **Push** | Upload your commits to GitHub so the whole team has them. |
+| **Pull** | Download your teammates' commits from GitHub to your laptop. |
+| **Terminal** | The text window where you type commands (PowerShell on Windows, Terminal on macOS and Fedora). |
 
 ---
 
@@ -425,15 +563,17 @@ ftc-control-hub-sync/
 │   └── hub_smoke.py        real-Hub test session
 ├── extension/              Manifest V3 popup for Chrome and Firefox
 ├── tests/                  pytest suite with a fake Hub (no Control Hub needed)
-├── docs/                   reference, development notes, screenshots
+├── docs/                   reference, development notes, GitHub guide, screenshots, videos
 ├── config.local.example.json
 └── backups/                ignored: raw pull per sync, newest 20 kept
 ```
 
+* [GitHub for teams](docs/github.md): sharing backups, reading history, and
+  more than one laptop.
 * [Reference](docs/reference.md): every config key, the helper's HTTP API,
   and exactly what sync and restore guarantee.
 * [Development and testing](docs/development.md): running the tests (no Hub
-  needed), CI, and the real-Hub session.
+  needed), CI, the real-Hub session, and recording the videos.
 * [Firefox manual checklist](extension/FIREFOX_CHECKLIST.md).
 
 The helper keeps a raw copy of each pull in `backups/` (newest 20), in this

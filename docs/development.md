@@ -98,3 +98,15 @@ laptop on the Hub's Wi-Fi, and nobody touching the Mac while it records:
 Output goes to `hub-backups/` (ignored by Git); copy the final videos into
 `docs/videos/`. The Hub's home page shows its Wi-Fi password, so the tutorial
 and setup scripts never open it.
+
+The README's short clips (`docs/videos/preview-*.gif`) are cut from those
+videos with ffmpeg, so retake them when a video changes. For example, the
+backup clip:
+
+```
+ffmpeg -ss 40 -t 18 -i docs/videos/tutorial.mp4 -filter_complex "fps=8,scale=900:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" docs/videos/preview-backup.gif
+```
+
+The restore clip is `-ss 118 -t 46` of `tutorial.mp4` and the setup clip is
+`-ss 120 -t 44` of `setup.mp4`, both sped up 2x by adding `setpts=PTS/2,`
+before `fps=8`. Keep each GIF under about 1 MB.
