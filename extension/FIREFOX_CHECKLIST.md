@@ -24,7 +24,8 @@ against a throwaway robot repo, and a Hub (or the laptop on the Hub's Wi-Fi).
    straight away so the popup closes. Reopen it: a spinner shows, then the
    result (the log under More options says "Result of the sync started before
    the popup closed").
-7. **Get an old version back**: backups are listed by date, and the open
+7. **Get an old version back**: backups are listed by date and "by" who made
+   them, the picked one's full note shows under the list, and the open
    program is ticked. Click **Restore as a copy**. An inline confirm appears
    (no browser dialog). Confirm. A green box names the restored program.
 8. Restore the same file again: the box says the name already exists on the
@@ -32,5 +33,8 @@ against a throwaway robot repo, and a Hub (or the laptop on the Hub's Wi-Fi).
    is on the Hub: nothing is copied and it says it never replaces a program.
 9. More options: change the token to a wrong value, back up: "Token mismatch".
 10. More options > **Open Hub web page** opens `http://192.168.43.1:8080` in a new tab.
+11. With the robot repo's `origin` on GitHub and the laptop on internet Wi-Fi,
+    click **Get teammates' backups**: it says how many new backups came, or
+    "Up to date". On the Hub's Wi-Fi it says there's no internet.
 
 Record the Firefox version and the result in the PR or the real-Hub session notes.

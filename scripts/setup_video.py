@@ -3,12 +3,13 @@
 
 What it shows, with a title band on top and commentary underneath:
 
-  1. Check that Python, Git and adb are installed
-  2. Get the code (a real git clone from GitHub)
+  1. Check that Python, Git, adb and GitHub's gh are installed (a mentor, once per laptop)
+  2. Sign in and get the code: gh auth login, git clone this tool and the team's robot
+     code repo, use_my_github_name.py, pull.rebase
   3. Make the config file: copy the example, make a token, edit it in nano
   4. Start the helper
   5. Add the browser extension (chrome://extensions, Developer mode, Load unpacked)
-  6. Paste the token: the extension says Connected to robot
+  6. Paste the token: the extension says Connected to robot; tick Push to GitHub
 
 The terminal is a real zsh in a stand-in home folder, so nothing from this Mac's own
 account shows: it is drawn in the browser by xterm.js and recorded like the rest. Run on a
@@ -17,9 +18,17 @@ window (about 4 minutes):
 
     python3 scripts/setup_video.py --robot-repo ~/code/zz-throwaway-robot
 
---robot-repo is cloned into the stand-in home as ~/robotics/team-robot-code, the team's
-robot code repo in the video. --code-from copies this folder's current files over the
-fresh clone (for recording before a branch is merged); the video still shows the clone.
+--robot-repo stands in for the team's robot code repo on GitHub: the video clones
+https://github.com/YOUR-TEAM/team-12345-robot-code.git, which Git quietly reads from that
+folder instead (url.insteadOf). --code-from copies this folder's current files over the
+fresh clone of this tool (for recording before a branch is merged); the video still shows
+the clone.
+
+gh auth login is real up to GitHub's one-time code. The browser half of the sign-in can't
+be recorded without a real account's password, so the subtitle explains it, and the script
+signs the stand-in home in off camera with this Mac's own gh login (gh auth token, stored
+only in the stand-in home, never shown). gh auth status and use_my_github_name.py then
+show that account's GitHub username and profile name.
 
 macOS's folder picker cannot be driven from the browser, so when Load unpacked is clicked
 the script loads the extension through Chrome's DevTools protocol instead, and the
@@ -31,6 +40,7 @@ raw screen.mp4. The stand-in home folder is deleted at the end.
 from __future__ import annotations
 
 import argparse
+import atexit
 import fcntl
 import json
 import os
@@ -58,6 +68,8 @@ TOOL_ROOT = HERE.parent
 HUB = "http://192.168.43.1:8080"
 BLOCKS_LIST = f"{HUB}/?page=FtcBlocksProjects.html&pop=true"
 CLONE_URL = "https://github.com/abhinavrau/ftc-control-hub-sync.git"
+ROBOT_URL = "https://github.com/YOUR-TEAM/team-12345-robot-code.git"
+ROBOT_DIR = "team-12345-robot-code"
 DEMO_HOME = Path("/Users/Shared/ftc-setup-demo")
 TERM_PORT = 47830
 ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|\x1b[()][A-Z0-9]|\x1b[=>]")
@@ -90,6 +102,8 @@ TERMINAL_PAGE = """<!DOCTYPE html>
     cursorBlink: true, theme: {background: '#1e1f22', foreground: '#e6e6e6'}});
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
+  // gh asks for the background colour (OSC 11); the Python side answers it, once.
+  term.parser.registerOscHandler(11, () => true);
   term.open(document.getElementById('term'));
   function refit() {
     fit.fit();
@@ -136,6 +150,8 @@ class Shell:
                 return
             with self.lock:
                 self.out.extend(data)
+            if b"\x1b]11;?" in data:  # gh's background-colour question
+                os.write(self.fd, b"\x1b]11;rgb:1e1e/1f1f/2222\x1b\\")
 
     def write(self, data: bytes):
         os.write(self.fd, data)
@@ -214,28 +230,37 @@ def main() -> int:
         with urllib.request.urlopen(url, timeout=30) as r:
             (assets / name).write_bytes(r.read())
 
-    # The stand-in home: the team's robot code repo is already cloned there.
+    # The stand-in home. It gets a copy of this Mac's GitHub login, so only its owner may
+    # read it, and it is deleted however the script ends.
     if DEMO_HOME.exists():
         shutil.rmtree(DEMO_HOME)
-    (DEMO_HOME / "robotics").mkdir(parents=True)
-    team_repo = DEMO_HOME / "robotics" / "team-robot-code"
-    subprocess.run(["git", "clone", "-q", str(robot), str(team_repo)], check=True)
-    # Git finds GitHub logins in the macOS keychain through $HOME, which is the stand-in
-    # home here; point the keychain helper at the real one (never shown on screen).
-    keychain = ("!f() { HOME=" + str(Path.home()) + " /Library/Developer/CommandLineTools/usr/libexec/"
-                "git-core/git-credential-osxkeychain \"$@\"; }; f")
-    (DEMO_HOME / ".gitconfig").write_text(
-        "[user]\n\tname = FTC Team\n\temail = team@example.com\n"
-        f"[credential]\n\thelper = \n\thelper = {json.dumps(keychain)}\n")
+    DEMO_HOME.mkdir(mode=0o700)
+    atexit.register(shutil.rmtree, DEMO_HOME, ignore_errors=True)
+    # The team's robot code repo "on GitHub" is really the throwaway clone.
+    (DEMO_HOME / ".gitconfig").write_text(f'[url "{robot}"]\n\tinsteadOf = {ROBOT_URL}\n')
+    gh = shutil.which("gh")
+    if not gh:
+        raise SystemExit("gh (GitHub CLI) is not installed")
     env = {
         "HOME": str(DEMO_HOME), "USER": "team", "LOGNAME": "team", "SHELL": "/bin/zsh",
         "TERM": "xterm-256color", "LANG": "en_US.UTF-8",
         "PATH": os.environ["PATH"], "PYENV_ROOT": os.environ.get("PYENV_ROOT", str(Path.home() / ".pyenv")),
         "PYTHONDONTWRITEBYTECODE": "1",
+        "GH_BROWSER": "true",  # never open this Mac's real browser
+        "GH_NO_UPDATE_NOTIFIER": "1",
     }
     shell = Shell(DEMO_HOME, env)
     term_srv = serve_terminal(shell, assets)
     clone = DEMO_HOME / "robotics" / "ftc-control-hub-sync"
+
+    def sign_in_off_camera() -> None:
+        """Sign the stand-in home in to GitHub with this Mac's own gh login."""
+        token = subprocess.run([gh, "auth", "token"], capture_output=True, text=True, check=True).stdout.strip()
+        quiet = dict(env, GH_BROWSER="true")
+        subprocess.run([gh, "auth", "login", "--hostname", "github.com", "--git-protocol", "https",
+                        "--insecure-storage", "--with-token"], input=token, text=True, env=quiet,
+                       check=True, capture_output=True)
+        subprocess.run([gh, "auth", "setup-git"], env=quiet, check=True, capture_output=True)
 
     failed = None
     studio = None
@@ -341,35 +366,72 @@ def main() -> int:
             studio.start(crop="term")
             title("Setting up Robot Code Backup (Mac)")
             pause(0.5)
-            say("This video sets up a team laptop, once. Plan on about 20 minutes. "
-                "A mentor can do it for each laptop.")
+            say("A mentor installs the tools once on each laptop. Then each student does the rest once, "
+                "logged in to the laptop as themselves.")
             say("Everything you type is in the README too, so you can copy and paste.")
 
-            title("Step 1 of 6 · Check Python, Git and adb")
-            say("Open Terminal. You need Python 3.10 or newer, Git, and adb, which talks to the Control Hub.",
-                wait=False)
+            title("Step 1 of 6 · Install the tools (mentor, once per laptop)")
+            say("Open Terminal. You need Python 3.10 or newer, Git, adb, which talks to the Control Hub, "
+                "and gh, GitHub's sign-in tool.", wait=False)
             pause(2.0)
             run("python3 --version")
             run("git --version")
             run("adb version")
-            say("All three answer with a version, so they're installed. If one is missing, install it "
+            run("gh --version")
+            say("All four answer with a version, so they're installed. If one is missing, install it "
                 "with Homebrew: the README has the exact commands, also for Windows.")
 
-            title("Step 2 of 6 · Get the code")
-            say("Two Git repos go on the laptop: your team's robot code, which is already here, "
-                "and this tool.", wait=False)
+            title("Step 2 of 6 · Sign in and get the code")
+            say("From here on, it's you, the student, logged in as yourself. "
+                "First, sign in to GitHub: gh auth login.", wait=False)
+            pause(1.5)
+            pause(studio_wait(studio) - 1.5)
+            start = len(shell.text())
+            term_type("gh auth login")
+            say("It asks four questions. Press Enter for each one: GitHub.com, HTTPS, Yes, "
+                "and Login with a web browser.", wait=False)
+            for question in ("Where do you use GitHub", "preferred protocol",
+                             "Authenticate Git with your GitHub credentials",
+                             "How would you like to authenticate"):
+                wait_for(re.escape(question), since=start, timeout=30)
+                pause(2.6)
+                term_page.keyboard.press("Enter")
+            wait_for(r"one-time code", since=start, timeout=60)
+            pause(1.5)
+            say("gh shows a one-time code. Press Enter, and GitHub opens in your browser: log in, "
+                "type the code, and click Authorize. We do that part off camera.")
+            term_page.keyboard.press("Control+C")
+            sign_in_off_camera()
+            pause(1.0)
+            run("clear")
+            say("Back in the terminal, check it worked.", wait=False)
+            out_status = run("gh auth status", timeout=60)
+            assert "Logged in to github.com" in out_status, out_status
+            pause(studio_wait(studio))
+            say("Make a robotics folder, and download two Git repos into it with git clone: "
+                "this tool,", wait=False)
+            run("mkdir robotics")
             run("cd robotics")
-            run("ls")
-            pause(studio_wait(studio) - 3)
-            say("Download the tool from GitHub with git clone.", wait=False)
             run(f"git clone {CLONE_URL}", timeout=120)
             if args.code_from:
                 src = args.code_from.expanduser().resolve()
                 subprocess.run(["rsync", "-a", "--exclude", ".git", "--exclude", "hub-backups",
                                 "--exclude", "config.local.json", "--exclude", "__pycache__",
                                 "--exclude", ".pytest_cache", f"{src}/", f"{clone}/"], check=True)
+            pause(1.0)
+            say("and your team's robot code repo. Use your team's address from GitHub.", wait=False)
+            run(f"git clone {ROBOT_URL}", timeout=120)
+            run("ls")
+            pause(studio_wait(studio) - 2)
             run("cd ftc-control-hub-sync")
-            pause(2.0)
+            say("Now label your backups with your name from GitHub.", wait=False)
+            start = len(shell.text())
+            run("python3 scripts/use_my_github_name.py", timeout=60)
+            wait_for(r"Your backups will say: by", since=start)
+            pause(studio_wait(studio))
+            say("Last, make git pull simple, for when you pull by hand.", wait=False)
+            run("git config --global pull.rebase true")
+            pause(studio_wait(studio) - 1)
 
             title("Step 3 of 6 · Make your config file")
             say("Copy the example config file to config.local.json.", wait=False)
@@ -395,14 +457,14 @@ def main() -> int:
             pause(0.6)
             term_type(f'    "helper_token": "{token}",', delay=25)
             pause(2.0)
-            say("Set code_repo_path to the folder of your team's robot code repo.", wait=False)
+            say("Set code_repo_path to the folder of your team's robot code repo, from Step 2.", wait=False)
             term_page.keyboard.press("Control+W")
             pause(0.4)
             term_type("code_repo_path", delay=40)
             pause(0.6)
             term_page.keyboard.press("Control+K")
             pause(0.6)
-            term_type('    "code_repo_path": "~/robotics/team-robot-code",', delay=35)
+            term_type(f'    "code_repo_path": "~/robotics/{ROBOT_DIR}",', delay=35)
             pause(2.5)
             say("Save with Control-O and Enter, then leave nano with Control-X.", wait=False)
             term_page.keyboard.press("Control+O")
@@ -413,7 +475,7 @@ def main() -> int:
             pause(1.5)
             run("cat config.local.json")
             cfg = json.loads((clone / "config.local.json").read_text())
-            assert cfg["helper_token"] == token and cfg["code_repo_path"] == "~/robotics/team-robot-code", cfg
+            assert cfg["helper_token"] == token and cfg["code_repo_path"] == f"~/robotics/{ROBOT_DIR}", cfg
             pause(studio_wait(studio))
 
             title("Step 4 of 6 · Start the helper")
@@ -496,6 +558,14 @@ def main() -> int:
             pop.text_is("#connText", "Connected to robot", 20)
             say("The light at the top turns green: Connected to robot. "
                 "That means the helper is running and the Hub is reachable.", extra=0.5)
+            pop.click("#settingsDrawer summary")
+            pop.show("#pushCheck")
+            say("Your team keeps its code on GitHub? Tick Push to GitHub after each backup, "
+                "so every backup goes to your team's repo too.", wait=False)
+            pop.check("#pushCheck")
+            pause(studio_wait(studio) + 0.5)
+            pop.click("#settingsDrawer summary")
+            pop.top()
             title("You're set up!")
             say("Next, watch the tutorial to learn how to back up your code and get old versions back.",
                 extra=0.5)

@@ -92,7 +92,7 @@ laptop on the Hub's Wi-Fi, and nobody touching the Mac while it records:
 | Script | Makes | Notes |
 | --- | --- | --- |
 | `python3 scripts/tutorial_video.py` | `tutorial.mp4` | Puts `MecanumTeleOp` (and the restored copy) on the Hub and deletes both at the end. The active robot configuration needs motors `frontLeft`, `frontRight`, `backLeft`, `backRight`. Backups go to a new temporary repo. |
-| `python3 scripts/setup_video.py --robot-repo <throwaway clone>` | `setup.mp4` | A real zsh in a stand-in home folder, drawn in the browser. Clones this repo from GitHub; add `--code-from .` to record unmerged changes. |
+| `python3 scripts/setup_video.py --robot-repo <throwaway clone>` | `setup.mp4` | A real zsh in a stand-in home folder, drawn in the browser. Needs `gh` signed in on this Mac: `gh auth login` runs for real up to the one-time code, then the stand-in home is signed in off camera with this Mac's login (the video shows that GitHub username and profile name). Clones this repo from GitHub, and the `--robot-repo` clone as `YOUR-TEAM/team-12345-robot-code`; add `--code-from .` to record unmerged changes. |
 | `python3 scripts/hub_e2e_video.py --robot-repo <throwaway clone>` | `e2e.mp4` + `report.md` | Not a tutorial: checks 13 steps on the real Hub and records them as proof. |
 
 Output goes to `hub-backups/` (ignored by Git); copy the final videos into
@@ -104,9 +104,9 @@ videos with ffmpeg, so retake them when a video changes. For example, the
 backup clip:
 
 ```
-ffmpeg -ss 40 -t 18 -i docs/videos/tutorial.mp4 -filter_complex "fps=8,scale=900:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" docs/videos/preview-backup.gif
+ffmpeg -ss 40 -t 19 -i docs/videos/tutorial.mp4 -filter_complex "fps=8,scale=900:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" docs/videos/preview-backup.gif
 ```
 
-The restore clip is `-ss 118 -t 46` of `tutorial.mp4` and the setup clip is
-`-ss 120 -t 44` of `setup.mp4`, both sped up 2x by adding `setpts=PTS/2,`
+The restore clip is `-ss 117 -t 46` of `tutorial.mp4` and the setup clip is
+`-ss 175 -t 48` of `setup.mp4`, both sped up 2x by adding `setpts=PTS/2,`
 before `fps=8`. Keep each GIF under about 1 MB.

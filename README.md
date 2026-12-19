@@ -50,8 +50,8 @@ and subtitles.
 
 | Full video | Chapters |
 | --- | --- |
-| ▶️ **[How to use it](docs/videos/tutorial.mp4)** · 4 min · for students | 0:17 Your first backup · 0:59 Change something (and forget to save) · 1:52 Get an old version back · 2:42 OnBot Java · 3:12 Tips for power users |
-| ▶️ **[Set it up](docs/videos/setup.mp4)** · 3 min · for mentors and students, once (shown on a Mac) | 0:16 Check Python, Git and adb · 0:34 Get the code · 0:51 Make your config file · 1:32 Start the helper · 1:45 Add the extension · 2:10 Paste the token |
+| ▶️ **[How to use it](docs/videos/tutorial.mp4)** · 4 min · for students | 0:17 Your first backup · 0:59 Change something (and forget to save) · 1:52 Get an old version back · 2:43 OnBot Java · 3:13 Tips for power users |
+| ▶️ **[Set it up](docs/videos/setup.mp4)** · 4 min · for mentors and students, once (shown on a Mac) | 0:16 Install the tools · 0:36 Sign in and get the code · 1:53 Make your config file · 2:35 Start the helper · 2:48 Add the extension · 3:12 Paste the token |
 
 <!-- Maintainers: GitHub only shows a video player for videos uploaded through
      its own editor. To swap the clips above for real players, edit README.md on
@@ -306,6 +306,7 @@ Check that they work:
 python3 --version     # 3.10 or higher
 git --version
 adb version
+gh --version
 ```
 
 Last, give each student their own account on the laptop: **Settings →
@@ -322,8 +323,10 @@ and an invite to your team's robot code repo (see
 
 ```bash
 gh auth login        # GitHub.com, HTTPS, "Yes" to Git, then log in with a browser
+mkdir robotics
+cd robotics
 git clone https://github.com/abhinavrau/ftc-control-hub-sync.git
-git clone https://github.com/YOUR-TEAM/YOUR-ROBOT-CODE.git
+git clone https://github.com/YOUR-TEAM/team-12345-robot-code.git
 cd ftc-control-hub-sync
 python3 scripts/use_my_github_name.py
 git config --global pull.rebase true
@@ -331,6 +334,9 @@ git config --global pull.rebase true
 
 * `gh auth login` lets the helper push to GitHub as you, without asking for a
   password.
+* The two `git clone` lines download this tool and your team's robot code
+  repo into the `robotics` folder. Use your own team's address for the second
+  one (the green **Code** button on the repo's GitHub page).
 * `use_my_github_name.py` copies the name on your GitHub profile into Git, so
   your backups say **by** you. It uses GitHub's private no-reply email, so
   your real email is never in the history.
@@ -339,11 +345,11 @@ git config --global pull.rebase true
 <details>
 <summary>Not using GitHub at all?</summary>
 
-Skip `gh auth login` and the robot code clone. Make an empty local repo
-instead, and tell Git your name yourself:
+Skip `gh auth login` and the robot code clone. In the `robotics` folder, make
+an empty local repo instead, and tell Git your name yourself:
 
 ```bash
-git init team-robot-code
+git init team-12345-robot-code
 git config --global user.name "Your Name"
 git config --global user.email "you@example.com"
 ```
@@ -371,12 +377,13 @@ Open `config.local.json` in any text editor and fill in two things:
 ```json
 {
     "helper_token": "paste-the-token-you-just-made",
-    "code_repo_path": "C:/Users/you/robotics/team-robot-code"
+    "code_repo_path": "C:/Users/you/robotics/team-12345-robot-code"
 }
 ```
 
-`code_repo_path` is the folder of your **robot code** repo from Step 2.
-Forward slashes work on Windows too. Keep the other lines as they are for now.
+`code_repo_path` is the folder of your **robot code** repo from Step 2. On a
+Mac or Linux, `~/robotics/team-12345-robot-code` works too. Forward slashes
+work on Windows. Keep the other lines as they are for now.
 
 ### Step 4: Start the helper
 
@@ -502,6 +509,7 @@ sequenceDiagram
     Hub-->>Helper: Your programs
     Helper->>Repo: Commit the open Blocks program + all Java<br/>as "LogGamepad: note - status"
     opt Push to GitHub is ticked
+        Helper->>GH: Get teammates' backups (git fetch + rebase)
         Helper->>GH: git push
     end
     Helper-->>Ext: Done
@@ -586,7 +594,9 @@ Driver Station as **Dec16_743pm Auto Blue**.
 ftc-control-hub-sync/
 ├── scripts/
 │   ├── local_helper.py     the helper (Python 3.10+, standard library only)
-│   └── hub_smoke.py        real-Hub test session
+│   ├── use_my_github_name.py  labels a student's backups with their GitHub name
+│   ├── hub_smoke.py        real-Hub test session
+│   └── *_video.py          record the tutorial, setup and real-Hub check videos
 ├── extension/              Manifest V3 popup for Chrome and Firefox
 ├── tests/                  pytest suite with a fake Hub (no Control Hub needed)
 ├── docs/                   reference, development notes, GitHub guide, screenshots, videos
