@@ -5,7 +5,9 @@ turns the fake Hub port on when the SSID matches the fake Hub's SSID and off
 for any other network. Set "wifi_fail": true in control.json to make it fail, and "wifi_delay_s" to make
 a switch take that long. Asking which network is
 joined now (nmcli -t -f active,ssid ..., netsh wlan show interfaces,
-networksetup -getairportnetwork) answers with control.json's "network".
+networksetup -getairportnetwork, ipconfig getsummary) answers with control.json's
+"network". "mac_hides" acts like macOS 15: networksetup says it is not
+associated, and "redacted" makes ipconfig hide the name too.
 """
 import json
 import os
@@ -51,11 +53,19 @@ def main() -> int:
         print("    Name                   : Wi-Fi")
         if network:
             print(f"    SSID                   : {network}")
-            print(f"    BSSID                  : 00:11:22:33:44:55")
+            print("    BSSID                  : 00:11:22:33:44:55")
         return 0
+    hides = ctrl.get("mac_hides", "")
     if tool == "networksetup" and args[:1] == ["-getairportnetwork"]:
-        print(f"Current Wi-Fi Network: {network}" if network
+        print(f"Current Wi-Fi Network: {network}" if network and not hides
               else "You are not associated with an AirPort network.")
+        return 0
+    if tool == "ipconfig" and args[:1] == ["getsummary"]:
+        print("<dictionary> {")
+        if network:
+            print("  BSSID : <redacted>")
+            print(f"  SSID : {'<redacted>' if hides == 'redacted' else network}")
+        print("}")
         return 0
     time.sleep(float(ctrl.get("wifi_delay_s", 0)))  # a real switch takes seconds
     if ctrl.get("wifi_fail"):
