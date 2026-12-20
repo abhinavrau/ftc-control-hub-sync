@@ -619,7 +619,7 @@ def test_typing_before_storage_loads_keeps_the_token(helper_on_47821, browser, e
     page.wait_for_timeout(1500)
     expect(page.locator("#tokenInput")).to_have_value(TOKEN)
     expect(page.locator("#noteInput")).to_have_value("Typed early")
-    expect(page.locator("#syncHint")).not_to_have_text("Paste the helper token under More options first.")
+    expect(page.locator("#syncHint")).not_to_have_text("Finish setup first.")
 
 
 # ---- first-run setup page -------------------------------------------------------------
@@ -747,7 +747,7 @@ def test_setup_page_waits_for_the_helper(browser, ext_id):
     page = browser.new_page()
     page.goto(f"chrome-extension://{ext_id}/onboarding.html")
     expect(page.locator("#offlineCard")).to_be_visible()
-    expect(page.locator("#startCmd")).to_contain_text("scripts/local_helper.py")
+    expect(page.locator("#startCmd")).to_contain_text("start-helper")
 
 
 def test_another_extension_paired_shows_how_to_pair(setup_helper_on_47821, browser, ext_id):

@@ -33,17 +33,22 @@ function show(id) {
 
 function isWindows() { return /Win/i.test(navigator.platform || navigator.userAgent); }
 
+function isMac() { return /Mac/i.test(navigator.platform || navigator.userAgent); }
+
 function fillStartSteps() {
   const steps = [
-    "If you ran Salsanator's setup script and said yes to starting the helper at login, log out and back in (or restart the laptop).",
-    isWindows()
-      ? "Otherwise open PowerShell in the Salsanator folder and run this (leave the window open):"
-      : "Otherwise open a terminal in the Salsanator folder and run this (leave the window open):",
+    "If you ran Salsanator's setup and said yes to starting the helper at login, log out and back in (or restart the laptop).",
+    isWindows() ? "Otherwise double-click start-helper.cmd in the Salsanator folder and leave its window open."
+      : isMac() ? "Otherwise double-click start-helper.command in the Salsanator folder and leave its window open."
+        : "Otherwise run this in a terminal in the Salsanator folder, and leave the window open:",
   ];
   $("startSteps").replaceChildren(...steps.map((t) => Object.assign(document.createElement("li"), { textContent: t })));
-  const py = isWindows() ? "py" : "python3";
-  $("startCmd").textContent = `${py} scripts/local_helper.py`;
-  $("pairCmd").textContent = `${py} scripts/local_helper.py --pair`;
+  const start = isWindows() ? "start-helper.cmd" : "bash start-helper.sh";
+  $("startCmd").textContent = start;
+  // Stop a helper that starts at login first (it has no window), then start one that pairs.
+  $("pairCmd").textContent = isWindows() ? `${start} --pair`
+    : isMac() ? "launchctl bootout gui/$(id -u)/org.ftc.controlhubsync.helper; bash start-helper.sh --pair"
+      : "systemctl --user stop ftc-control-hub-sync; bash start-helper.sh --pair";
 }
 
 function retryLater(ms = RETRY_MS) {
