@@ -62,14 +62,21 @@
   <!-- Getting an old version back: a version, the programs, one button. -->
   <section id="restorePanel" class="panel" role="tabpanel" aria-labelledby="tabRestore" hidden>
     <div class="quip">Come with me if you want your code.</div>
-    <div class="label-row">
-      <label for="commitSelect" class="field-label">Which backup?</label>
-      <button id="getTeamBtn" type="button" class="link" title="Download the backups your teammates pushed to GitHub">Get teammates' backups</button>
+    <button id="getTeamBtn" type="button" class="get-latest" title="Download the backups your teammates pushed to GitHub, so they show in the list below">
+      <span class="spinner" hidden></span><span id="getTeamLabel" class="label">Get latest changes from GitHub</span>
+    </button>
+    <div id="pullConfirm" class="confirm-row" hidden>
+      <div id="pullConfirmText"></div>
+      <div class="row">
+        <button id="pullGoBtn" type="button" class="danger">I have internet, go ahead</button>
+        <button id="pullCancelBtn" type="button">Cancel</button>
+      </div>
     </div>
+    <div id="pullMsg" class="hint" hidden></div>
+    <label for="commitSelect" class="field-label backup-pick">Which backup?</label>
     <select id="commitSelect">
       <option value="">Open this to load backups</option>
     </select>
-    <div id="pullMsg" class="hint" hidden></div>
     <div id="commitDetail" class="backup-card" aria-live="polite" hidden>
       <div class="backup-card-label">The note on this backup</div>
       <div id="commitNote" class="backup-note"></div>

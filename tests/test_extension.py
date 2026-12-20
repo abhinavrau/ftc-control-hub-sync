@@ -587,18 +587,31 @@ def test_get_teammates_backups_button(helper_on_47821, robot_repo, open_popup, t
             token: document.getElementById('tokenInput').value.length,
             syncHint: document.getElementById('syncHint').textContent})""")
         raise AssertionError(f"Get teammates' backups stayed disabled: {state}\n{log_text(page)}")
+    # Switch Wi-Fi automatically is off, so it warns first that the laptop needs internet.
     page.click("#getTeamBtn")
+    expect(page.locator("#pullConfirm")).to_contain_text("Switch Wi-Fi automatically is off")
+    expect(page.locator("#getTeamBtn")).to_be_disabled()
+    page.click("#pullCancelBtn")
+    expect(page.locator("#pullConfirm")).to_be_hidden()
+    expect(page.locator("#commitSelect option")).to_have_count(2)  # nothing fetched
+    page.click("#getTeamBtn")
+    page.click("#pullGoBtn")
     expect(page.locator("#pullMsg")).to_have_text("Got 1 new backup from GitHub.")
     expect(page.locator("#commitSelect option")).to_have_count(3)
     expect(page.locator("#commitSelect option").nth(1)).to_contain_text("by Teammate - Teammate changed notes.txt")
+    expect(page.locator("#getTeamBtn")).to_have_text("Get latest changes from GitHub")
     expect(page.locator("#getTeamBtn")).to_be_enabled()
 
+    # With Wi-Fi switching on, the helper handles the network, so no warning.
+    page.evaluate("document.getElementById('settingsDrawer').open = true")
+    page.check("#autoWifiCheck")
     page.click("#getTeamBtn")
     expect(page.locator("#pullMsg")).to_have_text("Up to date: no new backups on GitHub.")
+    expect(page.locator("#pullConfirm")).to_be_hidden()
 
     git(robot_repo, "remote", "set-url", "origin", str(tmp_path / "missing.git"))
     page.click("#getTeamBtn")
-    expect(page.locator("#pullMsg")).to_contain_text("Couldn't get teammates' backups:")
+    expect(page.locator("#pullMsg")).to_contain_text("Couldn't get the latest changes:")
 
 
 def test_typing_before_storage_loads_keeps_the_token(helper_on_47821, browser, ext_id):

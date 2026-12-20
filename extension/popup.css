@@ -378,6 +378,23 @@ summary { font-weight: 600; cursor: pointer; user-select: none; }
 }
 .confirm-row .row { margin-top: 8px; }
 
+/* Restore tab: getting teammates' backups is a real button, not a small link. */
+button.get-latest {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 9px 12px;
+  font-weight: 700;
+  border: 2px solid var(--charred);
+  border-radius: 10px;
+  background: var(--panel-bg);
+}
+button.get-latest::before { content: "\2B07\FE0F" / ""; }
+button.get-latest:hover:not(:disabled) { background: #FFF0CC; }
+.field-label.backup-pick { margin-top: 12px; }
+
 .details-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin: 10px 0; font-size: 12px; }
 .badge {
   display: inline-block;

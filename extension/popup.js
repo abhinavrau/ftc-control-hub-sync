@@ -44,6 +44,11 @@ const el = {
   commitStatus: $("commitStatus"),
   commitMeta: $("commitMeta"),
   getTeamBtn: $("getTeamBtn"),
+  getTeamLabel: $("getTeamLabel"),
+  pullConfirm: $("pullConfirm"),
+  pullConfirmText: $("pullConfirmText"),
+  pullGoBtn: $("pullGoBtn"),
+  pullCancelBtn: $("pullCancelBtn"),
   pullMsg: $("pullMsg"),
   noteInput: $("noteInput"),
   pushCheck: $("pushCheck"),
@@ -680,7 +685,7 @@ function updateControls() {
   el.restoreBtn.disabled = !el.commitSelect.value || picked === 0 || !prefix.ok ||
     opBusy || !tokenSet || !online || !el.restoreConfirm.hidden;
   el.restoreConfirmBtn.disabled = opBusy || !tokenSet || !online;
-  el.getTeamBtn.disabled = opBusy || !tokenSet || !online;
+  el.getTeamBtn.disabled = opBusy || !tokenSet || !online || !el.pullConfirm.hidden;
 }
 
 // ---------------------------------------------------------------- settings
@@ -809,16 +814,36 @@ async function loadCommits() {
   updateControls();
 }
 
-// "Get teammates' backups": fetch what other laptops pushed to GitHub, so the list has it.
+// "Get latest changes from GitHub": fetch what other laptops pushed, so the list has it.
 // Uses the same Wi-Fi switching as pushes when "Switch Wi-Fi automatically" is ticked.
+// Without it the laptop needs internet now, so say so first and let them confirm.
+function askGetLatest() {
+  el.pullMsg.hidden = true;
+  if (el.autoWifiCheck.checked) return getTeammatesBackups();
+  el.pullConfirmText.textContent = state.hubReachable
+    ? "You're on the robot's Wi-Fi, which has no internet, and Switch Wi-Fi automatically is off. " +
+      "Join your internet Wi-Fi first, or tick Switch Wi-Fi automatically under More options."
+    : "Switch Wi-Fi automatically is off, so this laptop must be on Wi-Fi with internet now " +
+      "(not the robot's). Tick it under More options to have Salsanator switch for you.";
+  el.pullConfirm.hidden = false;
+  updateControls();
+}
+
+function hidePullConfirm() {
+  el.pullConfirm.hidden = true;
+  updateControls();
+}
+
 async function getTeammatesBackups() {
+  el.pullConfirm.hidden = true;
   const autoWifi = el.autoWifiCheck.checked;
   state.running = "pull";
-  el.getTeamBtn.textContent = "Getting backups...";
+  el.getTeamLabel.textContent = "Getting latest changes...";
+  setSpinner(el.getTeamBtn, true);
   el.pullMsg.hidden = true;
   renderConnection();
   updateControls();
-  log("Getting teammates' backups from GitHub...");
+  log("Getting the latest changes from GitHub...");
   try {
     const res = await api("POST", "/pull", {
       hubSsid: el.hubSsidInput.value.trim(),
@@ -837,14 +862,15 @@ async function getTeammatesBackups() {
         why = "No internet. Join a Wi-Fi network with internet" +
           (autoWifi ? "" : ", or tick Switch Wi-Fi automatically under More options") + ". " + why;
       }
-      showMessage(el.pullMsg, `Couldn't get teammates' backups: ${why}`, "error");
-      log(`Get teammates' backups failed: ${why}`);
+      showMessage(el.pullMsg, `Couldn't get the latest changes: ${why}`, "error");
+      log(`Get latest changes failed: ${why}`);
     }
   } catch (_) {
     log("Could not reach the helper. Is it running?");
   } finally {
     state.running = null;
-    el.getTeamBtn.textContent = "Get teammates' backups";
+    el.getTeamLabel.textContent = "Get latest changes from GitHub";
+    setSpinner(el.getTeamBtn, false);
     updateControls();
     refreshStatus();
   }
@@ -1030,7 +1056,9 @@ for (const tab of [el.tabBackup, el.tabRestore]) {
 }
 
 el.commitSelect.addEventListener("change", onCommitPicked);
-el.getTeamBtn.addEventListener("click", getTeammatesBackups);
+el.getTeamBtn.addEventListener("click", askGetLatest);
+el.pullGoBtn.addEventListener("click", getTeammatesBackups);
+el.pullCancelBtn.addEventListener("click", hidePullConfirm);
 el.restorePrefixInput.addEventListener("input", () => { hideConfirm(); updateControls(); });
 el.keepNamesCheck.addEventListener("change", () => { hideConfirm(); updateControls(); });
 el.selectAllBtn.addEventListener("click", () => {

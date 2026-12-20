@@ -60,13 +60,13 @@ and when.
 3. Each student ticks **Push to GitHub after each backup** in the popup.
 
 Now any laptop can restore any backup that was pushed, even one made on
-another laptop. Click **Get teammates' backups** in **Get an old version
+another laptop. Click **Get latest changes from GitHub** in **Get an old version
 back** and the newest backups from every laptop show up in the list, each
 with **by** and the name of whoever made it. Every push also gets them first.
 
 ## Daily habits for a team
 
-* **Start of practice:** on internet Wi-Fi, click **Get teammates' backups**
+* **Start of practice:** on internet Wi-Fi, click **Get latest changes from GitHub**
   in the popup (on the **Get old code back** tab) so you have everyone's
   backups. With **Switch Wi-Fi automatically** ticked, it works from the
   Hub's Wi-Fi too.

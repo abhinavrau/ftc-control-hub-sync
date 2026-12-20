@@ -151,7 +151,7 @@ on the Hub as a **copy**, with the backup's date in front of its name, so you
 can test the old one next to the new one.
 
 1. In the popup, click the **Get old code back** tab. Want a backup a teammate
-   made on another laptop? Click **Get teammates' backups** first (see
+   made on another laptop? Click **Get latest changes from GitHub** first (see
    [working as a team](#rules-for-working-as-a-team)).
 2. Pick a backup by its date, who made it, and its note (the last 15 are
    listed), like `Sat, Dec 19, 10:34 AM by Maya Lee - MecanumTeleOp: Slowed
@@ -226,8 +226,8 @@ click **Commits** to see it.
 
 * **One Hub, many laptops is fine.** The Hub is the real copy of your code.
   Each laptop just saves snapshots of it.
-* **Get teammates' backups before you restore.** The restore list only shows
-  backups this laptop knows about. Click **Get teammates' backups** in **Get
+* **Get the latest changes before you restore.** The restore list only shows
+  backups this laptop knows about. Click **Get latest changes from GitHub** in **Get
   an old version back** to download the ones your teammates pushed from other
   laptops. It needs internet, so join a Wi-Fi network with internet first, or
   tick **Switch Wi-Fi automatically** and the helper hops over and back for you.
@@ -567,8 +567,8 @@ Two folded sections hold the settings you rarely need. Click one to open it. The
 | **Push to GitHub failed** | Your code is still saved on the laptop. Usually you're on the Hub's Wi-Fi, which has no internet. Get on internet Wi-Fi and run `git push` in the robot code folder. |
 | Push failed: **a teammate pushed a backup that changes the same lines** | Two laptops changed the same code. Your backup is safe on the laptop. A mentor runs `git pull --rebase` in the robot code folder, fixes the conflict, then `git push` ([how](docs/github.md#when-a-push-fails)). |
 | Push failed with **Authentication failed** or **could not read Username** | This laptop account isn't signed in to GitHub. Run the [setup](#step-2-run-the-setup) again, or `gh auth login`. |
-| **Couldn't get teammates' backups: No internet** | The laptop is on the Hub's Wi-Fi. Join internet Wi-Fi and click **Get teammates' backups** again, or tick **Switch Wi-Fi automatically** under More options. |
-| **Couldn't get teammates' backups** and **changes the same lines** | Your own unpushed backup and a teammate's changed the same code. Nothing changed on the laptop. Ask a mentor ([how](docs/github.md#when-a-push-fails)). |
+| **Couldn't get the latest changes: No internet** | The laptop is on the Hub's Wi-Fi. Join internet Wi-Fi and click **Get latest changes from GitHub** again, or tick **Switch Wi-Fi automatically** under More options. |
+| **Couldn't get the latest changes** and **changes the same lines** | Your own unpushed backup and a teammate's changed the same code. Nothing changed on the laptop. Ask a mentor ([how](docs/github.md#when-a-push-fails)). |
 | **Names already exist on the Hub** | A restore with that prefix was already done. Change the prefix under **Advanced**. |
 | **● Not saved** in the Blocks editor | Click the editor's **Save OpMode** button. A backup saves what's saved on the Hub. |
 | **Backing up: all Java** but you changed Blocks | Open your Blocks program in the Hub's Blocks editor, then reopen the popup. |
@@ -637,7 +637,7 @@ sequenceDiagram
     Hub-->>Helper: Your programs
     Helper->>Repo: Commit the open Blocks program + all Java<br/>as "LogGamepad: note - status"
     opt Push to GitHub is ticked
-        Helper->>GH: Get teammates' backups (git fetch + rebase)
+        Helper->>GH: Get latest changes (git fetch + rebase)
         Helper->>GH: git push
     end
     Helper-->>Ext: Done
