@@ -516,6 +516,9 @@ class Helper:
         self._busy_kind: str | None = None
         self._last_op: dict | None = None
         self._state_lock = threading.Lock()
+        # What a running operation will do and where it is, for the popup's live status.
+        self._plan: list[str] = []
+        self._step: str | None = None
         self._log = log or (lambda msg: print(msg, file=sys.stderr, flush=True))
 
     # ---- plumbing -------------------------------------------------------
@@ -569,8 +572,29 @@ class Helper:
             if record_result:
                 self._record(kind, record)
         finally:
+            with self._state_lock:
+                self._plan, self._step = [], None
             self._busy_kind = None
             self.lock.release()
+
+    # Step names the popup shows while an operation runs (see STEP_TEXT in popup.js).
+    def plan(self, steps: list[str]) -> None:
+        with self._state_lock:
+            self._plan, self._step = list(steps), None
+
+    def step(self, name: str) -> None:
+        """Mark a step as running. A step that wasn't planned goes right after the current one."""
+        with self._state_lock:
+            if name not in self._plan:
+                at = self._plan.index(self._step) + 1 if self._step in self._plan else 0
+                self._plan.insert(at, name)
+            self._step = name
+
+    def progress(self) -> dict | None:
+        with self._state_lock:
+            if not self._plan or self._busy_kind in (None, "hub-status"):
+                return None
+            return {"kind": self._busy_kind, "steps": list(self._plan), "step": self._step}
 
     def _record(self, kind: str, result: dict) -> None:
         with self._state_lock:
@@ -616,6 +640,7 @@ class Helper:
             raise HelperError(502, "hub_unreachable",
                               "The Hub is not reachable and no Hub Wi-Fi name is set, so the helper "
                               "cannot switch to it.")
+        self.step("joining_robot_wifi")
         ok, detail = self.switch_wifi(hub_ssid)
         if not ok:
             raise HelperError(502, "hub_unreachable", f"Could not switch Wi-Fi to '{hub_ssid}': {detail}")
@@ -660,6 +685,7 @@ class Helper:
             "busy": self.lock.locked() and self._busy_kind != "hub-status",
             "tokenConfigured": True,
             "lastOperation": last,
+            "progress": self.progress(),
         }
 
     def commits(self) -> dict:
@@ -737,7 +763,11 @@ class Helper:
 
         with self.operation("sync") as record:
             self.log(f"Sync started: {note} - {status}")
+            push_steps = (["joining_internet_wifi", "pushing", "back_to_robot_wifi"]
+                          if auto_wifi and internet_ssid else ["pushing"])
+            self.plan(["copying", "saving"] + (push_steps if push else []))
             self.ensure_hub(auto_wifi, hub_ssid)
+            self.step("copying")
             self.connect_adb()
             self.backups.mkdir(parents=True, exist_ok=True)
             ts = make_timestamp()
@@ -761,6 +791,7 @@ class Helper:
                             404, "program_not_found",
                             "Not on the Hub: " + ", ".join(missing)
                             + ". Save it in the Blocks editor first. Nothing was committed.")
+                self.step("saving")
                 files = self._mirror_into_repo(dest, programs)
                 committed, commit_hash, message = self._commit(f"{note} - {status}")
                 pushed, push_error = False, None
@@ -856,6 +887,7 @@ class Helper:
         with self._internet_wifi(auto_wifi, hub_ssid, internet_ssid) as wifi_error:
             if wifi_error:
                 return False, wifi_error
+            self.step("pushing")
             no_prompt = {"GIT_TERMINAL_PROMPT": "0"}
             caught_up, why, _ = self._catch_up_with_origin(branch, no_prompt)
             if not caught_up:
@@ -912,6 +944,7 @@ class Helper:
         switched = False
         try:
             if auto_wifi and internet_ssid:
+                self.step("joining_internet_wifi")
                 ok, detail = self.switch_wifi(internet_ssid)
                 switched = True
                 if not ok:
@@ -921,6 +954,7 @@ class Helper:
             yield None
         finally:
             if switched and hub_ssid:
+                self.step("back_to_robot_wifi")
                 self.switch_wifi(hub_ssid)
 
     def _current_branch(self) -> str | None:
@@ -933,6 +967,8 @@ class Helper:
         hub_ssid = self._req_str(body, "hubSsid", self.cfg["hub_ssid"])
         internet_ssid = self._req_str(body, "internetSsid", self.cfg["internet_ssid"])
         with self.operation("pull") as record:
+            self.plan(["joining_internet_wifi", "getting_changes", "back_to_robot_wifi"]
+                      if auto_wifi and internet_ssid else ["getting_changes"])
             branch = self._current_branch()
             if not branch:
                 raise HelperError(409, "pull_failed",
@@ -948,6 +984,7 @@ class Helper:
             with self._internet_wifi(auto_wifi, hub_ssid, internet_ssid) as wifi_error:
                 if wifi_error:
                     raise HelperError(502, "pull_failed", wifi_error)
+                self.step("getting_changes")
                 ok, why, fetched = self._catch_up_with_origin(branch, {"GIT_TERMINAL_PROMPT": "0"})
             if not ok:
                 raise HelperError(502, "pull_failed", why)

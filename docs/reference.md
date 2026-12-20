@@ -58,7 +58,7 @@ the setup calls described above.
 
 | Endpoint | Does |
 | --- | --- |
-| `GET /status` | Helper online, Hub reachable, busy, and the last operation's result. `setupNeeded` (and `setupProblem`) in setup mode; `pairing` when started with `--pair`. |
+| `GET /status` | Helper online, Hub reachable, busy, and the last operation's result. `setupNeeded` (and `setupProblem`) in setup mode; `pairing` when started with `--pair`. `progress` while a sync, pull or restore runs: `{"kind", "steps", "step"}`, where `steps` is the plan (`joining_robot_wifi`, `copying`, `saving`, `joining_internet_wifi`, `getting_changes`, `pushing`, `back_to_robot_wifi`) and `step` the one running now; otherwise `null`. The popup shows these as live steps when the plan switches Wi-Fi. |
 | `GET /setup` | What the setup page shows: Git repos found on this laptop (`path`, `name`, `remote`, `robot` when it looks like robot code), whether Git and adb are installed, Git's `user.name`, the Wi-Fi network joined now (`wifiNow`), and the saved Wi-Fi and push choices. Open in setup mode or `--pair`; otherwise needs the token. |
 | `POST /setup` | `{"codeRepoPath"}` or `{"cloneUrl": "https://github.com/OWNER/REPO"}` (cloned next to this tool), plus optional `hubSsid`, `internetSsid`, `autoWifi`, `autoPush`. Writes the config and returns `{"token", "codeRepoPath"}`. Open in setup mode or `--pair`; otherwise needs the token. |
 | `POST /pair` | `{"token"}` for the pinned extension origin only; `403 not_paired` otherwise. |

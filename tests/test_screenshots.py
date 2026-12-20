@@ -129,3 +129,24 @@ def test_retake_setup_page_picture(setup_helper_on_47821, hub, browser, ext_id, 
         n.textContent = n.textContent.replace(prefix, '~/robotics'); }""", str(home))
     page.fill("#internetSsidInput", "SchoolWiFi")
     shoot(page, "setup-page.png")
+
+
+def test_retake_wifi_steps_picture(helper_on_47821, hub, robot_repo, open_popup):  # noqa: F811
+    helper_on_47821()
+    hub.set(wifi_delay_s=4)
+    page = open_popup()
+    page.set_viewport_size({"width": 340, "height": 600})
+    set_token(page)
+    page.check("#autoWifiCheck")
+    page.fill("#hubSsidInput", "FTC-12345-RC")
+    page.fill("#internetSsidInput", "SchoolWiFi")
+    page.click("#settingsDrawer summary")  # fold More options away again
+    page.click("#tabRestore")
+    hub.set(hub_ssid="FTC-12345-RC")
+    page.click("#getTeamBtn")
+    expect(page.locator("#pullSteps li.now")).to_have_text("Switching to Internet Wi-Fi...", timeout=5000)
+    page.wait_for_timeout(300)
+    bottom = page.locator("#pullSteps").bounding_box()
+    width = page.evaluate("document.documentElement.scrollWidth")
+    page.screenshot(path=str(IMAGES / "popup-wifi-steps.png"), scale="device",
+                    clip={"x": 0, "y": 0, "width": width, "height": bottom["y"] + bottom["height"] + 12})

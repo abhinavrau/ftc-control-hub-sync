@@ -440,3 +440,29 @@ button.get-latest:hover:not(:disabled) { background: #FFF0CC; }
 .chip input[value="tested on bot"] + span::before { content: "\2705\FE0F" / ""; }
 .chip input[value="compiles only"] + span::before { content: "\1F937" / ""; }
 .chip input[value="untested draft"] + span::before { content: "\1F6A7" / ""; }
+
+/* ---------- live steps while the laptop hops between Wi-Fi networks */
+.wifi-steps {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--panel-bg);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+.steps-head { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+.wifi-steps ol { list-style: none; margin: 0; padding: 0; }
+.wifi-steps li { margin: 2px 0; }
+.wifi-steps li::before { display: inline-block; width: 18px; }
+.wifi-steps li.done::before { content: "\2713" / ""; color: var(--success); font-weight: 800; }
+.wifi-steps li.now { font-weight: 700; }
+.wifi-steps li.now::before { content: "\25CF" / ""; color: var(--taco-shell); animation: steps-blink 1s ease-in-out infinite; }
+.wifi-steps li.todo { color: var(--muted); }
+.wifi-steps li.todo::before { content: "\25CB" / ""; }
+.wifi-steps li.failed { color: var(--danger); font-weight: 700; }
+.wifi-steps li.failed::before { content: "\2717" / ""; }
+@keyframes steps-blink { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .wifi-steps li.now::before { animation: none; } }
+.steps-note { margin-top: 6px; color: #6B4300; }
+.steps-why { margin-top: 6px; padding: 6px 8px; border-radius: 6px; background: #FFF0CC; }

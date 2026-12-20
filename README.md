@@ -250,15 +250,24 @@ seeing what changed between two backups, and adding a second laptop.
 ### Optional: let the helper switch Wi-Fi for you
 
 If you tick **Switch Wi-Fi automatically** under More options and fill in both
-Wi-Fi names, the helper hops to internet Wi-Fi to push (or to get teammates'
-backups), then comes back:
+Wi-Fi names, the helper hops to internet Wi-Fi to push (or to get the latest changes from
+GitHub), then comes back:
 
 <p align="center">
   <img src="docs/diagrams/wifi-switch.svg" alt="Switch Wi-Fi automatically, in 4 steps: 1 on robot Wi-Fi, copy code off the Hub. 2 Save the backup, no network needed. 3 On internet Wi-Fi, push to GitHub. 4 Back to robot Wi-Fi, ready for the next backup." width="100%">
 </p>
 
+While it's away, the popup shows each step as it happens, and says the robot is
+disconnected for a moment, which is normal. It takes about half a minute. The
+first time, it also explains why the Wi-Fi switches.
+
+<p align="center">
+  <img src="docs/images/popup-wifi-steps.png" alt="The popup while getting the latest changes: Switching to Internet Wi-Fi is running, Getting changes from GitHub and Going back to Robot Wi-Fi are next, with a note that the robot is disconnected for a moment and the first-time note on why the Wi-Fi switches" width="340">
+</p>
+
 Join both networks once by hand first, so the laptop remembers their
-passwords. Wi-Fi switching is off by default.
+passwords. Wi-Fi switching is off by default. With it off, **Get latest changes
+from GitHub** first reminds you that the laptop needs internet.
 
 ---
 
