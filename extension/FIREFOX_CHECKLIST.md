@@ -11,9 +11,15 @@ against a throwaway robot repo, and a Hub (or the laptop on the Hub's Wi-Fi).
 2. `about:addons` > the extension > **Permissions**: access to
    `127.0.0.1:47821` and `192.168.43.1:8080` is granted. If the Hub one is
    off, turn it on (Firefox may leave it to you).
-3. Open the popup. The light says **Connected to robot**, and the one-time
-   setup message shows with **More options** expanded.
-4. Paste the token. The warning goes away. Close and reopen: the token is still there.
+3. Start the helper with no `helper_token` in `config.local.json` (or no file
+   at all). Open the popup: it shows **Let's get you set up** and opens the
+   **Set up Salsanator** tab by itself. The robot repo is listed, Git and adb
+   show as installed, and the current Wi-Fi name is shown.
+4. Click **Finish setup**: **Mission complete.** `config.local.json` now has a
+   token and `allowed_origins` holding this add-on's `moz-extension://` origin
+   (this checks Firefox sends `Origin` on POST). Reopen the popup: no setup
+   card, and the token is filled in under **More options**. Clear it there,
+   close and reopen: the popup gets it back from the helper by itself.
 5. Open a Blocks program in the Hub's Blocks editor. The popup says "Backing
    up: <program> + all Java". Move a block without saving: an orange
    "Not saved" label shows by the editor's Save button and the popup warns.

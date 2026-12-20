@@ -151,7 +151,7 @@ on the Hub as a **copy**, with the backup's date in front of its name, so you
 can test the old one next to the new one.
 
 1. In the popup, click the **Get old code back** tab. Want a backup a teammate
-   made on another laptop? Click **Get teammates' backups** first (see
+   made on another laptop? Click **Get latest changes from GitHub** first (see
    [working as a team](#rules-for-working-as-a-team)).
 2. Pick a backup by its date, who made it, and its note (the last 15 are
    listed), like `Sat, Dec 19, 10:34 AM by Maya Lee - MecanumTeleOp: Slowed
@@ -226,8 +226,8 @@ click **Commits** to see it.
 
 * **One Hub, many laptops is fine.** The Hub is the real copy of your code.
   Each laptop just saves snapshots of it.
-* **Get teammates' backups before you restore.** The restore list only shows
-  backups this laptop knows about. Click **Get teammates' backups** in **Get
+* **Get the latest changes before you restore.** The restore list only shows
+  backups this laptop knows about. Click **Get latest changes from GitHub** in **Get
   an old version back** to download the ones your teammates pushed from other
   laptops. It needs internet, so join a Wi-Fi network with internet first, or
   tick **Switch Wi-Fi automatically** and the helper hops over and back for you.
@@ -317,10 +317,10 @@ Answer its questions. It goes like this:
 3. **Asks which repo holds your team's robot code**, from a list of the repos
    you can reach, and downloads it next to this tool. Pick **local** if your
    team doesn't use GitHub.
-4. **Writes `config.local.json`** with a new secret token. Nobody has to edit it.
+4. **Writes `config.local.json`** with your robot code folder. Nobody has to edit it.
 5. **Asks to start the helper now and every time you log in**, so you never
    see **Helper not running**. Say no if you'd rather start it yourself.
-6. **Copies the token** and shows the folder for the extension.
+6. **Shows the folder for the extension**, for Step 3.
 
 Run it again any time. It keeps what's already set up and fixes what isn't.
 
@@ -336,7 +336,7 @@ an extension.
 2. Turn on **Developer mode** (top right).
 3. Click **Load unpacked** and pick the `extension` folder inside
    `robotics/ftc-control-hub-sync` (setup printed the full path).
-4. Click the puzzle-piece icon and **pin** FTC Control Hub Sync.
+4. Click the puzzle-piece icon and **pin** Salsanator.
 
 </details>
 
@@ -352,10 +352,26 @@ Mozilla, which hasn't been done yet.
 
 </details>
 
-Then join the Hub's Wi-Fi, open the Hub's page (`http://192.168.43.1:8080`),
-and click the extension's icon. **More options** is already open: paste the
-token (setup copied it for you) into **Helper token**. The light at the top
-turns green and says **Connected to robot**.
+Then click Salsanator's icon. The first time, a **Set up Salsanator** page
+opens and asks three things:
+
+1. **Where is your team's robot code?** The folder setup picked is already
+   chosen. The page also lists other Git repos it finds on this laptop,
+   robot-looking ones first, and lets you type a folder or paste a GitHub link
+   to download one. It checks that Git and adb are installed and that Git
+   knows your name.
+2. **Which Wi-Fi networks do you use?** If you're on the robot's Wi-Fi right
+   now, it's filled in for you.
+3. **Send backups to GitHub?**
+
+<p align="center">
+  <img src="docs/images/setup-page.png" alt="The Set up Salsanator page: the team's robot code repo found and picked, the robot Wi-Fi filled in from the network the laptop is on, and Send backups to GitHub ticked" width="480">
+</p>
+
+Click **Finish setup**. The helper makes the secret token and the extension
+keeps it, so there's nothing to copy or paste. To change the robot code folder
+later, open **More options** and click **Change robot code folder or redo
+setup**.
 
 🎉 You're set up. Now [back up in 4 steps](#-back-up-in-4-steps).
 
@@ -363,9 +379,8 @@ turns green and says **Connected to robot**.
 <summary><b>Set it up by hand instead</b></summary>
 
 The [setup video](https://github.com/user-attachments/assets/952b8cfc-c8de-4bbe-8203-848c4d007f91)
-shows these steps on a Mac. Its last step looks like this:
-
-<img src="docs/videos/preview-setup.gif" alt="Clip from the setup video: clicking the extension's icon on the Hub's page, pasting the token, the light turning green with Connected to robot, and ticking Push to GitHub" width="100%">
+shows these steps on a Mac, from before the setup page existed: skip its
+"Make your config file" and "Paste the token" parts.
 
 #### 1. Install Python, Git, adb and gh (mentor, once per laptop)
 
@@ -461,45 +476,16 @@ git config --global user.email "you@example.com"
 
 </details>
 
-#### 3. Make your config file
-
-In the `ftc-control-hub-sync` folder, copy the example config:
-
-```bash
-cp config.local.example.json config.local.json      # macOS / Fedora
-copy config.local.example.json config.local.json    # Windows
-```
-
-Make a secret **token**. This is a password the extension and the helper share,
-so random websites can't talk to your helper:
-
-```bash
-python3 -c "import secrets; print(secrets.token_hex(16))"
-```
-
-Open `config.local.json` in any text editor and fill in two things:
-
-```json
-{
-    "helper_token": "paste-the-token-you-just-made",
-    "code_repo_path": "C:/Users/you/robotics/team-12345-robot-code"
-}
-```
-
-`code_repo_path` is the folder of your **robot code** repo from part 2. On a
-Mac or Linux, `~/robotics/team-12345-robot-code` works too. Forward slashes
-work on Windows. Keep the other lines as they are for now.
-
-#### 4. Start the helper
+#### 3. Start the helper
 
 In the `ftc-control-hub-sync` folder, double-click **start-helper.cmd**
 (Windows) or **start-helper.command** (macOS). On Fedora, run
 `bash start-helper.sh` in a terminal.
 
-Leave its window open while you work. If something's wrong with the config,
-the helper tells you what and stops.
+Leave its window open while you work. There's no config file to write: the
+first time, the helper says **Not set up yet** and waits for the extension.
 
-#### 5. Add the browser extension
+#### 4. Add the browser extension
 
 <details open>
 <summary><b>Chrome or Edge</b></summary>
@@ -523,12 +509,11 @@ Mozilla, which hasn't been done yet.
 
 </details>
 
-#### 6. Paste the token
+#### 5. Finish setup in the browser
 
-Join the Hub's Wi-Fi and open the Hub's page (`http://192.168.43.1:8080`).
-Click the extension's icon. The first time, **More options** is already open:
-paste the **same token** from part 3 into **Helper token**. The light at the
-top turns green and says **Connected to robot**.
+Click Salsanator's icon and answer the three questions on the **Set up
+Salsanator** page, as in [Step 3](#step-3-add-the-browser-extension) above.
+Pick the robot code repo from part 2.
 
 </details>
 
@@ -558,7 +543,8 @@ Two folded sections hold the settings you rarely need. Click one to open it. The
 
 | Setting | What it does |
 | --- | --- |
-| **Helper token** | The password the popup uses to talk to the helper. Paste the `helper_token` value from `config.local.json` once ([Step 6](#step-6-paste-the-token)). **Show** lets you check it. |
+| **Change robot code folder or redo setup** | Opens the setup page again ([Setup Step 3](#step-3-add-the-browser-extension)). |
+| **Helper token** | The password the popup uses to talk to the helper. Setup fills it in; you only type it if you wrote `config.local.json` by hand. **Show** lets you check it. |
 | **Push to GitHub after each backup** | Also sends every backup to your team's GitHub, so the heat level can reach Ghost Pepper ([how](#-back-up-to-github-and-work-as-a-team)). |
 | **Switch Wi-Fi automatically** | Lets the helper join the Hub's Wi-Fi to back up and the internet Wi-Fi to push, then switch back. Fill in **Robot Wi-Fi** (the Hub's network, like `FTC-12345-RC`) and **Internet Wi-Fi** (your school or home network) ([more](#optional-let-the-helper-switch-wi-fi-for-you)). |
 | **Helper / Hub badges** | Whether the helper is running on this laptop and whether it can reach the Hub. |
@@ -570,8 +556,9 @@ Two folded sections hold the settings you rarely need. Click one to open it. The
 | You see | Try this |
 | --- | --- |
 | **Helper not running** | Run the [setup](#step-2-run-the-setup) again and say yes to starting the helper at login, or start it yourself: double-click **start-helper.cmd** (Windows) or **start-helper.command** (macOS) in the tool's folder, or run `bash start-helper.sh` (Fedora). |
-| **One-time setup: paste your team's helper token** | Paste the token under **More options** ([Setup Step 3](#step-3-add-the-browser-extension)). To see it again, run the setup again: it copies it. |
-| **Token mismatch** | The token under **More options** doesn't match `helper_token` in `config.local.json`. Copy it again. |
+| **Let's get you set up** | Click **Start setup** and answer the three questions ([Setup Step 3](#step-3-add-the-browser-extension)). |
+| **Pair this browser** | The helper was set up with a different copy of the extension (another browser, or the `extension` folder moved). Click **Start setup**: the page shows the command that pairs this one. |
+| **Wrong helper token** | The token under **More options** doesn't match `helper_token` in `config.local.json`. Click **Change robot code folder or redo setup** there. |
 | **Robot not connected** | Join the Hub's Wi-Fi, and make sure the Hub is powered on. |
 | **reports it as not ready** or **device offline** | The laptop's link to the Hub went stale (the Wi-Fi dropped or the Hub restarted). Turn the Hub off and on, rejoin its Wi-Fi, and sync again. |
 | **Already backed up. Nothing changed since last time.** | Nothing changed since your last backup, so there's nothing new to save. That's fine. |
@@ -580,8 +567,8 @@ Two folded sections hold the settings you rarely need. Click one to open it. The
 | **Push to GitHub failed** | Your code is still saved on the laptop. Usually you're on the Hub's Wi-Fi, which has no internet. Get on internet Wi-Fi and run `git push` in the robot code folder. |
 | Push failed: **a teammate pushed a backup that changes the same lines** | Two laptops changed the same code. Your backup is safe on the laptop. A mentor runs `git pull --rebase` in the robot code folder, fixes the conflict, then `git push` ([how](docs/github.md#when-a-push-fails)). |
 | Push failed with **Authentication failed** or **could not read Username** | This laptop account isn't signed in to GitHub. Run the [setup](#step-2-run-the-setup) again, or `gh auth login`. |
-| **Couldn't get teammates' backups: No internet** | The laptop is on the Hub's Wi-Fi. Join internet Wi-Fi and click **Get teammates' backups** again, or tick **Switch Wi-Fi automatically** under More options. |
-| **Couldn't get teammates' backups** and **changes the same lines** | Your own unpushed backup and a teammate's changed the same code. Nothing changed on the laptop. Ask a mentor ([how](docs/github.md#when-a-push-fails)). |
+| **Couldn't get the latest changes: No internet** | The laptop is on the Hub's Wi-Fi. Join internet Wi-Fi and click **Get latest changes from GitHub** again, or tick **Switch Wi-Fi automatically** under More options. |
+| **Couldn't get the latest changes** and **changes the same lines** | Your own unpushed backup and a teammate's changed the same code. Nothing changed on the laptop. Ask a mentor ([how](docs/github.md#when-a-push-fails)). |
 | **Names already exist on the Hub** | A restore with that prefix was already done. Change the prefix under **Advanced**. |
 | **● Not saved** in the Blocks editor | Click the editor's **Save OpMode** button. A backup saves what's saved on the Hub. |
 | **Backing up: all Java** but you changed Blocks | Open your Blocks program in the Hub's Blocks editor, then reopen the popup. |
@@ -650,7 +637,7 @@ sequenceDiagram
     Hub-->>Helper: Your programs
     Helper->>Repo: Commit the open Blocks program + all Java<br/>as "LogGamepad: note - status"
     opt Push to GitHub is ticked
-        Helper->>GH: Get teammates' backups (git fetch + rebase)
+        Helper->>GH: Get latest changes (git fetch + rebase)
         Helper->>GH: git push
     end
     Helper-->>Ext: Done

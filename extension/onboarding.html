@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Set up Salsanator</title>
+  <link rel="stylesheet" href="popup.css">
+  <link rel="stylesheet" href="onboarding.css">
+</head>
+<body class="onboarding">
+  <main>
+    <header class="ob-head">
+      <img src="icons/logo.svg" alt="" width="56" height="56">
+      <div>
+        <h1>Set up Salsanator</h1>
+        <p class="ob-sub">Three questions, about a minute. You only do this once.</p>
+      </div>
+    </header>
+
+    <!-- The helper isn't answering: say how to start it, and keep checking. -->
+    <section id="offlineCard" class="ob-card" hidden>
+      <h2>Start the helper first</h2>
+      <p>Salsanator has a small helper program that runs on this laptop. It isn't running yet.</p>
+      <ol id="startSteps" class="ob-steps"></ol>
+      <div class="row">
+        <code id="startCmd" class="cmd"></code>
+        <button id="copyCmdBtn" type="button" class="small">Copy</button>
+      </div>
+      <p class="muted ob-wait"><span class="spinner"></span> Waiting for the helper... this page moves on by itself.</p>
+    </section>
+
+    <!-- A different copy of the extension is paired already. -->
+    <section id="notPairedCard" class="ob-card" hidden>
+      <h2>Pair this browser</h2>
+      <p>The helper is already set up with another copy of the extension (maybe a different
+        browser, or the extension was loaded from a new folder). To pair this one, close the
+        helper's window if it has one, open a terminal in the Salsanator folder, run this, and
+        come back to this page. Next time you log in, the helper starts as usual.</p>
+      <div class="row"><code class="cmd" id="pairCmd"></code></div>
+      <p class="muted ob-wait"><span class="spinner"></span> Checking again every few seconds...</p>
+    </section>
+
+    <form id="setupForm" hidden>
+      <section class="ob-card">
+        <h2><span class="num">1</span> Where is your team's robot code?</h2>
+        <p class="muted">The Git repo your team backs up to (not this tool's own folder).
+          Pick one we found on this laptop, or tell us where it is.</p>
+        <div id="repoList" class="repo-list" role="radiogroup" aria-label="Robot code folder"></div>
+        <label class="choice"><input type="radio" name="repo" value="__path"> Another folder on this laptop</label>
+        <input type="text" id="repoPathInput" class="indent" placeholder="e.g., C:\Users\maya\robotics\team-robot-code" spellcheck="false" hidden>
+        <label class="choice"><input type="radio" name="repo" value="__clone"> Download it from GitHub</label>
+        <div id="cloneBox" class="indent" hidden>
+          <input type="text" id="cloneUrlInput" placeholder="https://github.com/your-team/robot-code" spellcheck="false">
+          <div class="muted small-text">It goes next to this tool: <span id="cloneParent"></span></div>
+        </div>
+        <ul id="checks" class="checks"></ul>
+      </section>
+
+      <section class="ob-card">
+        <h2><span class="num">2</span> Which Wi-Fi networks do you use?</h2>
+        <p class="muted">Your laptop talks to the robot over the robot's own Wi-Fi, and to GitHub over
+          the internet. Salsanator can hop between them for you.</p>
+        <div class="wifi-now" id="wifiNow" hidden>You're on <strong id="wifiNowName"></strong> right now.</div>
+        <label for="hubSsidInput" class="field-label">Robot Wi-Fi</label>
+        <div class="row">
+          <input type="text" id="hubSsidInput" placeholder="e.g., FTC-12345-RC" spellcheck="false">
+          <button type="button" id="useHubNowBtn" class="small" hidden>Use this one</button>
+        </div>
+        <label for="internetSsidInput" class="field-label">Internet Wi-Fi</label>
+        <div class="row">
+          <input type="text" id="internetSsidInput" placeholder="e.g., SchoolWiFi" spellcheck="false">
+          <button type="button" id="useNetNowBtn" class="small" hidden>Use this one</button>
+        </div>
+        <label class="check"><input type="checkbox" id="autoWifiCheck"> Switch Wi-Fi for me when I back up or get teammates' code</label>
+        <div class="muted small-text">Leave a name blank if you don't know it yet; you can fill it in later under More options.</div>
+      </section>
+
+      <section class="ob-card">
+        <h2><span class="num">3</span> Send backups to GitHub?</h2>
+        <label class="check"><input type="checkbox" id="pushCheck"> Yes, push each backup to GitHub so teammates get it</label>
+        <div id="pushHelp" class="muted small-text">Your backups always stay on this laptop too.</div>
+      </section>
+
+      <div id="setupError" class="result result-error" hidden></div>
+      <button id="finishBtn" type="submit" class="primary big">
+        <span class="spinner" hidden></span><span class="label">Finish setup</span>
+      </button>
+    </form>
+
+    <section id="doneCard" class="ob-card done" hidden>
+      <h2>Mission complete.</h2>
+      <p id="doneText">You're set up.</p>
+      <p><strong>Next:</strong> click the puzzle-piece button at the top right of your browser and pin
+        <strong>Salsanator</strong>, so its button is always there. Then join the robot's Wi-Fi, open
+        the Blocks editor, and click the Salsanator button to back up.</p>
+      <button id="closeBtn" type="button" class="primary">Close this tab</button>
+    </section>
+  </main>
+  <script src="onboarding.js"></script>
+</body>
+</html>

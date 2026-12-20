@@ -21,7 +21,12 @@ const el = {
   helperBadge: $("helperBadge"),
   hubBadge: $("hubBadge"),
   openHubBtn: $("openHubBtn"),
-  tokenWarning: $("tokenWarning"),
+  setupCard: $("setupCard"),
+  setupTitle: $("setupTitle"),
+  setupText: $("setupText"),
+  startSetupBtn: $("startSetupBtn"),
+  changeSetupBtn: $("changeSetupBtn"),
+  mainUi: $("mainUi"),
   settingsDrawer: $("settingsDrawer"),
   tokenInput: $("tokenInput"),
   tokenShowBtn: $("tokenShowBtn"),
@@ -39,6 +44,11 @@ const el = {
   commitStatus: $("commitStatus"),
   commitMeta: $("commitMeta"),
   getTeamBtn: $("getTeamBtn"),
+  getTeamLabel: $("getTeamLabel"),
+  pullConfirm: $("pullConfirm"),
+  pullConfirmText: $("pullConfirmText"),
+  pullGoBtn: $("pullGoBtn"),
+  pullCancelBtn: $("pullCancelBtn"),
   pullMsg: $("pullMsg"),
   noteInput: $("noteInput"),
   pushCheck: $("pushCheck"),
@@ -77,6 +87,10 @@ const state = {
   helperOnline: null,   // null until the first /status answer
   hubReachable: false,
   helperBusy: false,
+  setupNeeded: false,   // the helper has no config yet: the setup page fills it in
+  notPaired: false,     // the helper is set up for a different copy of the extension
+  pairTried: false,
+  autoOpened: true,     // storage says whether the setup page was ever opened for the student
   running: null,        // "sync" | "restore" while this popup waits for its own request
   recovering: null,     // {kind, startedAt}: an operation started before the popup last closed
   commitFiles: [],      // [{path, kind}] for the picked commit
@@ -172,6 +186,7 @@ function renderConnection() {
   let kind;
   if (state.helperOnline === null) { text = "Checking..."; kind = "wait"; }
   else if (!state.helperOnline) { text = "Helper not running"; kind = "bad"; }
+  else if (state.setupNeeded || state.notPaired || !state.token) { text = "Not set up"; kind = "wait"; }
   else if (state.helperBusy || state.running) { text = "Working..."; kind = "wait"; }
   else if (!state.hubReachable) { text = "Robot not connected"; kind = "bad"; }
   else { text = "Connected to robot"; kind = "ok"; }
@@ -235,6 +250,36 @@ function parseHelperTime(ts) {
 }
 
 async function api(method, path, body, timeoutMs) {
+  const r = await rawApi(method, path, body, timeoutMs);
+  // A wrong or missing token never ran anything, so after fetching the right one from
+  // the helper (it gives it only to the extension it was set up with), ask again once.
+  if (r.status === 401 && method === "POST" && await tryPair(true)) {
+    return rawApi(method, path, body, timeoutMs);
+  }
+  return r;
+}
+
+// Get the token from the helper, which hands it only to the copy of the extension
+// that did the setup. Saves typing it after a reinstall or cleared browser data.
+async function tryPair(force = false) {
+  if (state.pairTried && !force) return false;
+  state.pairTried = true;
+  let r;
+  try { r = await rawApi("POST", "/pair", {}, STATUS_TIMEOUT_MS); } catch (_) { return false; }
+  if (r.status === 403 && r.data.code === "not_paired") state.notPaired = true;
+  if (!r.ok || !r.data.token || r.data.token === state.token) return false;
+  state.token = r.data.token;
+  el.tokenInput.value = state.token;
+  await storage.set({ helperToken: state.token });
+  log("Paired with the helper.");
+  return true;
+}
+
+function openSetup() {
+  ext.tabs.create({ url: ext.runtime.getURL("onboarding.html") });
+}
+
+async function rawApi(method, path, body, timeoutMs) {
   const headers = {};
   if (method === "POST") {
     headers["Content-Type"] = "application/json";
@@ -262,7 +307,7 @@ async function api(method, path, body, timeoutMs) {
 function describeError(status, data) {
   const code = data.code;
   if (status === 401 || code === "unauthorized") {
-    return "Token mismatch: check Helper token under More options.";
+    return "Wrong helper token: fix it under More options, or redo setup from there.";
   }
   if (code === "name_collision") {
     const names = (data.collisions || []).join(", ") || "(see helper window)";
@@ -524,10 +569,15 @@ async function refreshStatus() {
   try {
     const r = await api("GET", "/status", undefined, STATUS_TIMEOUT_MS);
     if (r.ok) s = r.data;
+    // Online, but set up for a different copy of the extension.
+    else if (r.status === 403 && r.data.code === "not_paired") state.notPaired = true;
   } catch (_) { /* helper not running */ }
+  state.setupNeeded = !!(s && s.setupNeeded);
+  if (s && (s.setupNeeded || state.token)) state.notPaired = false;
+  if (s && !s.setupNeeded && !state.token) await tryPair();
   const wasOnline = state.helperOnline;
   const hubWas = state.hubReachable;
-  state.helperOnline = !!s;
+  state.helperOnline = !!s || state.notPaired;
   state.hubReachable = !!(s && s.hubReachable);
   state.helperBusy = !!(s && s.busy);
 
@@ -539,6 +589,12 @@ async function refreshStatus() {
   renderConnection();
   if (state.hubReachable && !hubWas) log("Target acquired: Control Hub.");
 
+  if (needsSetup() && !state.autoOpened) {
+    // The very first time, go straight to the setup page instead of making them find the button.
+    state.autoOpened = true;
+    await storage.set({ setupOpened: true });
+    openSetup();
+  }
   if (s && wasOnline === false && restoreTabOpen()) loadCommits();
   if (state.editor !== undefined && state.hubReachable && (!hubWas || wasOnline !== true)) refreshHubStatus();
   try {
@@ -575,18 +631,39 @@ function pickedFiles() {
   return [...el.fileList.querySelectorAll("input[type=checkbox]:checked")].map((c) => c.value);
 }
 
+function needsSetup() {
+  if (state.helperOnline === null) return false;
+  return state.setupNeeded || state.notPaired || !state.token;
+}
+
+function renderSetupCard() {
+  const show = needsSetup();
+  el.setupCard.hidden = !show;
+  el.mainUi.hidden = show;
+  if (!show) return;
+  let title = "Let's get you set up.";
+  let text = "About a minute: pick your robot code folder and Wi-Fi. No copying or pasting.";
+  if (state.notPaired) {
+    title = "Pair this browser.";
+    text = "The helper is already set up, but not with this browser. The setup page shows how to pair it.";
+  } else if (!state.helperOnline) {
+    text = "First, the helper program has to be running on this laptop. The setup page shows how to start it.";
+  }
+  el.setupTitle.textContent = title;
+  el.setupText.textContent = text;
+}
+
 function updateControls() {
+  renderSetupCard();
   const tokenSet = state.token.length > 0;
   const online = state.helperOnline === true;
   const opBusy = !!(state.running || state.recovering || state.helperBusy);
   const noteOk = el.noteInput.value.trim().length > 0;
 
-  el.tokenWarning.hidden = tokenSet;
-
-  el.syncBtn.disabled = !noteOk || opBusy || !tokenSet || !online;
+  el.syncBtn.disabled = !noteOk || opBusy || !tokenSet || !online || state.setupNeeded;
   let hint = "";
   if (state.helperOnline === false) hint = "Start the helper on this laptop: double-click start-helper in the tool's folder.";
-  else if (!tokenSet) hint = "Paste the helper token under More options first.";
+  else if (!tokenSet || state.setupNeeded) hint = "Finish setup first.";
   else if (state.running === "sync" || state.recovering?.kind === "sync") hint = "Backing up...";
   else if (opBusy) hint = "Waiting for the helper to finish.";
   else if (!state.hubReachable && state.helperOnline) hint = "Connect this laptop to the robot's Wi-Fi.";
@@ -608,7 +685,7 @@ function updateControls() {
   el.restoreBtn.disabled = !el.commitSelect.value || picked === 0 || !prefix.ok ||
     opBusy || !tokenSet || !online || !el.restoreConfirm.hidden;
   el.restoreConfirmBtn.disabled = opBusy || !tokenSet || !online;
-  el.getTeamBtn.disabled = opBusy || !tokenSet || !online;
+  el.getTeamBtn.disabled = opBusy || !tokenSet || !online || !el.pullConfirm.hidden;
 }
 
 // ---------------------------------------------------------------- settings
@@ -622,6 +699,7 @@ function flashSaved() {
 
 async function saveSettings() {
   state.token = el.tokenInput.value.trim();
+  if (state.token) state.notPaired = false;  // a pasted token: the next request tells
   await storage.set({
     helperToken: state.token,
     hubSsid: el.hubSsidInput.value.trim(),
@@ -736,16 +814,36 @@ async function loadCommits() {
   updateControls();
 }
 
-// "Get teammates' backups": fetch what other laptops pushed to GitHub, so the list has it.
+// "Get latest changes from GitHub": fetch what other laptops pushed, so the list has it.
 // Uses the same Wi-Fi switching as pushes when "Switch Wi-Fi automatically" is ticked.
+// Without it the laptop needs internet now, so say so first and let them confirm.
+function askGetLatest() {
+  el.pullMsg.hidden = true;
+  if (el.autoWifiCheck.checked) return getTeammatesBackups();
+  el.pullConfirmText.textContent = state.hubReachable
+    ? "You're on the robot's Wi-Fi, which has no internet, and Switch Wi-Fi automatically is off. " +
+      "Join your internet Wi-Fi first, or tick Switch Wi-Fi automatically under More options."
+    : "Switch Wi-Fi automatically is off, so this laptop must be on Wi-Fi with internet now " +
+      "(not the robot's). Tick it under More options to have Salsanator switch for you.";
+  el.pullConfirm.hidden = false;
+  updateControls();
+}
+
+function hidePullConfirm() {
+  el.pullConfirm.hidden = true;
+  updateControls();
+}
+
 async function getTeammatesBackups() {
+  el.pullConfirm.hidden = true;
   const autoWifi = el.autoWifiCheck.checked;
   state.running = "pull";
-  el.getTeamBtn.textContent = "Getting backups...";
+  el.getTeamLabel.textContent = "Getting latest changes...";
+  setSpinner(el.getTeamBtn, true);
   el.pullMsg.hidden = true;
   renderConnection();
   updateControls();
-  log("Getting teammates' backups from GitHub...");
+  log("Getting the latest changes from GitHub...");
   try {
     const res = await api("POST", "/pull", {
       hubSsid: el.hubSsidInput.value.trim(),
@@ -764,14 +862,15 @@ async function getTeammatesBackups() {
         why = "No internet. Join a Wi-Fi network with internet" +
           (autoWifi ? "" : ", or tick Switch Wi-Fi automatically under More options") + ". " + why;
       }
-      showMessage(el.pullMsg, `Couldn't get teammates' backups: ${why}`, "error");
-      log(`Get teammates' backups failed: ${why}`);
+      showMessage(el.pullMsg, `Couldn't get the latest changes: ${why}`, "error");
+      log(`Get latest changes failed: ${why}`);
     }
   } catch (_) {
     log("Could not reach the helper. Is it running?");
   } finally {
     state.running = null;
-    el.getTeamBtn.textContent = "Get teammates' backups";
+    el.getTeamLabel.textContent = "Get latest changes from GitHub";
+    setSpinner(el.getTeamBtn, false);
     updateControls();
     refreshStatus();
   }
@@ -903,6 +1002,8 @@ el.openHubBtn.addEventListener("click", () => {
 });
 
 el.tokenInput.addEventListener("input", saveSettings);
+el.startSetupBtn.addEventListener("click", openSetup);
+el.changeSetupBtn.addEventListener("click", openSetup);
 el.tokenShowBtn.addEventListener("click", () => {
   const show = el.tokenInput.type === "password";
   el.tokenInput.type = show ? "text" : "password";
@@ -955,7 +1056,9 @@ for (const tab of [el.tabBackup, el.tabRestore]) {
 }
 
 el.commitSelect.addEventListener("change", onCommitPicked);
-el.getTeamBtn.addEventListener("click", getTeammatesBackups);
+el.getTeamBtn.addEventListener("click", askGetLatest);
+el.pullGoBtn.addEventListener("click", getTeammatesBackups);
+el.pullCancelBtn.addEventListener("click", hidePullConfirm);
 el.restorePrefixInput.addEventListener("input", () => { hideConfirm(); updateControls(); });
 el.keepNamesCheck.addEventListener("change", () => { hideConfirm(); updateControls(); });
 el.selectAllBtn.addEventListener("click", () => {
@@ -972,8 +1075,9 @@ el.restoreCancelBtn.addEventListener("click", () => { hideConfirm(); updateContr
 async function init() {
   const cfg = await storage.get([
     "helperToken", "hubSsid", "internetSsid", "autoWifi",
-    "noteDraft", "statusDraft", "pushChecked", "pendingOp",
+    "noteDraft", "statusDraft", "pushChecked", "pendingOp", "setupOpened",
   ]);
+  state.autoOpened = !!cfg.setupOpened;
   // Storage answers after the popup is drawn, so a student (or a test) may already have
   // typed a token or a note. Keep what they typed; the input handlers saved it already.
   state.token = el.tokenInput.value.trim() || (cfg.helperToken || "").trim();
@@ -984,7 +1088,6 @@ async function init() {
   if (typeof cfg.noteDraft === "string" && !el.noteInput.value) el.noteInput.value = cfg.noteDraft;
   if (cfg.statusDraft) setStatus(cfg.statusDraft);
   if (typeof cfg.pushChecked === "boolean") el.pushCheck.checked = cfg.pushChecked;
-  if (!state.token) el.settingsDrawer.open = true;
   // The popup opens on Back up, unless a restore was running when it closed.
   if (cfg.pendingOp && cfg.pendingOp.kind === "restore") showTab("restore");
 

@@ -7,38 +7,66 @@ use the tool; it's for mentors, curious students and anyone changing the code.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `helper_token` | required | At least 24 characters. Same value goes in the extension. |
+| `helper_token` | required | At least 24 characters. Setup makes one and hands it to the extension. |
 | `code_repo_path` | required | The robot code repo. |
 | `auto_wifi` | `false` | Default for the extension's auto-switch toggle. |
 | `hub_ssid`, `internet_ssid` | `""` | Default Wi-Fi names. |
 | `macos_wifi_device` | `en0` | Wi-Fi interface for `networksetup`. |
 | `auto_push` | `false` | Default for "Push to GitHub" when a request leaves it out. |
 | `backup_keep` | `20` | How many `backups/` folders to keep. |
-| `allowed_origins` | `[]` | Optional: pin exact extension origins. |
+| `allowed_origins` | `[]` | Extension origins allowed to use the helper. Setup pins the one that ran it; empty allows any extension that has the token. |
 
 Testing hooks that students never set: `hub_host`, `hub_http_port`,
 `hub_adb_port`, `adb_path`, `git_path`, `wifi_tool_dir`, `backups_dir`,
 `helper_port`, `wifi_settle_s`, `hub_poll_tries`, `hub_poll_interval_s`,
-`push_wait_s`, `command_timeout_s`.
+`push_wait_s`, `command_timeout_s`, `repo_search_dirs` (where setup looks for
+repos instead of the usual folders under your home folder).
 
-The helper refuses to start if the token is missing, too short or still the
-placeholder, or if `code_repo_path` is not a Git repo or is this tool's repo.
+## First-run setup and pairing
+
+If `config.local.json` is missing, or its token or `code_repo_path` is missing
+or wrong, the helper still starts, in **setup mode**: `/status` answers
+`setupNeeded: true` with `setupProblem`, and everything else answers
+`503 setup_needed`. The extension's setup page (`extension/onboarding.html`,
+opened by the popup the first time) asks for the robot code folder, Wi-Fi
+names and push choice, and sends them to `POST /setup`. The helper validates
+them like a hand-written config, makes a token if there isn't a good one,
+writes the file (mode 600 on macOS and Linux; a broken file is kept as
+`config.local.json.bak`), pins the calling extension's origin in
+`allowed_origins`, switches to normal mode without a restart, and returns the
+token. Settings already in the file are kept.
+
+Pinning is what makes the token safe to hand out: once set up, only the pinned
+extension can call `POST /pair` to get the token back (after a reinstall or
+cleared browser data), and any other extension origin gets
+`403 not_paired`. To pair a different copy of the extension, start the helper
+with `--pair`: the next extension to finish setup is added to
+`allowed_origins` (the robot repo and token stay as they are), and pairing
+closes again.
+
+Chrome sends no `Origin` header on an extension's GET requests, so origin
+checks only apply to requests that carry one; local programs could read
+`config.local.json` anyway.
 
 ## HTTP API
 
 The helper listens on `127.0.0.1:47821` only. It sends no CORS headers,
 rejects any request whose `Host` is not `127.0.0.1:47821` or
 `localhost:47821`, and rejects any `Origin` that is not a `chrome-extension://`
-or `moz-extension://` page. Every POST needs the `X-FTC-Token` header.
+or `moz-extension://` page. Every POST needs the `X-FTC-Token` header, except
+the setup calls described above.
 
 | Endpoint | Does |
 | --- | --- |
-| `GET /status` | Helper online, Hub reachable, busy, and the last operation's result. |
+| `GET /status` | Helper online, Hub reachable, busy, and the last operation's result. `setupNeeded` (and `setupProblem`) in setup mode; `pairing` when started with `--pair`. |
+| `GET /setup` | What the setup page shows: Git repos found on this laptop (`path`, `name`, `remote`, `robot` when it looks like robot code), whether Git and adb are installed, Git's `user.name`, the Wi-Fi network joined now (`wifiNow`), and the saved Wi-Fi and push choices. Open in setup mode or `--pair`; otherwise needs the token. |
+| `POST /setup` | `{"codeRepoPath"}` or `{"cloneUrl": "https://github.com/OWNER/REPO"}` (cloned next to this tool), plus optional `hubSsid`, `internetSsid`, `autoWifi`, `autoPush`. Writes the config and returns `{"token", "codeRepoPath"}`. Open in setup mode or `--pair`; otherwise needs the token. |
+| `POST /pair` | `{"token"}` for the pinned extension origin only; `403 not_paired` otherwise. |
 | `GET /commits` | Last 15 commits of the robot repo: `hash`, `time` (commit time in Unix seconds, shown in the popup as a date), `author` (the Git author name, shown as "by ...") and `message`. |
 | `GET /commits/<hash>/files` | The `.blk` and `.java` files that commit can restore (a program's `.js` is not listed; it travels with its `.blk`). |
 | `POST /sync` | Pull `blocks/` and `java/src/` from the Hub, commit, optionally push. `blocksPrograms` (a list of Blocks program names) picks which Blocks programs are committed; `[]` means Java only. The extension sends the program open in the Blocks editor and the commit message becomes `"<program>: <note> - <status>"` (`"Java: ..."` for none). Leaving `blocksPrograms` out commits every Blocks program. |
 | `POST /hub-status` | `{"blocksProgram": name or null}`. Compares that program and all of `java/src` on the Hub with the last commit, without committing: `onHub`, `matchesBackup` and `lastBackup` (`hash`, `time`). Also `github.unpushed`: how many commits on this branch are not on `origin` yet, counted against `origin/<branch>` as of the last push or fetch (no network); `null` when the branch was never pushed or there is no `origin`. The popup turns these into the heat level. Needs the token. A sync or restore waits for a running check instead of answering `busy`. |
-| `POST /pull` | "Get teammates' backups". `{"autoWifi", "hubSsid", "internetSsid"}` like `/sync`. Fetches the current branch from `origin` and rebases this laptop's unpushed commits onto it (switching to the internet Wi-Fi and back when `autoWifi` is on), then answers `newBackups`: how many commits came from `origin`. A conflict is aborted and leaves the repo as it was (502 `pull_failed`); no `origin` is 409 `pull_failed`. |
+| `POST /pull` | "Get latest changes from GitHub". `{"autoWifi", "hubSsid", "internetSsid"}` like `/sync`. Fetches the current branch from `origin` and rebases this laptop's unpushed commits onto it (switching to the internet Wi-Fi and back when `autoWifi` is on), then answers `newBackups`: how many commits came from `origin`. A conflict is aborted and leaves the repo as it was (502 `pull_failed`); no `origin` is 409 `pull_failed`. |
 | `POST /restore` | Push the picked files from a commit back to the Hub as `<prefix>_<name>`, renaming Java classes. An empty `newName` keeps the original names (for a new or wiped Hub). |
 
 Errors always look like
@@ -108,6 +136,13 @@ message.
   under the button; the full log is under **More options**, with the helper
   token, **Push to GitHub after each backup**, Wi-Fi switching and the
   Helper/Hub badges.
+* Until setup is done (setup mode, no token, or another extension is
+  paired), the popup shows only a **Start setup** card and **More options**,
+  and the very first time it opens the setup page by itself. It doesn't use a
+  background script for this, because Chrome flags MV3 `background.scripts`
+  (which Firefox needs) as a manifest error.
+* With no token, or after a `401`, the popup asks `POST /pair` for the token
+  once, then retries the request.
 * The popup polls `GET /status` every 3 seconds. Back Up is disabled while the
   note is blank, the token is missing, the helper is offline, or another
   operation is running. The note and status are kept as a draft if the popup

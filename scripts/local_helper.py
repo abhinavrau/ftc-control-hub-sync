@@ -20,6 +20,7 @@ import hmac
 import json
 import os
 import re
+import secrets
 import shlex
 import shutil
 import socket
@@ -594,11 +595,7 @@ class Helper:
             name, args = "nmcli", ["device", "wifi", "connect", ssid]
         else:
             return None
-        tool_dir = self.cfg["wifi_tool_dir"]
-        if tool_dir:
-            found = shutil.which(name, path=tool_dir)
-            name = found or str(Path(tool_dir) / name)
-        return [name, *args]
+        return [_wifi_tool(name, self.cfg["wifi_tool_dir"]), *args]
 
     def switch_wifi(self, ssid: str) -> tuple[bool, str]:
         cmd = self.wifi_command(ssid)
@@ -1187,6 +1184,313 @@ class Helper:
 
 
 # --------------------------------------------------------------------------
+# First-run setup and pairing (driven by the extension's onboarding page)
+# --------------------------------------------------------------------------
+#
+# With no usable config.local.json the helper still starts, in setup mode: it
+# answers /status with setupNeeded, and the extension's onboarding page asks the
+# student for the few things only they know (which folder holds the robot code,
+# the Wi-Fi names) and POSTs them to /setup. The helper then makes the token
+# itself, writes the config, pins the extension's origin, and hands the token
+# back, so nobody copies or pastes it. A pinned extension can fetch the token
+# again from /pair (after a reinstall or cleared storage, say). A different
+# extension, or a copy loaded from a new folder, can only pair after the helper
+# is restarted with --pair.
+
+REPO_SCAN_SKIP = {"node_modules", "Library", "AppData", "Applications", "Pictures", "Music",
+                  "Movies", "Videos", "OneDrive", "snap", "venv", ".venv", "build", "Downloads"}
+REPO_SCAN_MAX_DIRS = 600
+GITHUB_URL_RE = re.compile(r"^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$")
+# Where Android Studio puts adb when the student did not add it to PATH.
+ADB_SPOTS = (
+    "~/AppData/Local/Android/Sdk/platform-tools/adb.exe",
+    "~/Library/Android/sdk/platform-tools/adb",
+    "~/Android/Sdk/platform-tools/adb",
+    "/opt/homebrew/bin/adb",
+    "/usr/local/bin/adb",
+)
+GIT_SPOTS = ("C:/Program Files/Git/cmd/git.exe", "/opt/homebrew/bin/git", "/usr/local/bin/git",
+             "/usr/bin/git")
+
+
+def _wifi_tool(name: str, tool_dir: str) -> str:
+    if tool_dir:
+        return shutil.which(name, path=tool_dir) or str(Path(tool_dir) / name)
+    return name
+
+
+def current_ssid(raw: dict, plat: str = sys.platform) -> str | None:
+    """The Wi-Fi network this laptop is on now, or None if it can't tell."""
+    tool_dir = raw.get("wifi_tool_dir") or ""
+    if plat == "win32":
+        cmd = [_wifi_tool("netsh", tool_dir), "wlan", "show", "interfaces"]
+        pattern = r"^\s*SSID\s*:\s*(.+?)\s*$"
+    elif plat == "darwin":
+        dev = raw.get("macos_wifi_device") or "en0"
+        cmd = [_wifi_tool("networksetup", tool_dir), "-getairportnetwork", dev]
+        pattern = r"^Current Wi-Fi Network:\s*(.+?)\s*$"
+    elif plat.startswith("linux"):
+        cmd = [_wifi_tool("nmcli", tool_dir), "-t", "-f", "active,ssid", "device", "wifi"]
+        pattern = r"^yes:(.+?)\s*$"
+    else:
+        return None
+    rc, out, _ = run_cmd(cmd, timeout=10)
+    if rc != 0 or not isinstance(out, str):
+        return None
+    m = re.search(pattern, out, re.MULTILINE)
+    return m.group(1) if m else None
+
+
+def _find_program(configured: str, spots: tuple[str, ...]) -> str | None:
+    found = shutil.which(configured)
+    if found:
+        return found
+    if configured not in ("adb", "git"):  # an explicit path that doesn't exist
+        return None
+    for spot in spots:
+        p = Path(spot).expanduser()
+        if p.is_file() and os.access(p, os.X_OK):
+            return str(p)
+    return None
+
+
+def _looks_like_robot_code(folder: Path) -> bool:
+    return any((folder / sub).is_dir() for sub in ("TeamCode", "blocks", "java/src")) or \
+        bool(re.search(r"ftc|robot", folder.name, re.IGNORECASE))
+
+
+def find_repos(roots: list[Path], skip: Path | None, git: str) -> list[dict]:
+    """Git repos up to two folders below each root, robot-looking ones first."""
+    seen: set[Path] = set()
+    found: list[Path] = []
+    budget = REPO_SCAN_MAX_DIRS
+
+    def visit(folder: Path, depth: int) -> None:
+        nonlocal budget
+        if budget <= 0:
+            return
+        budget -= 1
+        try:
+            if (folder / ".git").exists():
+                real = folder.resolve()
+                if real not in seen and (skip is None or real != skip.resolve()):
+                    seen.add(real)
+                    found.append(folder)
+                return
+            if depth == 0:
+                return
+            children = sorted(folder.iterdir(), key=lambda p: p.name.lower())
+        except OSError:
+            return
+        for child in children:
+            if child.name.startswith(".") or child.name in REPO_SCAN_SKIP:
+                continue
+            try:
+                if child.is_dir() and not child.is_symlink():
+                    visit(child, depth - 1)
+            except OSError:
+                continue
+
+    for root in roots:
+        if root.is_dir():
+            visit(root, 2)
+    repos = []
+    for folder in found:
+        rc, url, _ = run_cmd([git, "config", "--get", "remote.origin.url"], cwd=folder, timeout=10)
+        repos.append({"path": str(folder), "name": folder.name,
+                      "remote": url.strip() if rc == 0 and isinstance(url, str) else "",
+                      "robot": _looks_like_robot_code(folder)})
+    repos.sort(key=lambda r: (not r["robot"], r["name"].lower()))
+    return repos[:30]
+
+
+def default_repo_roots(home: Path, tool_root: Path) -> list[Path]:
+    roots = [tool_root.parent, home]
+    for sub in ("Documents", "Desktop", "robotics", "code", "src", "git", "GitHub", "Projects",
+                "Documents/GitHub", "StudioProjects", "AndroidStudioProjects", "IdeaProjects"):
+        roots.append(home / sub)
+    out: list[Path] = []
+    for r in roots:
+        if r not in out:
+            out.append(r)
+    return out
+
+
+class Setup:
+    """Owns config.local.json: first-run setup from the extension, and pairing."""
+
+    def __init__(self, path: Path, tool_root: Path = TOOL_ROOT, log=None, pairing: bool = False):
+        self.path = path
+        self.tool_root = tool_root
+        self.pairing = pairing      # --pair: the next extension to set up gets pinned too
+        self.problem: str | None = None
+        self.lock = threading.Lock()
+        self._log = log or (lambda msg: print(msg, file=sys.stderr, flush=True))
+
+    def log(self, msg: str) -> None:
+        self._log(f"[{datetime.now().strftime('%H:%M:%S')}] {msg}")
+
+    def read_raw(self) -> dict:
+        """What the config file holds now; {} when it is missing or unreadable."""
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def try_load(self) -> dict | None:
+        """The built config, or None (and self.problem says why) to start in setup mode."""
+        try:
+            cfg = build_config(load_config_file(self.path), self.tool_root)
+        except ConfigError as e:
+            self.problem = str(e)
+            return None
+        self.problem = None
+        return cfg
+
+    def status_body(self) -> dict:
+        return {"helper": "online", "version": VERSION, "hubReachable": False, "busy": False,
+                "tokenConfigured": False, "lastOperation": None,
+                "setupNeeded": True, "setupProblem": self.problem}
+
+    # ---- GET /setup -----------------------------------------------------
+
+    def info(self, helper: "Helper | None") -> dict:
+        raw = self.read_raw()
+        merged = dict(DEFAULTS)
+        merged.update(raw)
+        git = _find_program(str(merged.get("git_path") or "git"), GIT_SPOTS)
+        adb = _find_program(str(merged.get("adb_path") or "adb"), ADB_SPOTS)
+        git_name = ""
+        if git:
+            rc, out, _ = run_cmd([git, "config", "--global", "user.name"], timeout=10)
+            git_name = out.strip() if rc == 0 and isinstance(out, str) else ""
+        roots_raw = merged.get("repo_search_dirs")
+        if isinstance(roots_raw, list) and roots_raw:
+            roots = [Path(str(r)).expanduser() for r in roots_raw]
+        else:
+            roots = default_repo_roots(Path.home(), self.tool_root)
+        current = str(helper.repo) if helper else str(raw.get("code_repo_path") or "")
+        return {
+            "configured": helper is not None,
+            "codeRepoPath": current,
+            "repos": find_repos(roots, self.tool_root, git) if git else [],
+            "git": {"found": bool(git), "path": git or "", "userName": git_name},
+            "adb": {"found": bool(adb), "path": adb or ""},
+            "wifiNow": current_ssid(merged),
+            "hubSsid": str(merged.get("hub_ssid") or ""),
+            "internetSsid": str(merged.get("internet_ssid") or ""),
+            "autoWifi": bool(merged.get("auto_wifi")),
+            "autoPush": bool(merged.get("auto_push")),
+            "cloneParent": str(self.tool_root.parent),
+            "platform": sys.platform,
+        }
+
+    # ---- POST /setup ----------------------------------------------------
+
+    def _clone(self, url: str, git: str) -> Path:
+        m = GITHUB_URL_RE.match(url.strip())
+        if not m:
+            raise HelperError(400, "bad_request",
+                              "Paste the repo's GitHub link, like https://github.com/team/robot-code")
+        name = m.group(2)
+        target = self.tool_root.parent / name
+        if target.exists():
+            if (target / ".git").exists():
+                self.log(f"Robot repo already downloaded: {target}")
+                return target
+            raise HelperError(409, "bad_request", f"{target} already exists and isn't a Git repo. "
+                              "Pick it as a folder instead, or move it out of the way.")
+        self.log(f"Downloading {url} to {target}")
+        rc, out, err = run_cmd([git, "clone", "-q", f"https://github.com/{m.group(1)}/{name}.git",
+                                str(target)], timeout=600, env={"GIT_TERMINAL_PROMPT": "0"})
+        if rc != 0:
+            if target.exists():
+                _rmtree(target)
+            raise HelperError(502, "git_failed",
+                              f"Couldn't download {url}: {_combined(out, err) or f'exit {rc}'}. "
+                              "Check that you accepted the invite to that repo on GitHub and that "
+                              "Git is signed in (run: gh auth login, then gh auth setup-git).")
+        return target
+
+    def apply(self, body: dict, origin: str | None, pin: bool) -> tuple[dict, str]:
+        """Write the config from the onboarding answers. Returns (built config, token)."""
+        raw = self.read_raw()
+        merged = dict(DEFAULTS)
+        merged.update(raw)
+        git = _find_program(str(merged.get("git_path") or "git"), GIT_SPOTS)
+        if not git:
+            raise HelperError(400, "bad_config", "Git isn't installed on this laptop. Install it, "
+                              "then try again (the setup script can do it for you).")
+        if git != shutil.which(str(merged.get("git_path") or "git")):
+            raw["git_path"] = git  # found outside PATH: remember where
+        adb = _find_program(str(merged.get("adb_path") or "adb"), ADB_SPOTS)
+        if adb and adb != shutil.which(str(merged.get("adb_path") or "adb")):
+            raw["adb_path"] = adb
+
+        clone_url = body.get("cloneUrl")
+        repo_path = body.get("codeRepoPath")
+        if isinstance(clone_url, str) and clone_url.strip():
+            repo = self._clone(clone_url, git)
+        elif isinstance(repo_path, str) and repo_path.strip():
+            repo = Path(repo_path.strip()).expanduser()
+        else:
+            raise HelperError(400, "bad_request", "Pick the folder with your robot code.")
+        raw["code_repo_path"] = repo.as_posix()
+
+        for key, field in (("hub_ssid", "hubSsid"), ("internet_ssid", "internetSsid")):
+            v = body.get(field)
+            if v is not None:
+                if not isinstance(v, str):
+                    raise HelperError(400, "bad_request", f"{field} must be a string.")
+                raw[key] = v.strip()
+        for key, field in (("auto_wifi", "autoWifi"), ("auto_push", "autoPush")):
+            v = body.get(field)
+            if v is not None:
+                if not isinstance(v, bool):
+                    raise HelperError(400, "bad_request", f"{field} must be true or false.")
+                raw[key] = v
+
+        token = raw.get("helper_token")
+        if not isinstance(token, str) or len(token) < TOKEN_MIN or token.startswith(TOKEN_PLACEHOLDER):
+            raw["helper_token"] = token = secrets.token_hex(16)
+        if pin and origin:
+            origins = raw.get("allowed_origins")
+            origins = [o for o in origins if isinstance(o, str)] if isinstance(origins, list) else []
+            if origin.rstrip("/") not in [o.rstrip("/") for o in origins]:
+                origins.append(origin.rstrip("/"))
+            raw["allowed_origins"] = origins
+
+        try:
+            cfg = build_config(raw, self.tool_root)
+        except ConfigError as e:
+            raise HelperError(400, "bad_config", str(e))
+        self.write(raw)
+        self.problem = None
+        self.pairing = False
+        return cfg, token
+
+    def write(self, raw: dict) -> None:
+        if self.path.exists():
+            try:
+                json.loads(self.path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                shutil.copy2(self.path, self.path.with_name(self.path.name + ".bak"))
+        fd, tmp = tempfile.mkstemp(prefix=".config-", dir=str(self.path.parent))
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(json.dumps(raw, indent=4) + "\n")
+            if os.name != "nt":
+                os.chmod(tmp, 0o600)  # it holds the token
+            os.replace(tmp, self.path)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp)
+            raise
+        self.log(f"Saved settings to {self.path}")
+
+
+# --------------------------------------------------------------------------
 # HTTP
 # --------------------------------------------------------------------------
 
@@ -1195,9 +1499,13 @@ class HelperServer(ThreadingHTTPServer):
     # On Windows SO_REUSEADDR lets a second helper bind the same port silently.
     allow_reuse_address = sys.platform != "win32"
 
-    def __init__(self, addr, handler, helper: Helper):
-        self.helper = helper
+    def __init__(self, addr, handler, helper: Helper | None, setup: Setup | None = None):
+        self.helper = helper    # None while in setup mode
+        self.setup = setup
         super().__init__(addr, handler)
+
+    def allowed_origins(self) -> list[str]:
+        return self.helper.cfg["allowed_origins"] if self.helper else []
 
     @property
     def port(self) -> int:
@@ -1241,13 +1549,33 @@ class Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if origin is not None:
             scheme = urlparse(origin).scheme.lower()
-            allowed = self.server.helper.cfg["allowed_origins"]
-            if scheme not in EXTENSION_SCHEMES or (allowed and origin.rstrip("/") not in allowed):
+            if scheme not in EXTENSION_SCHEMES:
                 self._fail(403, "bad_origin", "Only the FTC sync extension may use the helper.")
+                return False
+            if not self._origin_allowed() and not self._may_pair():
+                self._fail(403, "not_paired",
+                           "This copy of the extension isn't paired with the helper. Restart the "
+                           "helper with --pair (python3 scripts/local_helper.py --pair), then "
+                           "open the extension again.")
                 return False
         return True
 
+    def _origin_allowed(self) -> bool:
+        """No Origin (a local program, or Chrome's extension GETs, which send none) is allowed here."""
+        allowed = self.server.allowed_origins()
+        origin = self.headers.get("Origin")
+        return origin is None or not allowed or origin.rstrip("/") in allowed
+
+    def _may_pair(self) -> bool:
+        """True while a new extension may set up and be pinned: first run, or --pair."""
+        setup = self.server.setup
+        return setup is not None and (self.server.helper is None or setup.pairing)
+
     def _authorized(self) -> bool:
+        if self.server.helper is None:
+            return False
+        if not self._origin_allowed():
+            return False
         given = self.headers.get("X-FTC-Token") or ""
         expected = self.server.helper.cfg["helper_token"]
         return hmac.compare_digest(given.encode("utf-8"), expected.encode("utf-8"))
@@ -1292,8 +1620,20 @@ class Handler(BaseHTTPRequestHandler):
             return
         path = urlparse(self.path).path
         helper = self.server.helper
+        setup = self.server.setup
         if path == "/status":
-            return self._dispatch(helper.status)
+            if helper is None:
+                return self._dispatch(setup.status_body)
+            return self._dispatch(lambda: {**helper.status(), "setupNeeded": False,
+                                           "pairing": bool(setup and setup.pairing)})
+        if path == "/setup":
+            if setup is None:
+                return self._fail(404, "not_found", "Setup isn't available.")
+            if not (self._may_pair() or self._authorized()):
+                return self._fail(401, "unauthorized", "Missing or wrong X-FTC-Token.")
+            return self._dispatch(lambda: setup.info(helper))
+        if helper is None:
+            return self._fail(503, "setup_needed", "The helper isn't set up yet. Open the extension to set it up.")
         if path == "/commits":
             return self._dispatch(helper.commits)
         m = re.fullmatch(r"/commits/([^/]+)/files", path)
@@ -1306,6 +1646,16 @@ class Handler(BaseHTTPRequestHandler):
             return
         path = urlparse(self.path).path
         helper = self.server.helper
+        if path == "/setup":
+            if self.server.setup is None:
+                return self._fail(404, "not_found", "Setup isn't available.")
+            if not (self._may_pair() or self._authorized()):
+                return self._fail(401, "unauthorized", "Missing or wrong X-FTC-Token.")
+            return self._dispatch(lambda: self._setup(self._read_json()))
+        if path == "/pair":  # POST, because Chrome sends the Origin header only then
+            return self._dispatch(self._pair)
+        if helper is None:
+            return self._fail(503, "setup_needed", "The helper isn't set up yet. Open the extension to set it up.")
         routes = {"/sync": helper.sync, "/restore": helper.restore, "/hub-status": helper.hub_status,
                   "/pull": helper.pull}
         if path not in routes:
@@ -1316,6 +1666,39 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._dispatch(lambda: routes[path](self._read_json()))
 
+    def _pair(self) -> dict:
+        """Give the token back to the extension it was made for (reinstall, cleared storage)."""
+        helper = self.server.helper
+        origin = (self.headers.get("Origin") or "").rstrip("/")
+        if helper is None or not origin or origin not in self.server.allowed_origins():
+            setup = self.server.setup
+            raise HelperError(403, "not_paired", "This extension isn't paired with the helper.",
+                              pairing=bool(setup and setup.pairing))
+        return {"token": helper.cfg["helper_token"]}
+
+    def _setup(self, body: dict) -> dict:
+        server = self.server
+        setup = server.setup
+        with setup.lock:
+            old = server.helper
+            if old is not None and not old.lock.acquire(blocking=False):
+                raise HelperError(409, "busy", "The helper is busy. Try again when it finishes.")
+            try:
+                origin = self.headers.get("Origin")
+                pin = self._may_pair() and origin is not None
+                cfg, token = setup.apply(body, origin, pin)
+                if old is not None and cfg["helper_port"] != old.cfg["helper_port"]:
+                    cfg["helper_port"] = old.cfg["helper_port"]  # takes effect on restart
+                new = Helper(cfg, log=old._log if old else setup._log)
+                if old is not None:
+                    new._last_op = old._last_op
+                server.helper = new
+            finally:
+                if old is not None:
+                    old.lock.release()
+        new.log(f"Set up. Robot repo: {new.repo}")
+        return {"success": True, "token": token, "codeRepoPath": str(new.repo)}
+
     def _not_allowed(self):
         if self._gate():
             self._fail(405, "bad_request", f"Method {self.command} is not allowed.")
@@ -1323,38 +1706,48 @@ class Handler(BaseHTTPRequestHandler):
     do_PUT = do_DELETE = do_PATCH = _not_allowed
 
 
-def make_server(helper: Helper, port: int | None = None) -> HelperServer:
-    return HelperServer(("127.0.0.1", helper.cfg["helper_port"] if port is None else port), Handler, helper)
+def make_server(helper: Helper | None, port: int | None = None,
+                setup: Setup | None = None) -> HelperServer:
+    if port is None:
+        port = helper.cfg["helper_port"] if helper else DEFAULTS["helper_port"]
+    return HelperServer(("127.0.0.1", port), Handler, helper, setup)
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Salsanator: FTC Control Hub sync helper")
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG_PATH,
                         help="config file (default: config.local.json in the tool folder)")
+    parser.add_argument("--pair", action="store_true",
+                        help="let a new copy of the extension pair with this helper")
     args = parser.parse_args(argv)
     if sys.version_info < (3, 10):
         print("[ERROR] Python 3.10 or newer is required.", file=sys.stderr)
         return 2
+    setup = Setup(args.config.resolve(), pairing=args.pair)
+    cfg = setup.try_load()
+    helper = Helper(cfg) if cfg else None
+    raw_port = setup.read_raw().get("helper_port", DEFAULTS["helper_port"])
+    port = cfg["helper_port"] if cfg else (raw_port if isinstance(raw_port, int) else DEFAULTS["helper_port"])
     try:
-        cfg = build_config(load_config_file(args.config))
-    except ConfigError as e:
-        print(f"[ERROR] {e}", file=sys.stderr)
-        return 2
-    helper = Helper(cfg)
-    try:
-        server = make_server(helper)
+        server = make_server(helper, port, setup)
     except OSError as e:
-        print(f"[ERROR] Cannot listen on 127.0.0.1:{cfg['helper_port']}: {e}. "
+        print(f"[ERROR] Cannot listen on 127.0.0.1:{port}: {e}. "
               "Is the helper already running?", file=sys.stderr)
         return 2
-    helper.log(f"Salsanator helper {VERSION} listening on http://127.0.0.1:{server.port}")
-    helper.log("I'll be back(ed up). Leave this window open while you work.")
-    helper.log(f"Robot repo: {helper.repo}")
-    helper.log(f"Backups: {helper.backups} (keeping newest {cfg['backup_keep']})")
+    setup.log(f"Salsanator helper {VERSION} listening on http://127.0.0.1:{server.port}")
+    setup.log("I'll be back(ed up). Leave this window open while you work.")
+    if helper:
+        setup.log(f"Robot repo: {helper.repo}")
+        setup.log(f"Backups: {helper.backups} (keeping newest {cfg['backup_keep']})")
+        if args.pair:
+            setup.log("Pairing is on: open the extension in the browser you want to pair.")
+    else:
+        setup.log(f"Not set up yet: {setup.problem}")
+        setup.log("Click the Salsanator button in your browser to finish setup there.")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        helper.log("Stopping.")
+        setup.log("Stopping.")
     finally:
         server.server_close()
     return 0

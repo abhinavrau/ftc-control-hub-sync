@@ -1,6 +1,6 @@
 """scripts/setup.py: the one-command setup, with GitHub and the OS service tools faked.
 
-Git is real. gh, systemctl, launchctl and the clipboard are fakes that record
+Git is real. gh, systemctl and launchctl are fakes that record
 their calls; "gh repo clone" clones from local bare repos standing in for GitHub.
 """
 from __future__ import annotations
@@ -124,7 +124,7 @@ def test_first_run_end_to_end_on_linux(tmp_path, tool_root):
     robot = tool_root.parent / "robot-code"
     assert (robot / "README.md").read_text() == "robot code\n"
     cfg = json.loads((tool_root / "config.local.json").read_text())
-    assert len(cfg["helper_token"]) == 32
+    assert "helper_token" not in cfg  # the extension's setup page pairs and makes it
     assert cfg["code_repo_path"] == robot.resolve().as_posix()
     assert cfg["adb_path"] == "/opt/platform-tools/adb" and cfg["git_path"] == "/usr/bin/git"
     assert cfg["hub_ssid"] == "" and cfg["auto_wifi"] is False
@@ -137,25 +137,30 @@ def test_first_run_end_to_end_on_linux(tmp_path, tool_root):
 
     text = "\n".join(env.output)
     assert str(tool_root / "extension") in text
-    assert cfg["helper_token"] in text  # no clipboard tool here, so it is shown
+    assert "Finish setup" in text and "paste" not in text.lower()
 
 
 def test_second_run_keeps_token_and_repo(tmp_path, tool_root):
     env = FakeEnv(tmp_path, answers=["1", "n"])
     make_github_repo(env, "team12345/robot-code")
     assert run(env, tool_root) == 0
-    token = json.loads((tool_root / "config.local.json").read_text())["helper_token"]
+    # The extension's setup page has since paired and saved a token.
+    path = tool_root / "config.local.json"
+    token = "k" * 32
+    path.write_text(json.dumps({**json.loads(path.read_text()), "helper_token": token,
+                                "allowed_origins": ["chrome-extension://abc"]}))
 
     again = FakeEnv(tmp_path, answers=["y", "n"])  # keep the repo, no autostart
     assert run(again, tool_root) == 0, "\n".join(again.output)
     cfg = json.loads((tool_root / "config.local.json").read_text())
     assert cfg["helper_token"] == token
+    assert cfg["allowed_origins"] == ["chrome-extension://abc"]
     assert not any(c[:3] == ["/usr/bin/gh", "repo", "clone"] for c in again.calls)
     assert not any(c[0] == "systemctl" for c in again.calls)
     assert "start it yourself: bash" in "\n".join(again.output)
 
 
-def test_keeps_other_settings_and_replaces_placeholder_token(tmp_path, tool_root):
+def test_keeps_other_settings_and_drops_placeholder_token(tmp_path, tool_root):
     (tool_root / "config.local.json").write_text(json.dumps(
         {"helper_token": "REPLACE_ME_with_32+_random_characters", "hub_ssid": "FTC-1-RC",
          "auto_wifi": True}))
@@ -165,7 +170,7 @@ def test_keeps_other_settings_and_replaces_placeholder_token(tmp_path, tool_root
     git(robot, "init", "-q")
     assert run(env, tool_root, "--yes", "--robot-repo", str(robot), "--no-autostart") == 0
     cfg = json.loads((tool_root / "config.local.json").read_text())
-    assert not cfg["helper_token"].startswith("REPLACE_ME")
+    assert "helper_token" not in cfg  # so the helper waits for the extension's setup page
     assert cfg["hub_ssid"] == "FTC-1-RC" and cfg["auto_wifi"] is True
 
 

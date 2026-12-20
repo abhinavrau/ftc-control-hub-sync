@@ -12,9 +12,10 @@ Then this script, step by step:
      your GitHub name,
   2. makes sure this tool is a Git checkout (the extension loads from it),
   3. lets you pick your team's robot code repo and clones it,
-  4. writes config.local.json with a new helper token,
+  4. writes config.local.json (the robot repo and where Git and adb are),
   5. starts the helper now and every time you log in (if you say yes),
-  6. copies the token and shows how to add the browser extension.
+  6. shows how to add the browser extension. Clicking it the first time opens
+     its setup page, which pairs it with the helper (no token to copy).
 
 Run it again any time: it keeps what is already set up.
 """
@@ -24,7 +25,6 @@ import argparse
 import json
 import os
 import platform
-import secrets
 import shutil
 import socket
 import subprocess
@@ -261,12 +261,18 @@ def choose_robot_repo(env: Env, tools: dict[str, str], tool_root: Path, current:
 
 # ---- step 4: config.local.json -----------------------------------------------------------
 
+def _good_token(token) -> bool:
+    return isinstance(token, str) and len(token) >= TOKEN_MIN and not token.startswith("REPLACE_ME")
+
+
 def write_config(env: Env, tool_root: Path, config: dict, repo: Path, tools: dict[str, str]) -> dict:
     cfg = dict(config)
+    # The token is the extension's business now: its setup page has the helper make one
+    # and pair with it. Keep a good one (a browser may already have it); drop a bad one,
+    # so the helper waits for that setup page instead of refusing to start.
     token = cfg.get("helper_token")
-    if not isinstance(token, str) or len(token) < TOKEN_MIN or token.startswith("REPLACE_ME"):
-        cfg["helper_token"] = secrets.token_hex(16)
-        env.say("Made a new helper token.")
+    if "helper_token" in cfg and not _good_token(token):
+        del cfg["helper_token"]
     cfg["code_repo_path"] = repo.resolve().as_posix()
     # Full paths, so the helper finds them when it starts at login with a short PATH.
     cfg["git_path"] = tools["git"]
@@ -282,7 +288,9 @@ def write_config(env: Env, tool_root: Path, config: dict, repo: Path, tools: dic
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     try:
         import local_helper
-        local_helper.build_config(cfg, tool_root)
+        # Check everything but the token, which may not exist yet.
+        local_helper.build_config({**cfg, "helper_token": token if _good_token(token) else "x" * TOKEN_MIN},
+                                  tool_root)
     except Exception as e:  # ConfigError, or an old helper
         raise SetupError(f"The helper won't accept this config: {e}")
     finally:
@@ -420,37 +428,16 @@ def set_up_autostart(env: Env, tool_root: Path, tools: dict[str, str]) -> str:
 
 # ---- step 6: the extension ----------------------------------------------------------------
 
-def copy_to_clipboard(env: Env, text: str) -> bool:
-    if env.system == "Windows":
-        cmds = [["clip"]]
-    elif env.system == "Darwin":
-        cmds = [["pbcopy"]]
-    else:
-        cmds = [["wl-copy"], ["xclip", "-selection", "clipboard"], ["xsel", "--clipboard", "--input"]]
-    for cmd in cmds:
-        if env.which(cmd[0]):
-            try:
-                if ok(env.run(cmd, stdin=text)):
-                    return True
-            except OSError:
-                continue
-    return False
-
-
-def extension_steps(env: Env, tool_root: Path, token: str) -> None:
-    copied = copy_to_clipboard(env, token)
+def extension_steps(env: Env, tool_root: Path) -> None:
     folder = tool_root / "extension"
     env.say(f"""Last part, in Chrome or Edge (a script isn't allowed to do this one):
   1. Go to chrome://extensions (or edge://extensions).
   2. Turn on Developer mode (top right).
   3. Click Load unpacked and pick this folder:
        {folder}
-  4. Pin FTC Control Hub Sync from the puzzle-piece menu, then click it.
-  5. Under More options, paste the helper token into Helper token.""")
-    if copied:
-        env.say("     The token is already copied: just paste it.")
-    else:
-        env.say(f"     The token is: {token}")
+  4. Pin Salsanator from the puzzle-piece menu, then click it.
+  5. A Set up Salsanator page opens. Check your robot code folder and Wi-Fi
+     names, then click Finish setup. There's no token to copy.""")
     env.say("Firefox? See the README: it loads from extension/manifest.json instead.")
 
 
@@ -475,7 +462,7 @@ def run_setup(env: Env, tool_root: Path, args: argparse.Namespace, argv: list[st
     env.say(f"Robot code repo: {repo}")
 
     env.step(4, "Write the settings file")
-    cfg = write_config(env, tool_root, config, repo, tools)
+    write_config(env, tool_root, config, repo, tools)
 
     env.step(5, "Start the helper")
     where = "not started" if args.no_autostart else set_up_autostart(env, tool_root, tools)
@@ -485,7 +472,7 @@ def run_setup(env: Env, tool_root: Path, args: argparse.Namespace, argv: list[st
         env.say(f"Helper messages: {where}")
 
     env.step(6, "Add the browser extension")
-    extension_steps(env, tool_root, cfg["helper_token"])
+    extension_steps(env, tool_root)
     env.say("\nAll set. Run this setup again any time; it keeps what's already done.")
     return 0
 
