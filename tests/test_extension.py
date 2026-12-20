@@ -278,7 +278,7 @@ def test_full_sync_from_popup(helper_on_47821, hub, robot_repo, open_popup):
     page.fill("#noteInput", "Raised lift speed")
     page.click("#syncBtn")
     expect(page.locator("#logConsole")).to_contain_text("Sync complete at", timeout=20000)
-    expect(page.locator("#resultMsg")).to_contain_text("I'll be back(ed up).Backed up at")
+    expect(page.locator("#resultMsg")).to_have_text(re.compile(r"^✓?\s*Backed up at"))
     expect(page.locator("#resultMsg")).to_contain_text(": All Java.")
     # No Blocks editor is open, so only Java is backed up.
     assert git(robot_repo, "log", "-1", "--format=%s") == "Java: Raised lift speed - compiles only"

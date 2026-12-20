@@ -46,7 +46,8 @@ know their code is safe.
 
 | When | Headline | Plain line (example) |
 | --- | --- | --- |
-| After a backup | I'll be back(ed up). | Backed up at 7:42 PM: MecanumTeleOp + all Java. |
+| Tagline (README, under the logo) | I'll be back(ed up). | |
+| After a backup | (none, a ✓) | Backed up at 7:42 PM: MecanumTeleOp + all Java. |
 | Nothing changed | Nothing new detected. | Already backed up. Nothing changed since last time. |
 | Restore drawer | Come with me if you want your code. | Which backup? |
 | Restore done | Mission complete. | Restored: Dec19_742pm_MecanumTeleOp. |
