@@ -509,6 +509,10 @@ def wifi_switch():
                      "the next backup.")
 
 
+# The banner's taco keeps its smile but loses the steel teeth.
+NO_TEETH = re.sub(r'<rect x="104" y="143"[^>]*></rect>\s*<path d="M112\.7[^>]*></path>', "", LOGO)
+
+
 def banner():
     """The README's title: the logo in sunglasses, the name and the tagline."""
     w, h = 900, 260
@@ -531,7 +535,7 @@ def banner():
         f'<circle cx="139" cy="124" r="5" fill="#FFD9A8"/>')
     o = [f'<defs>{glow}</defs>',
          f'<rect x="0" y="0" width="{w}" height="{h}" rx="36" fill="{CHAR}"/>',
-         f'<g transform="translate(40 30)">{LOGO}{shades}</g>',
+         f'<g transform="translate(40 30)">{NO_TEETH}{shades}</g>',
          f'<text x="262" y="140" class="fred" font-size="104"><tspan fill="{CREMA}">Salsa'
          f'</tspan><tspan fill="{TACO}">nator</tspan></text>',
          f'<text x="520" y="198" class="nun" font-size="34" style="font-weight:800" fill="{CREMA}" text-anchor="middle">I\'ll be back'
