@@ -90,7 +90,7 @@ before you leave the build room.
 4. **Click Back Up.** A green box that says **Backed up** means it's saved. 🎉
 
 <p align="center">
-  <img src="docs/images/popup-synced.png" alt="The popup after a backup: both status lines say backed up, the heat level is Hot (two peppers), and a green box says Backed up at 9:57 PM: MecanumTeleOp + all Java" width="340">
+  <img src="docs/images/popup-synced.png" alt="The popup after a backup: both status lines say backed up, the heat level is Hot (two peppers), and a green box says Backed up at 9:32 PM: MecanumTeleOp + all Java" width="340">
 </p>
 
 ### 🌶️ Heat levels: how safe is your code?
