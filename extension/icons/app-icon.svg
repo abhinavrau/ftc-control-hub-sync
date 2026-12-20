@@ -9,8 +9,11 @@
 <path d="M110 102 L170 102 A70 70 0 0 1 120 169.1 L114 158 L122 146 L112 134 L121 121 L108 112 Z" fill="#FFF4E0"></path>
 <path d="M30 102 A70 70 0 0 0 170 102 Z" fill="none" stroke="#FFF4E0" stroke-width="8" stroke-linejoin="round"></path>
 <circle cx="80" cy="124" r="10" fill="#FFF4E0"></circle>
-<circle cx="138" cy="122" r="12" fill="none" stroke="#FFF4E0" stroke-width="0"></circle>
-<circle cx="138" cy="122" r="9" fill="#C9372C"></circle>
+<path d="M58 115 L36 109 M164 115 L172 109" stroke="#FFF4E0" stroke-width="6" stroke-linecap="round"></path>
+<path d="M56 109 H108 Q108 140 84 141 Q58 141 56 119 Z" fill="#2B1B12" stroke="#FFF4E0" stroke-width="5" stroke-linejoin="round"></path>
+<path d="M112 109 H166 Q165 141 140 141 Q114 140 112 119 Z" fill="#2B1B12" stroke="#FFF4E0" stroke-width="5" stroke-linejoin="round"></path>
+<path d="M104 113 Q110 107 116 113" fill="none" stroke="#FFF4E0" stroke-width="6"></path>
+<circle cx="139" cy="124" r="10" fill="#FF5A3C"></circle><circle cx="139" cy="124" r="4" fill="#FFD9A8"></circle>
 <path d="M78 146 Q90 156 104 150" fill="none" stroke="#FFF4E0" stroke-width="7" stroke-linecap="round"></path>
 </svg>
 </svg>
