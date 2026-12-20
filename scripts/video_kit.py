@@ -316,8 +316,8 @@ def fit_window(driver, window_id: int, page) -> None:
 # ---------------------------------------------------------------- titles, subtitles, render
 
 def reading_time(text: str) -> float:
-    """Seconds a 12-year-old needs to read a subtitle comfortably."""
-    return max(3.0, len(text.split()) / 2.6 + 1.0)
+    """Seconds a 12-year-old needs to read a subtitle, at a brisk pace."""
+    return max(2.4, len(text.split()) / 3.1 + 0.6)
 
 
 def _ass_time(t: float) -> str:

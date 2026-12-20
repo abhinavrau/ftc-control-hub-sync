@@ -1,19 +1,26 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Salsanator app icon">
-<rect width="200" height="200" rx="46" fill="#C9372C"></rect>
-<svg x="25" y="25" width="150" height="150" viewBox="0 0 200 200" aria-hidden="true">
-<path d="M15.4 73.2 A90 90 0 0 1 184.6 73.2" fill="none" stroke="#FFF4E0" stroke-width="11" stroke-linecap="round"></path>
-<path d="M194 69.8 L175.2 76.6 L190.1 89 Z" fill="#FFF4E0" stroke="#FFF4E0" stroke-width="4" stroke-linejoin="round"></path>
-<path d="M184.6 134.8 A90 90 0 0 1 15.4 134.8" fill="none" stroke="#FFF4E0" stroke-width="11" stroke-linecap="round"></path>
-<path d="M6 138.2 L24.8 131.4 L9.9 119.8 Z" fill="#FFF4E0" stroke="#FFF4E0" stroke-width="4" stroke-linejoin="round"></path>
-<path d="M36 104 Q44 78 58 94 Q68 74 82 92 Q94 72 106 90 Q118 72 130 92 Q142 74 152 94 Q162 82 166 104" fill="none" stroke="#FFF4E0" stroke-width="7" stroke-linejoin="round"></path>
-<path d="M110 102 L170 102 A70 70 0 0 1 120 169.1 L114 158 L122 146 L112 134 L121 121 L108 112 Z" fill="#FFF4E0"></path>
-<path d="M30 102 A70 70 0 0 0 170 102 Z" fill="none" stroke="#FFF4E0" stroke-width="8" stroke-linejoin="round"></path>
-<circle cx="80" cy="124" r="10" fill="#FFF4E0"></circle>
-<path d="M58 115 L36 109 M164 115 L172 109" stroke="#FFF4E0" stroke-width="6" stroke-linecap="round"></path>
-<path d="M56 109 H108 Q108 140 84 141 Q58 141 56 119 Z" fill="#2B1B12" stroke="#FFF4E0" stroke-width="5" stroke-linejoin="round"></path>
-<path d="M112 109 H166 Q165 141 140 141 Q114 140 112 119 Z" fill="#2B1B12" stroke="#FFF4E0" stroke-width="5" stroke-linejoin="round"></path>
-<path d="M104 113 Q110 107 116 113" fill="none" stroke="#FFF4E0" stroke-width="6"></path>
-<circle cx="139" cy="124" r="10" fill="#FF5A3C"></circle><circle cx="139" cy="124" r="4" fill="#FFD9A8"></circle>
-<path d="M78 146 Q90 156 104 150" fill="none" stroke="#FFF4E0" stroke-width="7" stroke-linecap="round"></path>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="26 46 148 148" role="img" aria-label="Salsanator app icon: the taco robot in dark sunglasses, its red eye glowing through">
+<path d="M36 104 Q44 78 58 94 Q68 74 82 92 Q94 72 106 90 Q118 72 130 92 Q142 74 152 94 Q162 82 166 104 Z" fill="#3E9A44" stroke="#2B1B12" stroke-width="4" stroke-linejoin="round"></path>
+<circle cx="72" cy="94" r="8" fill="#E2432F" stroke="#2B1B12" stroke-width="3"></circle>
+<path d="M30 102 A70 70 0 0 0 170 102 Z" fill="#F6B93B"></path>
+<path d="M110 102 L170 102 A70 70 0 0 1 120 169.1 L114 158 L122 146 L112 134 L121 121 L108 112 Z" fill="#AEB8C1"></path>
+<path d="M157 112 A58 58 0 0 1 140 144" fill="none" stroke="#E4E9ED" stroke-width="5" stroke-linecap="round"></path>
+<circle cx="152" cy="132" r="3.5" fill="#6B7680"></circle><circle cx="138" cy="156" r="3.5" fill="#6B7680"></circle><circle cx="160" cy="110" r="3.5" fill="#6B7680"></circle>
+<polyline points="110,102 108,112 121,121 112,134 122,146 114,158 120,169.1" fill="none" stroke="#FCE3A6" stroke-width="7" stroke-linejoin="round"></polyline>
+<polyline points="110,102 108,112 121,121 112,134 122,146 114,158 120,169.1" fill="none" stroke="#2B1B12" stroke-width="3" stroke-linejoin="round"></polyline>
+<path d="M30 102 A70 70 0 0 0 170 102 Z" fill="none" stroke="#2B1B12" stroke-width="5" stroke-linejoin="round"></path>
+<circle cx="50" cy="122" r="3" fill="#D9921F"></circle><circle cx="62" cy="146" r="3" fill="#D9921F"></circle><circle cx="96" cy="160" r="3" fill="#D9921F"></circle>
+<circle cx="80" cy="124" r="11" fill="#FFFFFF" stroke="#2B1B12" stroke-width="4"></circle>
+<circle cx="82" cy="125" r="5" fill="#2B1B12"></circle>
+<circle cx="138" cy="122" r="17" fill="#E2432F" opacity="0.35"></circle>
+<circle cx="138" cy="122" r="10" fill="#C9372C" stroke="#2B1B12" stroke-width="4"></circle>
+<circle cx="138" cy="122" r="4" fill="#FFD9A8"></circle>
+<path d="M78 146 Q90 156 104 150" fill="none" stroke="#2B1B12" stroke-width="5" stroke-linecap="round"></path>
+<defs><radialGradient id="salsanator-eyeglow"><stop offset="0" stop-color="#FF5A3C" stop-opacity="0.95"></stop><stop offset="0.45" stop-color="#E2432F" stop-opacity="0.55"></stop><stop offset="1" stop-color="#E2432F" stop-opacity="0"></stop></radialGradient></defs>
+<path d="M58 115 L36 109 M164 115 L172 109" stroke="#2B1B12" stroke-width="5" stroke-linecap="round"></path>
+<path d="M58 111 H106 Q106 138 84 139 Q60 139 58 119 Z" fill="#141010" stroke="#2B1B12" stroke-width="3" stroke-linejoin="round"></path>
+<path d="M114 111 H164 Q163 139 140 139 Q116 138 114 119 Z" fill="#141010" stroke="#2B1B12" stroke-width="3" stroke-linejoin="round"></path>
+<path d="M104 114 Q110 109 116 114" fill="none" stroke="#2B1B12" stroke-width="5"></path>
+<path d="M66 116 L78 116 L68 130 Z" fill="#fff" opacity="0.35"></path>
+<circle cx="139" cy="124" r="22" fill="url(#salsanator-eyeglow)"></circle>
+<circle cx="139" cy="124" r="5" fill="#FFD9A8"></circle>
 </svg>

@@ -1,34 +1,34 @@
 #!/usr/bin/env python3
-"""Records the install-and-setup video (macOS), on a real Control Hub.
+"""Records the setup video (macOS), on a real Control Hub.
 
 What it shows, with a title band and commentary above the picture:
 
-  1. Check that Python, Git, adb and GitHub's gh are installed (a mentor, once per laptop)
-  2. Sign in and get the code: gh auth login, git clone this tool and the team's robot
-     code repo, use_my_github_name.py, pull.rebase
-  3. Make the config file: copy the example, make a token, edit it in nano
-  4. Start the helper
-  5. Add the browser extension (chrome://extensions, Developer mode, Load unpacked)
-  6. Paste the token: the extension says Connected to robot; tick Push to GitHub
+  1. Get this tool: mkdir robotics, git clone this tool
+  2. Run the setup: bash setup.sh checks the tools, signs in to GitHub, picks and clones
+     the team's robot code repo, writes the settings and starts the helper
+  3. Add the browser extension (chrome://extensions, Developer mode, Load unpacked), click
+     its button on the Hub's page, and answer the Set up Salsanator page
 
 The terminal is a real zsh in a stand-in home folder, so nothing from this Mac's own
 account shows: it is drawn in the browser by xterm.js and recorded like the rest. Run on a
-Mac on the Hub's Wi-Fi, with internet for the clone, and nothing covering the browser
-window (about 4 minutes):
+Mac on the Hub's Wi-Fi, with internet (a cable is fine) for the clone, nothing covering
+the browser window, and no helper of your own running (about 3 minutes):
 
     python3 scripts/setup_video.py --robot-repo ~/code/zz-throwaway-robot
 
---robot-repo stands in for the team's robot code repo on GitHub: the video clones
-https://github.com/YOUR-TEAM/team-12345-robot-code.git, which Git quietly reads from that
-folder instead (url.insteadOf). --code-from copies this folder's current files over the
-fresh clone of this tool (for recording before a branch is merged); the video still shows
-the clone.
-
-gh auth login is real up to GitHub's one-time code. The browser half of the sign-in can't
-be recorded without a real account's password, so the subtitle explains it, and the script
-signs the stand-in home in off camera with this Mac's own gh login (gh auth token, stored
-only in the stand-in home, never shown). gh auth status and use_my_github_name.py then
-show that account's GitHub username and profile name.
+Stand-ins, so the video never shows or changes this Mac's own account:
+  * The repo list setup.py shows is a made-up team's (YOUR-TEAM/...), and cloning
+    YOUR-TEAM/team-12345-robot-code clones --robot-repo instead (url.insteadOf). The
+    clone of this tool reads this checkout's committed files the same way.
+  * GitHub shows a made-up student, Maya Lee (maya-lee-ftc). gh auth login is real up to
+    GitHub's one-time code; the browser half can't be recorded, so the subtitle explains
+    it and the gh stand-in then counts as signed in. No real GitHub account is used.
+  * "Start the helper at login" runs the launch agent's program as a background process
+    instead of adding it to this Mac's login items (a launchctl stand-in).
+  * The setup page gets the Wi-Fi names typed in (HUB_SSID, INTERNET_SSID), with Wi-Fi
+    switching turned off: the video never switches Wi-Fi (record with a network cable).
+--code-from copies this folder's current files over the fresh clone of this tool (for
+recording before a branch is merged); the video still shows the clone.
 
 macOS's folder picker cannot be driven from the browser, so when Load unpacked is clicked
 the script loads the extension through Chrome's DevTools protocol instead, and the
@@ -68,8 +68,10 @@ TOOL_ROOT = HERE.parent
 HUB = "http://192.168.43.1:8080"
 BLOCKS_LIST = f"{HUB}/?page=FtcBlocksProjects.html&pop=true"
 CLONE_URL = "https://github.com/abhinavrau/ftc-control-hub-sync.git"
-ROBOT_URL = "https://github.com/YOUR-TEAM/team-12345-robot-code.git"
-ROBOT_DIR = "team-12345-robot-code"
+TEAM = "YOUR-TEAM"
+HUB_SSID = "17346-CH-G"      # typed on the setup page
+INTERNET_SSID = "gWifi"
+ROBOT_URL = f"https://github.com/{TEAM}/team-12345-robot-code.git"
 DEMO_HOME = Path("/Users/Shared/ftc-setup-demo")
 TERM_PORT = 47830
 ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|\x1b[()][A-Z0-9]|\x1b[=>]")
@@ -211,6 +213,115 @@ def serve_terminal(shell: Shell, assets: Path) -> ThreadingHTTPServer:
     return srv
 
 
+# ---------------------------------------------------------------- stand-ins
+
+# Put first on the stand-in shell's PATH as "gh", so the video shows a made-up student
+# (FAKE_USER) and never this Mac's own GitHub account:
+#   * gh auth login runs the real gh up to GitHub's one-time code; when the video script
+#     drops a flag file (the browser half, which can't be recorded), it is stopped and
+#     the stand-in home counts as signed in. No real sign-in or token is used.
+#   * gh auth status, gh auth setup-git and gh api user answer for the made-up student.
+#   * the list of repos to pick from is a made-up team's, and cloning that team's repo
+#     clones the throwaway repo instead (git's url.insteadOf).
+GH_STAND_IN = r'''#!{python} -I
+import json, os, subprocess, sys, time
+from pathlib import Path
+REAL = {real!r}
+TEAM_REPOS = {repos!r}
+USER = {user!r}
+home = Path(os.environ["HOME"])
+signed_in = home / ".demo-signed-in"
+args = sys.argv[1:]
+if args[:2] == ["auth", "status"]:
+    sys.exit(0 if signed_in.exists() else 1)
+if args[:2] == ["auth", "setup-git"]:
+    sys.exit(0)
+if args[:2] == ["api", "user"]:
+    print(json.dumps(USER))
+    sys.exit(0)
+if args[:1] == ["api"] and len(args) > 1 and args[1].startswith("user/repos"):
+    print("\n".join(TEAM_REPOS))
+    sys.exit(0)
+if args[:2] == ["repo", "clone"] and len(args) > 2 and args[2] in TEAM_REPOS:
+    cmd = ["git", "clone", "-q", f"https://github.com/{{args[2]}}.git", *args[3:]]
+    sys.exit(subprocess.run(cmd).returncode)
+if args[:2] == ["auth", "login"] and "--web" in args:
+    go = home / ".demo-signin"
+    p = subprocess.Popen([REAL, *args])
+    while p.poll() is None and not go.exists():
+        time.sleep(0.2)
+    if p.poll() is not None:
+        sys.exit(p.returncode)
+    time.sleep(0.3)
+    p.terminate()
+    p.wait()
+    go.unlink()
+    signed_in.touch()
+    print("\u2713 Authentication complete.")
+    print(f"\u2713 Logged in as {{USER['login']}}")
+    sys.exit(0)
+sys.exit(f"gh stand-in: gh {{' '.join(args)}} is not part of the video")
+'''
+FAKE_USER = {"login": "maya-lee-ftc", "name": "Maya Lee", "id": 12345678}
+
+# Put first on PATH as "launchctl", so "start the helper at login" starts it the same
+# way (the program in the launch agent file, its messages in its log file) but as a
+# plain background process of this stand-in home: nothing is added to this Mac's own
+# login items, and the helper only sees the stand-in home's folders.
+LAUNCHCTL_STAND_IN = r'''#!{python} -I
+import os, plistlib, signal, subprocess, sys
+from pathlib import Path
+pidfile = Path(os.environ["HOME"]) / ".demo-helper.pid"
+args = sys.argv[1:]
+def stop():
+    if pidfile.exists():
+        try:
+            os.kill(int(pidfile.read_text()), signal.SIGTERM)
+        except (OSError, ValueError):
+            pass
+        pidfile.unlink()
+if args[:1] == ["bootout"]:
+    had = pidfile.exists()
+    stop()
+    sys.exit(0 if had else 3)
+if args[:1] == ["bootstrap"]:
+    stop()
+    job = plistlib.loads(Path(args[2]).read_bytes())
+    log = open(job["StandardOutPath"], "ab")
+    env = dict(os.environ, **job.get("EnvironmentVariables", {{}}))
+    p = subprocess.Popen(job["ProgramArguments"], cwd=job.get("WorkingDirectory"), env=env,
+                         stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+    pidfile.write_text(str(p.pid))
+    sys.exit(0)
+sys.exit(f"launchctl stand-in: {{' '.join(args)}} is not supported")
+'''
+TEAM_REPOS = [f"{TEAM}/team-12345-robot-code", f"{TEAM}/team-12345-cad", f"{TEAM}/outreach-website"]
+
+
+def install_stand_ins(home: Path) -> Path:
+    bin_dir = home / ".demo-bin"
+    bin_dir.mkdir()
+    real_gh = shutil.which("gh")
+    if not real_gh:
+        raise SystemExit("gh (GitHub CLI) is not installed")
+    for name, text in (("gh", GH_STAND_IN.format(python=sys.executable, real=real_gh, repos=TEAM_REPOS, user=FAKE_USER)),
+                       ("launchctl", LAUNCHCTL_STAND_IN.format(python=sys.executable))):
+        f = bin_dir / name
+        f.write_text(text)
+        f.chmod(0o755)
+    return bin_dir
+
+
+def stop_stand_in_helper(home: Path) -> None:
+    pidfile = home / ".demo-helper.pid"
+    try:
+        os.kill(int(pidfile.read_text()), 15)
+    except (OSError, ValueError):
+        pass
+
+
+# ---------------------------------------------------------------- the recording
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--robot-repo", type=Path, required=True, help="a THROWAWAY robot repo clone")
@@ -223,6 +334,8 @@ def main() -> int:
     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
 
     vk.require_unlocked_screen()
+    if lh_port_busy():
+        raise SystemExit("Something is already using the helper's port 47821. Stop your own helper first.")
     out = TOOL_ROOT / "hub-backups" / f"setup-{lh.make_timestamp()}"
     assets = out / "xterm"
     assets.mkdir(parents=True)
@@ -236,15 +349,18 @@ def main() -> int:
         shutil.rmtree(DEMO_HOME)
     DEMO_HOME.mkdir(mode=0o700)
     atexit.register(shutil.rmtree, DEMO_HOME, ignore_errors=True)
+    atexit.register(stop_stand_in_helper, DEMO_HOME)
     # The team's robot code repo "on GitHub" is really the throwaway clone.
-    (DEMO_HOME / ".gitconfig").write_text(f'[url "{robot}"]\n\tinsteadOf = {ROBOT_URL}\n')
-    gh = shutil.which("gh")
-    if not gh:
-        raise SystemExit("gh (GitHub CLI) is not installed")
+    # This tool's repo is cloned from this checkout (its committed files), so the clone
+    # needs no GitHub sign-in.
+    (DEMO_HOME / ".gitconfig").write_text(f'[url "{robot}"]\n\tinsteadOf = {ROBOT_URL}\n'
+                                          f'[url "{TOOL_ROOT}"]\n\tinsteadOf = {CLONE_URL}\n')
+    bin_dir = install_stand_ins(DEMO_HOME)
     env = {
         "HOME": str(DEMO_HOME), "USER": "team", "LOGNAME": "team", "SHELL": "/bin/zsh",
         "TERM": "xterm-256color", "LANG": "en_US.UTF-8",
-        "PATH": os.environ["PATH"], "PYENV_ROOT": os.environ.get("PYENV_ROOT", str(Path.home() / ".pyenv")),
+        "PATH": f"{bin_dir}:{os.environ['PATH']}",
+        "PYENV_ROOT": os.environ.get("PYENV_ROOT", str(Path.home() / ".pyenv")),
         "PYTHONDONTWRITEBYTECODE": "1",
         "GH_BROWSER": "true",  # never open this Mac's real browser
         "GH_NO_UPDATE_NOTIFIER": "1",
@@ -253,14 +369,9 @@ def main() -> int:
     term_srv = serve_terminal(shell, assets)
     clone = DEMO_HOME / "robotics" / "ftc-control-hub-sync"
 
-    def sign_in_off_camera() -> None:
-        """Sign the stand-in home in to GitHub with this Mac's own gh login."""
-        token = subprocess.run([gh, "auth", "token"], capture_output=True, text=True, check=True).stdout.strip()
-        quiet = dict(env, GH_BROWSER="true")
-        subprocess.run([gh, "auth", "login", "--hostname", "github.com", "--git-protocol", "https",
-                        "--insecure-storage", "--with-token"], input=token, text=True, env=quiet,
-                       check=True, capture_output=True)
-        subprocess.run([gh, "auth", "setup-git"], env=quiet, check=True, capture_output=True)
+    def finish_sign_in_off_camera() -> None:
+        """The browser half of the sign-in: tell the gh stand-in it's done."""
+        (DEMO_HOME / ".demo-signin").touch()
 
     failed = None
     studio = None
@@ -278,7 +389,7 @@ def main() -> int:
         browser_page.on("dialog", lambda d: d.dismiss())
 
         def pause(seconds: float) -> None:
-            browser_page.wait_for_timeout(seconds * 1000)
+            browser_page.wait_for_timeout(max(0.0, seconds) * 1000)
 
         studio = vk.Studio(ffmpeg, out, pause)
         say, title = studio.say, studio.title
@@ -321,10 +432,10 @@ def main() -> int:
             vk.bring_to_front(page)
             pause(0.6)
 
-        def term_type(text: str, enter: bool = True, delay: int = 55) -> None:
+        def term_type(text: str, enter: bool = True, delay: int = 45) -> None:
             term_page.keyboard.type(text, delay=delay)
             if enter:
-                pause(0.35)
+                pause(0.3)
                 term_page.keyboard.press("Enter")
 
         def wait_for(pattern: str, timeout: float = 60, since: int = 0) -> re.Match:
@@ -334,13 +445,13 @@ def main() -> int:
                 if m:
                     return m
                 pause(0.2)
-            raise RuntimeError(f"terminal never showed {pattern!r}")
+            raise RuntimeError(f"terminal never showed {pattern!r}:\n{shell.text()[since:][-1500:]}")
 
         def run(cmd: str, timeout: float = 60) -> str:
             """Type a command, wait for the prompt to come back, return what it printed."""
             start = len(shell.text())
             term_type(cmd)
-            pause(0.5)
+            pause(0.4)
             deadline = time.time() + timeout
             while time.time() < deadline:
                 text = shell.text()[start:]
@@ -355,8 +466,17 @@ def main() -> int:
             place(browser_page)
             place(term_page)
             pause(1.0)
-            shell.write(b"PROMPT='%F{green}team-laptop%f %F{cyan}%~%f %% '; clear\n")
-            wait_for(r"team-laptop")
+            wait_for(r"%\s*$", timeout=20)  # zsh's own first prompt
+            for _ in range(3):
+                since = len(shell.text())
+                shell.write(b"PROMPT='%F{green}team-laptop%f %F{cyan}%~%f %% '; clear\n")
+                try:
+                    wait_for(r"team-laptop ~ % *$", timeout=5, since=since)
+                    break
+                except RuntimeError:
+                    pause(1.0)
+            else:
+                raise RuntimeError("the stand-in shell's prompt did not change")
             rects["term"] = page_rect(term_page, viewport_only=True)
             rects["browser"] = page_rect(browser_page, viewport_only=False)
             front(term_page)
@@ -365,51 +485,13 @@ def main() -> int:
             # ---- on camera -------------------------------------------------------
             studio.start(crop="term")
             title("Setting up Salsanator (Mac)")
-            pause(0.5)
-            say("A mentor installs the tools once on each laptop. Then each student does the rest once, "
-                "logged in to the laptop as themselves.")
-            say("Everything you type is in the README too, so you can copy and paste.")
+            pause(0.4)
+            say("Each student does this once per laptop, logged in as themselves. "
+                "It takes three steps.")
 
-            title("Step 1 of 6 · Install the tools (mentor, once per laptop)")
-            say("Open Terminal. You need Python 3.10 or newer, Git, adb, which talks to the Control Hub, "
-                "and gh, GitHub's sign-in tool.", wait=False)
-            pause(2.0)
-            run("python3 --version")
-            run("git --version")
-            run("adb version")
-            run("gh --version")
-            say("All four answer with a version, so they're installed. If one is missing, install it "
-                "with Homebrew: the README has the exact commands, also for Windows.")
-
-            title("Step 2 of 6 · Sign in and get the code")
-            say("From here on, it's you, the student, logged in as yourself. "
-                "First, sign in to GitHub: gh auth login.", wait=False)
-            pause(1.5)
-            pause(studio_wait(studio) - 1.5)
-            start = len(shell.text())
-            term_type("gh auth login")
-            say("It asks four questions. Press Enter for each one: GitHub.com, HTTPS, Yes, "
-                "and Login with a web browser.", wait=False)
-            for question in ("Where do you use GitHub", "preferred protocol",
-                             "Authenticate Git with your GitHub credentials",
-                             "How would you like to authenticate"):
-                wait_for(re.escape(question), since=start, timeout=30)
-                pause(2.6)
-                term_page.keyboard.press("Enter")
-            wait_for(r"one-time code", since=start, timeout=60)
-            pause(1.5)
-            say("gh shows a one-time code. Press Enter, and GitHub opens in your browser: log in, "
-                "type the code, and click Authorize. We do that part off camera.")
-            term_page.keyboard.press("Control+C")
-            sign_in_off_camera()
-            pause(1.0)
-            run("clear")
-            say("Back in the terminal, check it worked.", wait=False)
-            out_status = run("gh auth status", timeout=60)
-            assert "Logged in to github.com" in out_status, out_status
-            pause(studio_wait(studio))
-            say("Make a robotics folder, and download two Git repos into it with git clone: "
-                "this tool,", wait=False)
+            title("Step 1 of 3 · Get this tool")
+            say("Open Terminal. Make a robotics folder and download this tool into it with git clone.",
+                wait=False)
             run("mkdir robotics")
             run("cd robotics")
             run(f"git clone {CLONE_URL}", timeout=120)
@@ -418,89 +500,75 @@ def main() -> int:
                 subprocess.run(["rsync", "-a", "--exclude", ".git", "--exclude", "hub-backups",
                                 "--exclude", "config.local.json", "--exclude", "__pycache__",
                                 "--exclude", ".pytest_cache", f"{src}/", f"{clone}/"], check=True)
-            pause(1.0)
-            say("and your team's robot code repo. Use your team's address from GitHub.", wait=False)
-            run(f"git clone {ROBOT_URL}", timeout=120)
-            run("ls")
-            pause(studio_wait(studio) - 2)
             run("cd ftc-control-hub-sync")
-            say("Now label your backups with your name from GitHub.", wait=False)
+            pause(studio_wait(studio) - 4)
+
+            title("Step 2 of 3 · Run the setup")
+            say("Now run the setup: bash setup.sh. On Windows, double-click setup-windows.cmd instead.",
+                wait=False)
+            pause(1.0)
             start = len(shell.text())
-            run("python3 scripts/use_my_github_name.py", timeout=60)
-            wait_for(r"Your backups will say: by", since=start)
-            pause(studio_wait(studio))
-            say("Last, make git pull simple, for when you pull by hand.", wait=False)
-            run("git config --global pull.rebase true")
+            term_type("bash setup.sh")
+            wait_for(r"Step 1 of 6", since=start, timeout=60)
+            pause(0.8)
+            say("It checks for Python, Git, adb and GitHub's gh tool, and asks before installing "
+                "any that are missing. Here they're all installed already.", wait=False)
+            m_q = wait_for(r"Authenticate Git with your GitHub credentials|one-time code", since=start, timeout=60)
             pause(studio_wait(studio) - 1)
-
-            title("Step 3 of 6 · Make your config file")
-            say("Copy the example config file to config.local.json.", wait=False)
-            run("cp config.local.example.json config.local.json")
-            pause(2.0)
-            say("Make a secret token: a password that only the helper and your extension know.", wait=False)
-            pause(1.0)
-            start = len(shell.text())
-            run('python3 -c "import secrets; print(secrets.token_hex(16))"')
-            token = wait_for(r"\b([0-9a-f]{32})\b", since=start).group(1)
-            pause(1.5)
-            say("Open the config file in a text editor. Here we use nano.", wait=False)
-            pause(1.0)
-            term_type("nano config.local.json")
-            wait_for(r"helper_token", since=start)
-            pause(2.0)
-            say("Replace the helper_token line with your token.", wait=False)
-            term_page.keyboard.press("Control+W")
-            pause(0.4)
-            term_type("helper_token", delay=40)
-            pause(0.6)
-            term_page.keyboard.press("Control+K")
-            pause(0.6)
-            term_type(f'    "helper_token": "{token}",', delay=25)
-            pause(2.0)
-            say("Set code_repo_path to the folder of your team's robot code repo, from Step 2.", wait=False)
-            term_page.keyboard.press("Control+W")
-            pause(0.4)
-            term_type("code_repo_path", delay=40)
-            pause(0.6)
-            term_page.keyboard.press("Control+K")
-            pause(0.6)
-            term_type(f'    "code_repo_path": "~/robotics/{ROBOT_DIR}",', delay=35)
-            pause(2.5)
-            say("Save with Control-O and Enter, then leave nano with Control-X.", wait=False)
-            term_page.keyboard.press("Control+O")
-            pause(1.0)
-            term_page.keyboard.press("Enter")
+            say("Then it signs you in to GitHub. Press Enter to say yes.", wait=False)
+            if "Authenticate Git" in m_q.group(0):
+                pause(2.2)
+                term_page.keyboard.press("Enter")
+            wait_for(r"one-time code", since=start, timeout=60)
             pause(1.2)
-            term_page.keyboard.press("Control+X")
-            pause(1.5)
-            run("cat config.local.json")
-            cfg = json.loads((clone / "config.local.json").read_text())
-            assert cfg["helper_token"] == token and cfg["code_repo_path"] == f"~/robotics/{ROBOT_DIR}", cfg
+            say("gh shows a one-time code. Press Enter, and GitHub opens in your browser: log in, "
+                "type the code, and click Authorize. We do that part off camera.", wait=False)
+            pause(2.5)
+            term_page.keyboard.press("Enter")
+            pause(studio_wait(studio) - 2.5)
+            finish_sign_in_off_camera()
+            wait_for(r"Your backups will say: by", since=start, timeout=60)
+            pause(0.5)
+            say("Signed in. Your backups will be labelled with the name on your GitHub profile.")
+            wait_for(r"Type a number", since=start, timeout=60)
+            pause(0.5)
+            say("Pick your team's robot code repo from the list. Ours is number 1, so press Enter.",
+                wait=False)
+            pause(studio_wait(studio) - 1)
+            term_page.keyboard.press("Enter")
+            wait_for(r"Start the helper now and every time you log in", since=start, timeout=120)
+            pause(0.5)
+            say("It downloads the repo next to this tool and writes the settings file. "
+                "Nobody has to edit it.", wait=False)
             pause(studio_wait(studio))
-
-            title("Step 4 of 6 · Start the helper")
-            say("Start the helper. It's the part that talks to the Hub and to Git. "
-                "Leave this window open while you work.", wait=False)
-            pause(1.0)
-            start = len(shell.text())
-            term_type("python3 scripts/local_helper.py")
-            wait_for(r"listening on http://127\.0\.0\.1:47821", since=start, timeout=30)
-            pause(studio_wait(studio))
+            say("Say yes to start the helper now and every time you log in. The helper is the part "
+                "that talks to the Hub and to Git.", wait=False)
+            pause(studio_wait(studio) - 1)
+            term_page.keyboard.press("Enter")
+            wait_for(r"All set\.", since=start, timeout=60)
+            for _ in range(50):
+                try:
+                    urllib.request.urlopen("http://127.0.0.1:47821/status", timeout=1)
+                    break
+                except Exception:
+                    pause(0.2)
+            pause(0.5)
+            say("All set. The last step it can't do for you: add the browser extension.")
 
             # ---- the browser ------------------------------------------------------
-            title("Step 5 of 6 · Add the browser extension")
+            title("Step 3 of 3 · Add the browser extension")
             front(browser_page)
             studio.crop("browser")
             browser_page.goto("chrome://extensions")
             pointer.show()
             say("In Chrome, go to chrome://extensions.", wait=False)
-            pause(2.5)
+            pause(2.0)
             dev = browser_page.locator("extensions-manager extensions-toolbar #devMode")
             say("Turn on Developer mode, in the top right corner.", wait=False)
             pointer.click(dev)
             load = browser_page.locator("extensions-manager extensions-toolbar #loadUnpacked")
             expect(load).to_be_visible(timeout=5000)
-            pause(1.5)
+            pause(1.0)
             # macOS's folder picker cannot be driven from here: catch the click, and load the
             # folder through the DevTools protocol instead.
             browser_page.evaluate("""() => {
@@ -510,7 +578,7 @@ def main() -> int:
                     return new Promise(r => { window.tutLoaded = () => { r(); if (cb) cb(); }; });
                 };
             }""")
-            say("Click Load unpacked. In the folder picker, open ftc-control-hub-sync, "
+            say("Click Load unpacked. In the folder picker, open robotics, then ftc-control-hub-sync, "
                 "pick the extension folder, and click Select.", wait=False)
             pointer.click(load)
             pause(studio_wait(studio) - 1.5)
@@ -522,13 +590,13 @@ def main() -> int:
                 """id => new Promise(r => chrome.developerPrivate.updateExtensionConfiguration(
                     {extensionId: id, pinnedToToolbar: true}, r))""", ext_id)
             pointer.move_to(card, dx=0.9, dy=0.9)
-            say("There it is: Salsanator. Its icon is in the toolbar. "
-                "If not, click the puzzle piece and pin it.")
+            say("There it is: Salsanator. Click the puzzle piece in the toolbar and pin it, "
+                "so its button is always there.")
 
-            title("Step 6 of 6 · Paste the token")
-            say("Join your robot's Wi-Fi, and open the Hub's page at 192.168.43.1:8080.", wait=False)
+            say("Join your robot's Wi-Fi, open the Hub's page at 192.168.43.1:8080, "
+                "and click Salsanator's button.", wait=False)
             browser_page.goto(BLOCKS_LIST, wait_until="commit")
-            pause(studio_wait(studio))
+            pause(studio_wait(studio) - 1.5)
             pointer.show()
             # A hidden extension page opens the real toolbar popup and reaches into it.
             driver_url = f"chrome-extension://{ext_id}/manifest.json"
@@ -543,32 +611,73 @@ def main() -> int:
             assert hub_window_id, "the Hub tab is not open"
             front(browser_page)
             pop = vk.Popup(win, hub_window_id, highlight=True, pause=pause)
-            say("Click the extension's icon.", wait=False)
+            setup_url = f"chrome-extension://{ext_id}/onboarding.html"
+            # The popup opens the setup page by itself and closes, so open it without
+            # waiting for it like pop.open() does.
+            with ctx.expect_page(lambda pg: pg.url.startswith(setup_url), timeout=20000) as new_setup:
+                win.evaluate("""async wid => {
+                    await new Promise(r => chrome.windows.update(wid, {focused: true}, r));
+                    await chrome.action.openPopup({windowId: wid});
+                }""", hub_window_id)
+            ob = new_setup.value
+            ob.wait_for_load_state()
+            ob_pointer = vk.Pointer(ob, pause)
+            form = ob.locator("#setupForm")
+            expect(form).to_be_visible(timeout=20000)
+            repo_radio = ob.locator("#repoList input[type=radio]").first
+            expect(repo_radio).to_be_checked(timeout=10000)
+            ob_pointer.show()
+            say("The first time, it opens its setup page. Three questions, about a minute.")
+            ob_pointer.move_to(ob.locator("#repoList .repo").first, dx=0.75, dy=0.5)
+            say("1. Where is your team's robot code? The repo setup downloaded is already picked.",
+                wait=False)
+            pause(studio_wait(studio))
+            ob_pointer.move_to(ob.locator("#checks"), dx=0.6, dy=0.5)
+            say("It checks that Git and adb are installed, and whose name goes on your backups.",
+                wait=False)
+            pause(studio_wait(studio))
+            auto = ob.locator("#autoWifiCheck")
+            say("2. Which Wi-Fi networks do you use? Type your robot's Wi-Fi name, "
+                "and the Wi-Fi you use for the internet.", wait=False)
+            for box, name in (("#hubSsidInput", HUB_SSID), ("#internetSsidInput", INTERNET_SSID)):
+                field = ob.locator(box)
+                ob_pointer.click(field, dx=0.3)
+                field.fill("")
+                field.press_sequentially(name, delay=70)
+                pause(0.5)
+            pause(studio_wait(studio) - 4)
+            say("Salsanator can hop between them for you. This laptop has a cable for the internet, "
+                "so we turn Switch Wi-Fi off. You can change it later under More options.", wait=False)
+            if auto.is_checked():
+                ob_pointer.click(auto)
+            pause(studio_wait(studio) - 1)
+            push = ob.locator("#pushCheck")
+            ob_pointer.move_to(push)
+            if not push.is_checked():
+                ob_pointer.click(push)
+            say("3. Send backups to GitHub? Yes, so the whole team gets them. "
+                "It's ticked because the repo is on GitHub.", wait=False)
+            pause(studio_wait(studio))
+            say("Click Finish setup. The helper and the extension share a secret token by themselves: "
+                "nothing to copy or paste.", wait=False)
+            ob_pointer.click(ob.locator("#finishBtn"))
+            expect(ob.locator("#doneCard")).to_be_visible(timeout=30000)
+            ob_pointer.move_to(ob.locator("#doneCard h2"))
+            pause(studio_wait(studio) - 1.5)
+            ob_pointer.click(ob.locator("#closeBtn"))
             pause(1.0)
+            front(browser_page)
+            pointer.show()
+            say("Back on the Hub's page, click Salsanator's button again.", wait=False)
+            pause(1.5)
             pop.open()
-            pop.visible("#tokenWarning", True, 10)
-            say("The first time, it asks for the token. More options is already open.")
-            say("Paste the same token you put in config.local.json.", wait=False)
-            pop.show("#tokenInput")
-            pop.type("#tokenInput", token, delay=0.02)
-            pop.visible("#tokenWarning", False, 10)
-            pause(1.0)
-            pop.click("#settingsDrawer summary")
-            pop.top()
             pop.text_is("#connText", "Connected to robot", 20)
-            say("The light at the top turns green: Connected to robot. "
-                "That means the helper is running and the Hub is reachable.", extra=0.5)
-            pop.click("#settingsDrawer summary")
-            pop.show("#pushCheck")
-            say("Your team keeps its code on GitHub? Tick Push to GitHub after each backup, "
-                "so every backup goes to your team's repo too.", wait=False)
-            pop.check("#pushCheck")
-            pause(studio_wait(studio) + 0.5)
-            pop.click("#settingsDrawer summary")
-            pop.top()
+            pause(studio_wait(studio) - 2.5)
+            say("The light at the top is green: Connected to robot. The helper is running and the "
+                "Hub is reachable.", extra=0.3)
             title("You're set up!")
             say("Next, watch the tutorial to learn how to back up your code and get old versions back.",
-                extra=0.5)
+                extra=0.3)
             pop.close()
         except Exception as e:
             failed = f"{type(e).__name__}: {e}"
@@ -577,7 +686,7 @@ def main() -> int:
             studio.stop()
             ctx.close()
 
-    shell.write(b"\x03")  # stop the helper
+    stop_stand_in_helper(DEMO_HOME)
     shell.close()
     term_srv.shutdown()
     shutil.rmtree(DEMO_HOME, ignore_errors=True)
@@ -589,6 +698,15 @@ def main() -> int:
         print(f"FAILED: {failed}")
         return 1
     return 0
+
+
+def lh_port_busy() -> bool:
+    import socket
+    try:
+        with socket.create_connection(("127.0.0.1", 47821), timeout=0.5):
+            return True
+    except OSError:
+        return False
 
 
 def studio_wait(studio: vk.Studio) -> float:
