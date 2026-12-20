@@ -1,11 +1,8 @@
 <p align="center">
-  <img src="extension/icons/logo.svg" alt="The Salsanator: a smiling taco, half tortilla and half chrome robot with a red eye, inside two sync arrows" width="150">
+  <img src="docs/diagrams/banner.svg" alt="Salsanator: I'll be back(ed up). The logo is a taco, half tortilla and half chrome robot, wearing dark sunglasses with its red eye glowing through." width="720">
 </p>
 
-<h1 align="center">Salsanator</h1>
-
-<p align="center"><b><i>I'll be back(ed up).</i></b><br>
-FTC Control Hub Sync &amp; Backup, made by the Taco Terminators</p>
+<p align="center">FTC Control Hub Sync &amp; Backup, made by the Taco Terminators</p>
 
 **Never lose working robot code again.** Back up your Blocks and OnBot Java
 programs from the Control Hub in one click, and get any old version back

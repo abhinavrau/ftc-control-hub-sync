@@ -11,6 +11,7 @@ back to the Hub.
 | File | Use |
 | --- | --- |
 | [`extension/icons/logo.svg`](../extension/icons/logo.svg) | Full-color logo. Works on light and dark backgrounds. |
+| [`docs/diagrams/banner.svg`](diagrams/banner.svg) | README title: the logo in sunglasses (red eye glowing through), the name with "nator" in Taco Shell, and the tagline, on a Charred badge. Built by `scripts/make_diagrams.py`. |
 | [`extension/icons/app-icon.svg`](../extension/icons/app-icon.svg) | One-color mark on a Salsa Red rounded square. Source of `icon16/32/48/128.png`. |
 | [`extension/icons/pepper.svg`](../extension/icons/pepper.svg) | Pepper used by the heat level (a CSS mask, so any color works). |
 
@@ -46,7 +47,7 @@ know their code is safe.
 
 | When | Headline | Plain line (example) |
 | --- | --- | --- |
-| Tagline (README, under the logo) | I'll be back(ed up). | |
+| Tagline (README title banner) | I'll be back(ed up). | |
 | After a backup | (none, a ✓) | Backed up at 7:42 PM: MecanumTeleOp + all Java. |
 | Nothing changed | Nothing new detected. | Already backed up. Nothing changed since last time. |
 | Restore drawer | Come with me if you want your code. | Which backup? |

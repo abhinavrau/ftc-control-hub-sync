@@ -509,7 +509,40 @@ def wifi_switch():
                      "the next backup.")
 
 
+def banner():
+    """The README's title: the logo in sunglasses, the name and the tagline."""
+    w, h = 900, 260
+    glow = ('<radialGradient id="eyeglow"><stop offset="0" stop-color="#FF5A3C" '
+            'stop-opacity="0.95"/><stop offset="0.45" stop-color="#E2432F" '
+            'stop-opacity="0.55"/><stop offset="1" stop-color="#E2432F" '
+            'stop-opacity="0"/></radialGradient>')
+    shades = (
+        # arms, lenses and bridge
+        f'<path d="M58 115 L36 109 M164 115 L172 109" stroke="{CHAR}" stroke-width="5" '
+        f'stroke-linecap="round"/>'
+        f'<path d="M58 111 H106 Q106 138 84 139 Q60 139 58 119 Z" fill="#141010" '
+        f'stroke="{CHAR}" stroke-width="3" stroke-linejoin="round"/>'
+        f'<path d="M114 111 H164 Q163 139 140 139 Q116 138 114 119 Z" fill="#141010" '
+        f'stroke="{CHAR}" stroke-width="3" stroke-linejoin="round"/>'
+        f'<path d="M104 114 Q110 109 116 114" fill="none" stroke="{CHAR}" stroke-width="5"/>'
+        # shine on the left lens, red eye burning through the right one
+        f'<path d="M66 116 L78 116 L68 130 Z" fill="#fff" opacity="0.35"/>'
+        f'<circle cx="139" cy="124" r="22" fill="url(#eyeglow)"/>'
+        f'<circle cx="139" cy="124" r="5" fill="#FFD9A8"/>')
+    o = [f'<defs>{glow}</defs>',
+         f'<rect x="0" y="0" width="{w}" height="{h}" rx="36" fill="{CHAR}"/>',
+         f'<g transform="translate(40 30)">{LOGO}{shades}</g>',
+         f'<text x="262" y="140" class="fred" font-size="104"><tspan fill="{CREMA}">Salsa'
+         f'</tspan><tspan fill="{TACO}">nator</tspan></text>',
+         f'<text x="268" y="198" class="nun" font-size="34" style="font-weight:800" fill="{CREMA}">I\'ll be back'
+         f'<tspan fill="#E2432F">(ed up).</tspan></text>']
+    return w, h, o, ("Salsanator: I'll be back(ed up). The logo is a taco, half tortilla "
+                     "and half chrome robot, wearing dark sunglasses with its red eye "
+                     "glowing through.")
+
+
 DIAGRAMS = {
+    "banner": banner,
     "where-code-lives": where_code_lives,
     "parts": parts,
     "backup-steps": backup_steps,
@@ -539,8 +572,8 @@ def render(name, build):
     w, h, parts_, alt = build()
     body = "\n".join(parts_)
     used = {"fred": "", "nun": ""}
-    for cls, s in re.findall(r'class="(\w+)"[^>]*>([^<]*)</text>', body):
-        used[cls] += s
+    for cls, s in re.findall(r'class="(\w+)"[^>]*>(.*?)</text>', body):
+        used[cls] += re.sub(r"<[^>]+>", "", s)
     css = (_font_face("SalsaFredoka", "Fredoka-SemiBold.woff2", used["fred"] or "a")
            + _font_face("SalsaNunito", "Nunito.woff2", used["nun"] or "a")
            + ".fred{font-family:SalsaFredoka,Fredoka,sans-serif;font-weight:600}"
