@@ -121,7 +121,7 @@ laptop on the Hub's Wi-Fi, and nobody touching the Mac while it records:
 | Script | Makes | Notes |
 | --- | --- | --- |
 | `python3 scripts/tutorial_video.py` | `tutorial.mp4` | Puts `MecanumTeleOp` (and the restored copy) on the Hub and deletes both at the end. The active robot configuration needs motors `frontLeft`, `frontRight`, `backLeft`, `backRight`. Backups go to a new temporary repo. |
-| `python3 scripts/setup_video.py --robot-repo <throwaway clone>` | `setup.mp4` | A real zsh in a stand-in home folder, drawn in the browser. Needs `gh` signed in on this Mac: `gh auth login` runs for real up to the one-time code, then the stand-in home is signed in off camera with this Mac's login (the video shows that GitHub username and profile name). Clones this repo from GitHub, and the `--robot-repo` clone as `YOUR-TEAM/team-12345-robot-code`; add `--code-from .` to record unmerged changes. |
+| `python3 scripts/setup_video.py --robot-repo <throwaway clone>` | `setup.mp4` | A real zsh in a stand-in home folder, drawn in the browser, running `bash setup.sh`. Stand-ins for `gh` and `launchctl` keep this Mac's account out of it: GitHub shows a made-up student (Maya Lee) and team (`YOUR-TEAM`), `gh auth login` is real only up to the one-time code, and the helper starts as a background process, not a login item. Clones this checkout's committed files as the tool and the `--robot-repo` clone as `YOUR-TEAM/team-12345-robot-code`; add `--code-from .` to record uncommitted changes. Types the Wi-Fi names but leaves Wi-Fi switching off, so record with a network cable for the internet. No helper of your own may be running. |
 | `python3 scripts/hub_e2e_video.py --robot-repo <throwaway clone>` | `e2e.mp4` + `report.md` | Not a tutorial: checks 13 steps on the real Hub and records them as proof. |
 
 Output goes to `hub-backups/` (ignored by Git); copy the final videos into
@@ -129,8 +129,8 @@ Output goes to `hub-backups/` (ignored by Git); copy the final videos into
 and setup scripts never open it.
 
 The README's animated clips (`docs/videos/preview-*.gif`) are cut from the raw,
-full-resolution `screen.mp4` of a recording, cropped to the popup or the
-Blocks editor, with a step caption on top. Rebuild them after re-recording
+full-resolution `screen.mp4` of a recording, cropped to the popup with the page
+beside it (or the Blocks editor), with a step caption on top. Rebuild them after re-recording
 (update the times in `CLIPS` from the new `captions.ass` first):
 
 ```bash
@@ -139,5 +139,5 @@ python3 scripts/make_readme_clips.py hub-backups/tutorial-<time> hub-backups/set
 
 GitHub only plays a video in the README when it was uploaded through the
 README editor on github.com. Drag the new `tutorial.mp4` and `setup.mp4` into
-it, and replace the two `user-attachments` links in the README (the clips link
-to them too).
+it, and replace the `user-attachments` links in the README (the two players,
+and the setup video link in One-time setup).

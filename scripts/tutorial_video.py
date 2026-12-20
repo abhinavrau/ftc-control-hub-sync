@@ -12,7 +12,7 @@ common ones:
   5. Tips for power users
 
 The video gets a title band on top and running commentary just under it. Run it on a Mac on
-the Hub's Wi-Fi, with nothing covering the browser window (about 6 minutes):
+the Hub's Wi-Fi, with nothing covering the browser window (about 5 minutes):
 
     python3 scripts/tutorial_video.py
 
@@ -375,21 +375,25 @@ def main() -> int:
             pause(1.0)
             say("Then say how well it works. We drove it, so: Works on robot.", wait=False)
             pop.check("#statusChips input[value='tested on bot']")
-            pause(2.5)
+            pause(1.5)
             say("Click Back Up.", wait=False)
             pause(0.8)
             pop.click("#syncBtn")
             pop.text_has("#resultMsg", "Backed up at", 90)
             pop.text_has("#blocksStatus", f"{PROGRAM}: backed up", 30)
-            say("Done! The green box means a copy is safe on this laptop. The status line shows when.",
-                extra=1.0)
+            say("Done! The green box means a copy is safe on this laptop. The status line shows when.")
+            pop.visible("#heatMeter", True, 10)
+            pop.show("#heatMeter")
+            pop._call("flash", "#heatMeter")
+            say("Two peppers: Hot. Your code is on the robot and this laptop. "
+                "Three, Ghost Pepper, means it's on GitHub too.", extra=0.3)
 
             # 2 ---------------------------------------------------------------------
             title("Part 2 of 5 · Change something (and forget to save)")
             pop.close()
             say("The drivers want gentler controls for practice. Let's change the speed to 0.5.",
                 wait=False)
-            pause(2.0)
+            pause(1.4)
             field = speed_field()
             pointer.click(field)
             inp = editor.locator(".blocklyHtmlInput")
@@ -417,13 +421,13 @@ def main() -> int:
             pause(studio_wait(studio))
             say("A backup now would miss your change. So close this, and click Save OpMode.",
                 wait=False)
-            pause(3.0)
+            pause(2.0)
             pop.close()
             pointer.click(editor.get_by_role("button", name="Save OpMode"))
             expect(not_saved).to_be_hidden(timeout=10000)
             pause(1.5)
             say("Saved. The tag is gone.", wait=False)
-            pause(2.0)
+            pause(1.4)
             pop.open()
             pop.visible("#unsavedWarning", False, 10)
             pop.text_has("#blocksStatus", f"{PROGRAM}: changed since the backup", 30)
@@ -432,7 +436,7 @@ def main() -> int:
             pop.type("#noteInput", "Slower drive speed for practice", delay=0.06)
             pause(0.8)
             pop.check("#statusChips input[value='compiles only']")
-            pause(2.0)
+            pause(1.4)
             pop.click("#syncBtn")
             pop.text_has("#resultMsg", "Backed up at", 90)
             pop.text_has("#blocksStatus", f"{PROGRAM}: backed up", 30)
@@ -441,11 +445,12 @@ def main() -> int:
             # 3 ---------------------------------------------------------------------
             title("Part 3 of 5 · Get an old version back")
             say("At practice, 0.5 turns out too slow. Let's get the first version back.", wait=False)
-            pause(2.5)
-            pop.click("#restoreDrawer summary")
-            pop.wait("count", "#commitSelect option", lambda v: v >= 3, 15, "backups to load")
-            pop.show("#restoreDrawer")
             pause(1.5)
+            say("Click the Get old code back tab.", wait=False)
+            pause(1.0)
+            pop.click("#tabRestore")
+            pop.wait("count", "#commitSelect option", lambda v: v >= 3, 15, "backups to load")
+            pause(studio_wait(studio) - 1)
             first = driver.evaluate(
                 """() => { const s = chrome.extension.getViews({type: 'popup'})[0].document
                         .querySelector('#commitSelect');
@@ -492,7 +497,7 @@ def main() -> int:
             say("Writing Java in OnBot Java? It works the same way.", wait=False)
             pause(1.0)
             nav("OnBotJava")
-            pause(5.0)
+            pause(3.5)
             pop.open()
             pop.text_has("#scopeText", "Backing up: all Java", 15)
             say("Every Java file is backed up each time, together with the open Blocks program, if there is one.")
@@ -510,21 +515,21 @@ def main() -> int:
             pop.show("#pushCheck")
             pause(studio_wait(studio))
             say("Tick Push to GitHub to also send each backup to your team's GitHub, "
-                "so it's safe even if this laptop is lost.", wait=False)
+                "so it's safe even if this laptop is lost: Ghost Pepper.", wait=False)
             pop._call("flash", "#pushCheck")
             pause(studio_wait(studio) + 0.5)
             pop.click("#settingsDrawer summary")
             pop.top()
-            pop.click("#restoreDrawer summary")
+            pop.click("#tabRestore")
             pause(1.0)
             pop.show("#getTeamBtn")
-            say("Your team backs up from more than one laptop? Click Get teammates' backups, "
-                "and the list also shows the backups they pushed to GitHub.", wait=False)
+            say("Your team backs up from more than one laptop? Click Get latest changes from GitHub, "
+                "and the list also shows the backups they pushed.", wait=False)
             pop._call("flash", "#getTeamBtn")
             pause(studio_wait(studio) + 0.5)
             pop.click("#restoreAdvanced summary")
             pop.show("#keepNamesCheck")
-            say("Setting up a new or wiped Control Hub? In Get an old version back, under Advanced, "
+            say("Setting up a new or wiped Control Hub? On the Get old code back tab, under Advanced, "
                 "tick Keep original names to put programs back exactly as they were.", wait=False)
             pop._call("flash", "#keepNamesCheck")
             pause(studio_wait(studio) + 0.5)

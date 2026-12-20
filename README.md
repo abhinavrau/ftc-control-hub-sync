@@ -14,7 +14,7 @@ Type what you changed, pick how well it works, click **Back Up**.
 
 <img src="docs/videos/preview-backup.gif" alt="Clip: the popup knows MecanumTeleOp is open; typing a note, picking Works on robot, clicking Back Up, and a green Backed up box" width="100%">
 
-<sub>In the [full tutorial](#-full-videos) at 0:17.</sub>
+<sub>In the [full tutorial](#-walkthroughs) at 0:14.</sub>
 
 ### ⚠️ Forgot to save? It tells you
 
@@ -23,7 +23,7 @@ before you back up.
 
 <img src="docs/videos/preview-unsaved.gif" alt="Clip: changing the speed to 0.5 shows an orange Not saved tag, the popup warns that MecanumTeleOp is not saved, and clicking Save OpMode clears it" width="100%">
 
-<sub>In the [full tutorial](#-full-videos) at 0:59.</sub>
+<sub>In the [full tutorial](#-walkthroughs) at 0:58.</sub>
 
 ### ⏪ Get any old version back
 
@@ -32,7 +32,7 @@ program is never touched.
 
 <img src="docs/videos/preview-restore.gif" alt="Clip: picking an older backup by date and who made it, restoring MecanumTeleOp as a copy, and opening the dated copy in the Blocks editor with speed back to 0.8" width="100%">
 
-<sub>In the [full tutorial](#-full-videos) at 1:52.</sub>
+<sub>In the [full tutorial](#-walkthroughs) at 1:43.</sub>
 
 Tick one box and every backup also goes to your team's GitHub, so the whole
 team has it ([how](#-back-up-to-github-and-work-as-a-team)).
@@ -46,17 +46,26 @@ team has it ([how](#-back-up-to-github-and-work-as-a-team)).
 
 **▶️ How to use it** · 4 min · for students
 
-https://github.com/user-attachments/assets/fb6d5633-a56c-4d15-9b04-af0b7651c244
 
-0:17 Your first backup · 0:59 Change something (and forget to save) ·
-1:52 Get an old version back · 2:43 OnBot Java · 3:13 Tips for power users
 
-**▶️ Set it up** · 4 min · once per laptop and student (shown on a Mac)
+https://github.com/user-attachments/assets/9383652f-9586-402b-b7a0-956fe082e81c
 
-https://github.com/user-attachments/assets/952b8cfc-c8de-4bbe-8203-848c4d007f91
 
-0:16 Install the tools · 0:36 Sign in and get the code · 1:53 Make your config
-file · 2:35 Start the helper · 2:48 Add the extension · 3:12 Paste the token
+
+0:14 Your first backup · 0:58 Change something (and forget to save) ·
+1:43 Get an old version back · 2:28 OnBot Java · 2:53 Tips for power users
+
+**▶️ Set it up** · 3 min · once per laptop and student (shown on a Mac)
+
+
+
+
+https://github.com/user-attachments/assets/165147c1-c050-41ee-b0e5-f21ec77c5973
+
+
+
+0:06 Get this tool · 0:16 Run the setup · 1:12 Add the extension and answer its
+setup page
 
 <!-- Maintainers: the players above are the user-attachments links GitHub made
      when docs/videos/tutorial.mp4 and setup.mp4 were dragged into the README
@@ -274,7 +283,8 @@ from GitHub** first reminds you that the laptop needs internet.
 ## 🛠 One-time setup
 
 One command does almost all of it. It checks for the tools it needs and asks
-before installing anything.
+before installing anything. Watch it on a Mac in the
+[setup video](https://github.com/user-attachments/assets/165147c1-c050-41ee-b0e5-f21ec77c5973) (3 minutes).
 
 * **A mentor, once:** make the team's robot code repo and invite everyone
   ([steps 1 and 2 here](#turn-it-on-in-5-steps)). Then give each student their
@@ -385,10 +395,6 @@ setup**.
 
 <details>
 <summary><b>Set it up by hand instead</b></summary>
-
-The [setup video](https://github.com/user-attachments/assets/952b8cfc-c8de-4bbe-8203-848c4d007f91)
-shows these steps on a Mac, from before the setup page existed: skip its
-"Make your config file" and "Paste the token" parts.
 
 #### 1. Install Python, Git, adb and gh (mentor, once per laptop)
 
