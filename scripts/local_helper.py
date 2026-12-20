@@ -627,8 +627,10 @@ class Helper:
             return False, f"Wi-Fi switching is not supported on {sys.platform}."
         self.log(f"Switching Wi-Fi to '{ssid}'")
         rc, out, err = run_cmd(cmd, timeout=self.cfg["command_timeout_s"])
-        if rc != 0:
-            detail = _combined(out, err) or f"exit {rc}"
+        said = _combined(out, err)
+        # macOS networksetup exits 0 even when it could not join.
+        if rc != 0 or WIFI_FAILED_RE.search(said):
+            detail = said or f"exit {rc}"
             self.log(f"Wi-Fi switch to '{ssid}' failed: {detail}")
             return False, detail
         return True, ""
@@ -1248,6 +1250,10 @@ ADB_SPOTS = (
 )
 GIT_SPOTS = ("C:/Program Files/Git/cmd/git.exe", "/opt/homebrew/bin/git", "/usr/local/bin/git",
              "/usr/bin/git")
+
+
+# What macOS networksetup prints, with exit code 0, when it could not join.
+WIFI_FAILED_RE = re.compile(r"^(Failed to join network|Could not find network)", re.MULTILINE)
 
 
 def _wifi_tool(name: str, tool_dir: str) -> str:

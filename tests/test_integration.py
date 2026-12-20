@@ -467,6 +467,28 @@ def test_auto_wifi_command_failure_reported(start_helper, hub):
     assert "could not connect to the network" in payload["error"]
 
 
+def test_quiet_wifi_failure_reported_at_once(start_helper, hub):
+    """macOS networksetup prints 'Could not find network' but exits 0."""
+    client, _ = start_helper(hub_poll_tries=50, hub_poll_interval_s=0.2)
+    hub.down()
+    hub.set(wifi_fail_quiet=True)
+    t0 = time.time()
+    status, payload = client.sync(autoWifi=True, hubSsid="FTC-TEST-RC")
+    assert status == 502 and payload["code"] == "hub_unreachable"
+    assert "Could not switch Wi-Fi to 'FTC-TEST-RC': Could not find network" in payload["error"]
+    assert time.time() - t0 < 5
+
+
+def test_quiet_internet_wifi_failure_names_the_network(client, hub, robot_repo, tmp_path):
+    seed(hub)
+    before = git(tmp_path / "origin.git", "rev-parse", "main")
+    hub.set(wifi_fail_quiet=True)
+    status, payload = client.sync(autoWifi=True, push=True, internetSsid="PitHotspot")
+    assert status == 200 and payload["committed"] is True and payload["pushed"] is False
+    assert "Could not switch Wi-Fi to 'PitHotspot'" in payload["pushError"]
+    assert git(tmp_path / "origin.git", "rev-parse", "main") == before
+
+
 def test_push_switches_to_internet_and_back(client, hub, robot_repo, tmp_path):
     seed(hub)
     status, payload = client.sync(autoWifi=True, push=True, internetSsid="PitHotspot")
