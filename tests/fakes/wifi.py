@@ -2,7 +2,8 @@
 
 Called as: wifi.py <tool name> <args...>. Logs the full argument list, then
 turns the fake Hub port on when the SSID matches the fake Hub's SSID and off
-for any other network. Set "wifi_fail": true in control.json to make it fail. Asking which network is
+for any other network. Set "wifi_fail": true in control.json to make it fail, and "wifi_delay_s" to make
+a switch take that long. Asking which network is
 joined now (nmcli -t -f active,ssid ..., netsh wlan show interfaces,
 networksetup -getairportnetwork) answers with control.json's "network".
 """
@@ -56,6 +57,7 @@ def main() -> int:
         print(f"Current Wi-Fi Network: {network}" if network
               else "You are not associated with an AirPort network.")
         return 0
+    time.sleep(float(ctrl.get("wifi_delay_s", 0)))  # a real switch takes seconds
     if ctrl.get("wifi_fail"):
         print(f"{tool}: could not connect to the network", file=sys.stderr)
         return 1

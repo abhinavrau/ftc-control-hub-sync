@@ -772,3 +772,52 @@ def test_another_extension_paired_shows_how_to_pair(setup_helper_on_47821, brows
     page.goto(f"chrome-extension://{ext_id}/onboarding.html")
     expect(page.locator("#notPairedCard")).to_be_visible()
     expect(page.locator("#pairCmd")).to_contain_text("--pair")
+
+
+def test_live_wifi_steps_on_get_latest_and_backup(helper_on_47821, hub, robot_repo, open_popup):
+    helper_on_47821()
+    seed(hub)
+    hub.set(wifi_delay_s=1.2)  # a real Wi-Fi switch takes seconds
+    page = open_popup()
+    set_token(page)
+    page.check("#autoWifiCheck")
+    page.fill("#internetSsidInput", "PitHotspot")
+
+    page.click("#tabRestore")
+    page.click("#getTeamBtn")  # switching is on: no warning first
+    expect(page.locator("#pullConfirm")).to_be_hidden()
+    steps = page.locator("#pullSteps")
+    expect(steps.locator("li.now")).to_have_text("Switching to Internet Wi-Fi...", timeout=5000)
+    expect(page.locator("#getTeamBtn")).to_contain_text("Switching to Internet Wi-Fi")
+    expect(steps).to_contain_text("The robot is disconnected for a moment")
+    expect(steps).to_contain_text("Why does the Wi-Fi switch?")  # first time only
+    expect(page.locator("#pullMsg")).to_contain_text("GitHub", timeout=20000)
+    expect(steps.locator("li.done")).to_have_text(
+        ["Switched to Internet Wi-Fi", "Got changes from GitHub", "Back on Robot Wi-Fi"])
+    expect(steps).not_to_contain_text("disconnected for a moment")
+    steps.get_by_role("button", name="Got it").click()
+    expect(steps).not_to_contain_text("Why does the Wi-Fi switch?")
+
+    # A backup that pushes shows the same steps, and the one-time note stays gone.
+    page.click("#tabBackup")
+    page.check("#pushCheck")
+    page.fill("#noteInput", "Faster arm")
+    page.click("#syncBtn")
+    sync_steps = page.locator("#syncSteps")
+    expect(sync_steps.locator("li.now")).to_have_text("Switching to Internet Wi-Fi...", timeout=10000)
+    expect(sync_steps).not_to_contain_text("Why does the Wi-Fi switch?")
+    expect(page.locator("#resultMsg")).to_contain_text("Also sent to GitHub", timeout=30000)
+    expect(sync_steps.locator("li.done")).to_have_count(5)
+    expect(sync_steps.locator("li").last).to_have_text("Back on Robot Wi-Fi")
+
+
+def test_no_wifi_steps_without_switching(helper_on_47821, hub, robot_repo, open_popup):
+    helper_on_47821()
+    seed(hub)
+    page = open_popup()
+    set_token(page)
+    page.check("#pushCheck")
+    page.fill("#noteInput", "No switching")
+    page.click("#syncBtn")
+    expect(page.locator("#resultMsg")).to_contain_text("Also sent to GitHub", timeout=30000)
+    expect(page.locator("#syncSteps")).to_be_hidden()

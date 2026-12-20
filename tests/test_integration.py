@@ -1159,3 +1159,68 @@ def test_restore_keeping_names_never_overwrites(client, hub, robot_repo):
     assert status == 409 and payload["collisions"] == ["HelloMotor.blk", "HelloMotor.js"]
     assert "use a name prefix instead" in payload["error"]
     assert hub.snapshot() == snap
+
+
+# ---- live progress (the popup's Wi-Fi switching status) -------------------------------
+
+def _record_steps(helper) -> list:
+    seen = []
+    real = helper.step
+
+    def step(name):
+        real(name)
+        seen.append(helper.progress())
+    helper.step = step
+    return seen
+
+
+def test_progress_steps_for_sync_with_wifi_push(start_helper, hub):
+    client, helper = start_helper()
+    seen = _record_steps(helper)
+    seed(hub)
+    status, _ = client.sync(autoWifi=True, push=True, internetSsid="PitHotspot")
+    assert status == 200
+    plan = ["copying", "saving", "joining_internet_wifi", "pushing", "back_to_robot_wifi"]
+    assert [p["step"] for p in seen] == plan
+    assert all(p["steps"] == plan and p["kind"] == "sync" for p in seen)
+    assert helper.progress() is None  # cleared when done
+    assert client.get("/status")[1]["progress"] is None
+
+
+def test_progress_adds_joining_robot_wifi_when_it_switches(start_helper, hub):
+    client, helper = start_helper()
+    seen = _record_steps(helper)
+    seed(hub)
+    hub.down()
+    status, _ = client.sync(autoWifi=True)
+    assert status == 200
+    assert seen[-1]["steps"] == ["joining_robot_wifi", "copying", "saving"]
+
+
+def test_progress_steps_for_pull(start_helper, hub):
+    client, helper = start_helper()
+    seen = _record_steps(helper)
+    status, _ = client.post("/pull", {"autoWifi": True, "internetSsid": "PitHotspot"})
+    assert status == 200
+    assert [p["step"] for p in seen] == ["joining_internet_wifi", "getting_changes", "back_to_robot_wifi"]
+    seen.clear()
+    status, _ = client.post("/pull", {"autoWifi": False})
+    assert [p["steps"] for p in seen] == [["getting_changes"]]
+
+
+def test_status_shows_progress_while_switching(start_helper, hub):
+    client, _ = start_helper()
+    hub.set(wifi_delay_s=1.5)
+    result = {}
+    t = threading.Thread(target=lambda: result.update(
+        r=client.post("/pull", {"autoWifi": True, "internetSsid": "PitHotspot"})))
+    t.start()
+    deadline = time.time() + 10
+    progress = None
+    while time.time() < deadline and not (progress and progress["step"]):
+        progress = client.get("/status")[1]["progress"]
+        time.sleep(0.05)
+    t.join(30)
+    assert progress == {"kind": "pull", "step": "joining_internet_wifi",
+                        "steps": ["joining_internet_wifi", "getting_changes", "back_to_robot_wifi"]}
+    assert result["r"][0] == 200

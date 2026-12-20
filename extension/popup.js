@@ -49,6 +49,8 @@ const el = {
   pullConfirmText: $("pullConfirmText"),
   pullGoBtn: $("pullGoBtn"),
   pullCancelBtn: $("pullCancelBtn"),
+  syncSteps: $("syncSteps"),
+  pullSteps: $("pullSteps"),
   pullMsg: $("pullMsg"),
   noteInput: $("noteInput"),
   pushCheck: $("pushCheck"),
@@ -90,7 +92,9 @@ const state = {
   setupNeeded: false,   // the helper has no config yet: the setup page fills it in
   notPaired: false,     // the helper is set up for a different copy of the extension
   pairTried: false,
-  autoOpened: true,     // storage says whether the setup page was ever opened for the student
+  autoOpened: true,
+  progress: null,       // the helper's live steps for a running sync or pull
+  wifiExplained: true,  // storage says whether the one-time "why the Wi-Fi switches" note was seen     // storage says whether the setup page was ever opened for the student
   running: null,        // "sync" | "restore" while this popup waits for its own request
   recovering: null,     // {kind, startedAt}: an operation started before the popup last closed
   commitFiles: [],      // [{path, kind}] for the picked commit
@@ -369,6 +373,7 @@ function showRestoreResult(d) {
 
 function showResult(kind, status, data, prefix = "") {
   const label = kind === "sync" ? "Sync" : "Restore";
+  if (kind === "sync") finishSteps("sync", !!(data && data.success && !data.pushError));
   if (data && data.success) {
     if (prefix) log(prefix);
     if (kind === "sync") showSyncResult(data); else showRestoreResult(data);
@@ -379,6 +384,100 @@ function showResult(kind, status, data, prefix = "") {
   showMessage(kind === "sync" ? el.resultMsg : el.restoreHint, `${label === "Sync" ? "Backup" : label} failed: ${why}`, "error",
     "Malfunction detected.");
   return false;
+}
+
+// ---------------------------------------------------------------- live steps
+// While a backup pushes or "Get latest changes" runs with Wi-Fi switching on, the
+// laptop leaves the robot's Wi-Fi for a while. Show each step as the helper reports
+// it on /status, so the wait and the dropped robot connection don't look broken.
+
+const STEP_TEXT = {  // [while running, when done]
+  joining_robot_wifi: ["Joining Robot Wi-Fi", "On Robot Wi-Fi"],
+  copying: ["Copying code from the robot", "Copied code from the robot"],
+  saving: ["Saving the backup", "Saved the backup"],
+  joining_internet_wifi: ["Switching to Internet Wi-Fi", "Switched to Internet Wi-Fi"],
+  getting_changes: ["Getting changes from GitHub", "Got changes from GitHub"],
+  pushing: ["Sending to GitHub", "Sent to GitHub"],
+  back_to_robot_wifi: ["Going back to Robot Wi-Fi", "Back on Robot Wi-Fi"],
+};
+const OFF_ROBOT_STEPS = ["joining_internet_wifi", "getting_changes", "pushing", "back_to_robot_wifi"];
+
+function switchesWifi(p) {
+  return !!p && p.steps.some((s) => s === "joining_internet_wifi" || s === "joining_robot_wifi");
+}
+
+function stepsBox(kind) {
+  return kind === "pull" ? el.pullSteps : el.syncSteps;
+}
+
+// outcome: "running", "done" or "failed".
+function renderSteps(p, outcome) {
+  const box = stepsBox(p.kind);
+  if (!box) return;
+  box.replaceChildren();
+  const current = outcome === "done" ? p.steps.length : Math.max(0, p.steps.indexOf(p.step));
+  if (outcome === "running") {
+    box.append(Object.assign(document.createElement("div"), {
+      className: "steps-head", textContent: "Takes about half a minute.",
+    }));
+  }
+  const list = document.createElement("ol");
+  p.steps.forEach((name, i) => {
+    const [doing, done] = STEP_TEXT[name] || [name, name];
+    let cls = "todo";
+    let text = doing;
+    if (i < current) { cls = "done"; text = done; }
+    else if (i === current) { cls = outcome === "failed" ? "failed" : "now"; text = outcome === "failed" ? doing : `${doing}...`; }
+    list.append(Object.assign(document.createElement("li"), { className: cls, textContent: text }));
+  });
+  box.append(list);
+  const offRobot = p.steps.includes("joining_internet_wifi") && OFF_ROBOT_STEPS.includes(p.step);
+  if (outcome === "running" && offRobot) {
+    box.append(Object.assign(document.createElement("div"), {
+      className: "steps-note",
+      textContent: "The robot is disconnected for a moment while the laptop is on Internet Wi-Fi. That's normal.",
+    }));
+  }
+  if (!state.wifiExplained && p.steps.includes("joining_internet_wifi")) {
+    const why = Object.assign(document.createElement("div"), { className: "steps-why" });
+    why.append(Object.assign(document.createElement("strong"), { textContent: "Why does the Wi-Fi switch? " }),
+      "The robot's Wi-Fi has no internet, so Salsanator hops to your Internet Wi-Fi to reach GitHub, " +
+      "then comes right back. Your code is safe the whole time.");
+    const ok = Object.assign(document.createElement("button"), { type: "button", className: "link", textContent: "Got it" });
+    ok.addEventListener("click", async () => {
+      state.wifiExplained = true;
+      why.remove();
+      await storage.set({ wifiExplained: true });
+    });
+    why.append(" ", ok);
+    box.append(why);
+  }
+  box.hidden = false;
+  if (p.kind === "pull" && outcome === "running") {
+    el.getTeamLabel.textContent = `${(STEP_TEXT[p.step] || ["Getting latest changes"])[0]}...`;
+  }
+}
+
+function onProgress(p) {
+  if (!p || (p.kind !== "sync" && p.kind !== "pull")) return;
+  if (!switchesWifi(p)) return;
+  state.progress = p;
+  renderSteps(p, "running");
+}
+
+// Called when a sync or pull answers. Leaves the finished list up, all ticked.
+function finishSteps(kind, ok) {
+  const p = state.progress;
+  state.progress = null;
+  if (!p || p.kind !== kind) return;
+  renderSteps(p, ok ? "done" : "failed");
+}
+
+function clearSteps(kind) {
+  if (state.progress && state.progress.kind === kind) state.progress = null;
+  const box = stepsBox(kind);
+  box.hidden = true;
+  box.replaceChildren();
 }
 
 // ---------------------------------------------------------------- pending operations
@@ -573,6 +672,7 @@ async function refreshStatus() {
     else if (r.status === 403 && r.data.code === "not_paired") state.notPaired = true;
   } catch (_) { /* helper not running */ }
   state.setupNeeded = !!(s && s.setupNeeded);
+  if (s && s.progress) onProgress(s.progress);
   if (s && (s.setupNeeded || state.token)) state.notPaired = false;
   if (s && !s.setupNeeded && !state.token) await tryPair();
   const wasOnline = state.helperOnline;
@@ -607,7 +707,7 @@ async function refreshStatus() {
 
 function schedulePoll() {
   clearTimeout(pollTimer);
-  const delay = (state.recovering || state.helperBusy) ? POLL_BUSY_MS : POLL_MS;
+  const delay = (state.recovering || state.helperBusy || state.running) ? POLL_BUSY_MS : POLL_MS;
   pollTimer = setTimeout(async () => {
     await refreshStatus();
     await refreshEditor();
@@ -730,6 +830,8 @@ async function clearNoteDraft() {
 async function runOperation(kind, path, payload) {
   const button = kind === "sync" ? el.syncBtn : el.restoreBtn;
   state.running = kind;
+  if (kind === "sync") clearSteps("sync");
+  setTimeout(refreshStatus, 400);  // pick up the live steps without waiting for the next poll
   setSpinner(button, true);
   renderConnection();
   updateControls();
@@ -841,6 +943,8 @@ async function getTeammatesBackups() {
   el.getTeamLabel.textContent = "Getting latest changes...";
   setSpinner(el.getTeamBtn, true);
   el.pullMsg.hidden = true;
+  clearSteps("pull");
+  setTimeout(refreshStatus, 400);
   renderConnection();
   updateControls();
   log("Getting the latest changes from GitHub...");
@@ -850,6 +954,7 @@ async function getTeammatesBackups() {
       internetSsid: el.internetSsidInput.value.trim(),
       autoWifi,
     });
+    finishSteps("pull", res.ok && res.data.success);
     if (res.ok && res.data.success) {
       const n = res.data.newBackups || 0;
       const text = n ? `Got ${plural(n, "new backup")} from GitHub.` : "Up to date: no new backups on GitHub.";
@@ -1075,9 +1180,10 @@ el.restoreCancelBtn.addEventListener("click", () => { hideConfirm(); updateContr
 async function init() {
   const cfg = await storage.get([
     "helperToken", "hubSsid", "internetSsid", "autoWifi",
-    "noteDraft", "statusDraft", "pushChecked", "pendingOp", "setupOpened",
+    "noteDraft", "statusDraft", "pushChecked", "pendingOp", "setupOpened", "wifiExplained",
   ]);
   state.autoOpened = !!cfg.setupOpened;
+  state.wifiExplained = !!cfg.wifiExplained;
   // Storage answers after the popup is drawn, so a student (or a test) may already have
   // typed a token or a note. Keep what they typed; the input handlers saved it already.
   state.token = el.tokenInput.value.trim() || (cfg.helperToken || "").trim();
