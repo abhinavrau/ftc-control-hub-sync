@@ -40,11 +40,12 @@ program is never touched.
 Tick one box and every backup also goes to your team's GitHub, so the whole
 team has it ([how](#-back-up-to-github-and-work-as-a-team)).
 
+### 🚀 How it works ###
 <p align="center">
   <img src="docs/diagrams/where-code-lives.svg" alt="Where your robot code lives. Back Up copies your code from the Control Hub to your laptop over the robot's Wi-Fi (heat level Hot). Push copies it to your team's GitHub over internet Wi-Fi (Ghost Pepper). Get old code back puts it on the Hub as a copy with a new name." width="100%">
 </p>
 
-## 📺 Full videos
+## 📺 Walkthroughs 
 
 **▶️ How to use it** · 4 min · for students
 
