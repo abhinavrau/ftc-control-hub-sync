@@ -91,6 +91,24 @@ Playwright, using the same fake Hub and helper fixtures as
 FTC_SCREENSHOTS=1 python3 -m pytest tests/test_screenshots.py
 ```
 
+## README diagrams
+
+The drawings in `docs/diagrams/` are SVGs built by
+`scripts/make_diagrams.py`, in the brand colors and fonts from
+[brand.md](brand.md). Change the wording or layout in the script, never in
+the SVGs, then rebuild:
+
+```bash
+python3 -m pip install fonttools brotli
+python3 scripts/make_diagrams.py
+```
+
+Each SVG carries only the letters it uses from Fredoka and Nunito, embedded
+as base64, because GitHub shows README SVGs as images, which can't load
+outside fonts. Open the SVGs in a browser to check them before committing.
+If you change a diagram's wording, update its `alt` text in the README too
+(the script's alt text for each one is a good start).
+
 ## Videos
 
 The videos in `docs/videos/` are recorded on a real Control Hub, on a Mac, by
