@@ -125,5 +125,6 @@ if [ "${#missing[@]}" -gt 0 ]; then
   fi
 fi
 
+chmod +x start-helper.sh start-helper.command 2>/dev/null || true  # a ZIP download drops this
 PY="$(find_python)"
 exec "$PY" scripts/setup.py "$@"

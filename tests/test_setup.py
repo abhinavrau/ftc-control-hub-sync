@@ -152,7 +152,7 @@ def test_second_run_keeps_token_and_repo(tmp_path, tool_root):
     assert cfg["helper_token"] == token
     assert not any(c[:3] == ["/usr/bin/gh", "repo", "clone"] for c in again.calls)
     assert not any(c[0] == "systemctl" for c in again.calls)
-    assert "start it yourself with" in "\n".join(again.output)
+    assert "start it yourself: bash" in "\n".join(again.output)
 
 
 def test_keeps_other_settings_and_replaces_placeholder_token(tmp_path, tool_root):
@@ -216,7 +216,7 @@ def test_windows_startup_file(tmp_path, tool_root, monkeypatch):
     env = FakeEnv(tmp_path, system="Windows")
     path, text = su.windows_startup_file(env, tool_root)
     assert path == tmp_path / "AppData/Microsoft/Windows/Start Menu/Programs/Startup/FTC Control Hub Sync helper.cmd"
-    assert f'"/usr/bin/python3" "{tool_root / "scripts" / "local_helper.py"}"\r\n' in text
+    assert f'call "{tool_root / "start-helper.cmd"}"\r\n' in text
     assert text.startswith("@echo off\r\n")
 
 

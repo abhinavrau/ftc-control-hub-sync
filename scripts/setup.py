@@ -308,12 +308,9 @@ def service_path(tools: dict[str, str]) -> str:
 def windows_startup_file(env: Env, tool_root: Path) -> tuple[Path, str]:
     appdata = Path(os.environ.get("APPDATA", env.home / "AppData" / "Roaming"))
     path = appdata / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup" / WINDOWS_STARTUP_NAME
-    py, helper = helper_command(env, tool_root)
     text = ("@echo off\r\n"
-            "title FTC Control Hub Sync helper (leave this window open)\r\n"
-            f'cd /d "{tool_root}"\r\n'
-            f'"{py}" "{helper}"\r\n'
-            "pause\r\n")
+            "rem Starts the FTC Control Hub Sync helper at login. Made by setup.py.\r\n"
+            f'call "{tool_root / "start-helper.cmd"}"\r\n')
     return path, text
 
 
@@ -375,14 +372,17 @@ def _systemd_quote(s: str) -> str:
 
 
 def manual_start_hint(env: Env, tool_root: Path) -> str:
-    py = "py" if env.system == "Windows" else "python3"
-    return f'{py} "{tool_root / "scripts" / "local_helper.py"}"'
+    if env.system == "Windows":
+        return f'double-click {tool_root / "start-helper.cmd"}'
+    if env.system == "Darwin":
+        return f'double-click {tool_root / "start-helper.command"} (or run: bash start-helper.sh)'
+    return f'bash "{tool_root / "start-helper.sh"}"'
 
 
 def set_up_autostart(env: Env, tool_root: Path, tools: dict[str, str]) -> str:
     """Install the login item and (re)start the helper. Returns where its messages go."""
     if not env.ask_yes("Start the helper now and every time you log in?"):
-        return f"not started; start it yourself with: {manual_start_hint(env, tool_root)}"
+        return f"not started; start it yourself: {manual_start_hint(env, tool_root)}"
     if env.system == "Windows":
         path, text = windows_startup_file(env, tool_root)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -414,7 +414,7 @@ def set_up_autostart(env: Env, tool_root: Path, tools: dict[str, str]) -> str:
         cp = env.run(cmd)
         if not ok(cp):
             raise SetupError(f"Couldn't start the helper with systemd ({' '.join(cmd)}): "
-                             f"{detail(cp)}\nStart it yourself with: {manual_start_hint(env, tool_root)}")
+                             f"{detail(cp)}\nStart it yourself: {manual_start_hint(env, tool_root)}")
     return f"journalctl --user -u {SERVICE_NAME} -f"
 
 
@@ -480,7 +480,7 @@ def run_setup(env: Env, tool_root: Path, args: argparse.Namespace, argv: list[st
     env.step(5, "Start the helper")
     where = "not started" if args.no_autostart else set_up_autostart(env, tool_root, tools)
     if args.no_autostart:
-        env.say(f"Skipped. Start it yourself with: {manual_start_hint(env, tool_root)}")
+        env.say(f"Skipped. Start it yourself: {manual_start_hint(env, tool_root)}")
     else:
         env.say(f"Helper messages: {where}")
 

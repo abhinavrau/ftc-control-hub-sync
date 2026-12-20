@@ -85,8 +85,8 @@ before you leave the build room.
 
 > **Is the helper running?** The popup needs the helper window open on the
 > laptop. If the popup says **Helper not running**, open a terminal in the
-> `ftc-control-hub-sync` folder and run `python3 scripts/local_helper.py`
-> (`py scripts/local_helper.py` on Windows).
+> `ftc-control-hub-sync` folder and double-click **start-helper.cmd** (Windows)
+> or **start-helper.command** (macOS), or run `bash start-helper.sh` (Fedora).
 
 ### Pick an honest test status
 
@@ -469,11 +469,11 @@ work on Windows. Keep the other lines as they are for now.
 
 #### 4. Start the helper
 
-```bash
-python3 scripts/local_helper.py
-```
+In the `ftc-control-hub-sync` folder, double-click **start-helper.cmd**
+(Windows) or **start-helper.command** (macOS). On Fedora, run
+`bash start-helper.sh` in a terminal.
 
-Leave this window open while you work. If something's wrong with the config,
+Leave its window open while you work. If something's wrong with the config,
 the helper tells you what and stops.
 
 #### 5. Add the browser extension
@@ -515,7 +515,7 @@ top turns green and says **Connected to robot**.
 
 | You see | Try this |
 | --- | --- |
-| **Helper not running** | Run the [setup](#step-2-run-the-setup) again and say yes to starting the helper at login, or start it yourself: `python3 scripts/local_helper.py` in the tool's folder. |
+| **Helper not running** | Run the [setup](#step-2-run-the-setup) again and say yes to starting the helper at login, or start it yourself: double-click **start-helper.cmd** (Windows) or **start-helper.command** (macOS) in the tool's folder, or run `bash start-helper.sh` (Fedora). |
 | **One-time setup: paste your team's helper token** | Paste the token under **More options** ([Setup Step 3](#step-3-add-the-browser-extension)). To see it again, run the setup again: it copies it. |
 | **Token mismatch** | The token under **More options** doesn't match `helper_token` in `config.local.json`. Copy it again. |
 | **Robot not connected** | Join the Hub's Wi-Fi, and make sure the Hub is powered on. |
@@ -536,7 +536,8 @@ top turns green and says **Connected to robot**.
 | The popup closed during a sync | That's normal when you click the Hub page. Reopen the popup and it shows the result. |
 
 Still stuck? The helper prints the real `adb` or `git` error. Show it to a
-mentor. Where to find it, if setup starts the helper at login:
+mentor. If you started it with a start-helper script, it's in that window.
+If setup starts the helper at login, look here:
 
 * **Windows:** the helper's own window, titled *FTC Control Hub Sync helper*.
 * **macOS:** the file `~/Library/Logs/ftc-control-hub-sync.log`.
@@ -680,6 +681,9 @@ Driver Station as **Dec16_743pm Auto Blue**.
 ftc-control-hub-sync/
 ├── setup-windows.cmd       one-command setup for Windows (runs scripts/setup_windows.ps1)
 ├── setup.sh                one-command setup for macOS and Fedora
+├── start-helper.cmd        start the helper on Windows (double-click)
+├── start-helper.command    start the helper on macOS (double-click)
+├── start-helper.sh         start the helper on Fedora (bash start-helper.sh)
 ├── scripts/
 │   ├── setup.py            the setup steps after the tools are installed
 │   ├── local_helper.py     the helper (Python 3.10+, standard library only)
