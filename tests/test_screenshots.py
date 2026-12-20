@@ -30,6 +30,15 @@ def shoot(page, name: str) -> None:
     page.locator("body").screenshot(path=str(IMAGES / name), scale="device")
 
 
+def shoot_part(page, selector: str, name: str, pad: int = 12) -> None:
+    """One section of the popup, with a little of the background around it."""
+    page.wait_for_timeout(400)
+    box = page.locator(selector).bounding_box()
+    width = page.evaluate("document.documentElement.scrollWidth")
+    clip = {"x": 0, "y": max(0, box["y"] - 4), "width": width, "height": box["height"] + 4 + pad}
+    page.screenshot(path=str(IMAGES / name), clip=clip, scale="device", full_page=True)
+
+
 def test_retake_popup_pictures(helper_on_47821, hub, browser, open_popup, robot_repo):  # noqa: F811
     git(robot_repo, "config", "user.name", "Maya Lee")  # the restore list says who backed up
     helper_on_47821()
@@ -69,7 +78,7 @@ def test_retake_popup_pictures(helper_on_47821, hub, browser, open_popup, robot_
     expect(page.locator("#logConsole")).to_contain_text("Slower drive speed for practice - compiles only (",
                                                          timeout=20000)
     page.evaluate("() => document.getElementById('resultMsg').hidden = true")
-    page.click("#restoreDrawer summary")
+    page.click("#tabRestore")
     first = page.locator("#commitSelect option", has_text="Mecanum drive with gamepad 1")
     page.select_option("#commitSelect", first.get_attribute("value"))
     expect(page.locator(f"#fileList input[value='blocks/{PROGRAM}.blk']")).to_be_checked()
@@ -78,4 +87,17 @@ def test_retake_popup_pictures(helper_on_47821, hub, browser, open_popup, robot_
     page.set_viewport_size({"width": 340, "height": 900})
     page.evaluate("() => window.scrollTo(0, 0)")
     shoot(page, "popup-restore.png")
+
+    # 4. What's under Advanced (restore tab) and More options.
+    page.click("#restoreCancelBtn")
+    page.click("#restoreAdvanced summary")
+    shoot_part(page, "#restoreAdvanced", "popup-advanced.png")
+    page.click("#settingsDrawer summary")
+    page.check("#pushCheck")
+    page.check("#autoWifiCheck")
+    page.fill("#hubSsidInput", "FTC-12345-RC")
+    page.fill("#internetSsidInput", "SchoolWiFi")
+    page.click("#tabBackup")
+    page.set_viewport_size({"width": 340, "height": 1400})
+    shoot_part(page, "#settingsDrawer", "popup-more-options.png")
     hub_page.close()

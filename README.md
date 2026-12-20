@@ -1,4 +1,11 @@
-# 🤖 FTC Control Hub Sync & Backup
+<p align="center">
+  <img src="extension/icons/logo.svg" alt="The Salsanator: a smiling taco, half tortilla and half chrome robot with a red eye, inside two sync arrows" width="150">
+</p>
+
+<h1 align="center">Salsanator</h1>
+
+<p align="center"><b><i>I'll be back(ed up).</i></b><br>
+FTC Control Hub Sync &amp; Backup, made by the Taco Terminators</p>
 
 **Never lose working robot code again.** Back up your Blocks and OnBot Java
 programs from the Control Hub in one click, and get any old version back
@@ -74,14 +81,29 @@ before you leave the build room.
 1. **Save in the editor.** Click **Save OpMode** in the Blocks editor (or
    Build in OnBot Java). The backup only gets what's saved on the Hub.
 2. **Open the popup.** Keep your Blocks program open and click the extension's
-   icon. Check that the **Backing up** line names your program.
+   icon. It opens on the **Back up** tab. Check that the **Backing up** line
+   names your program.
 3. **Say what you did.** Under **What did you change?** write a few words,
    like `Slowed arm near the top`. Under **How well does it work?** pick one.
-4. **Click Back Up.** A green box means it's saved. 🎉
+4. **Click Back Up.** A green box that says **Backed up** means it's saved. 🎉
 
 <p align="center">
-  <img src="docs/images/popup-synced.png" alt="The popup after a backup: a green box says Backed up, MecanumTeleOp + all Java, and both status lines say backed up" width="340">
+  <img src="docs/images/popup-synced.png" alt="The popup after a backup: both status lines say backed up, the heat level is Hot (two peppers), and a green box says Backed up at 9:57 PM: MecanumTeleOp + all Java" width="340">
 </p>
+
+### 🌶️ Heat levels: how safe is your code?
+
+The box at the top of the popup shows a heat level. More peppers means your
+code is in more places.
+
+| Heat | Peppers | What it means | What to do |
+| --- | --- | --- | --- |
+| **Mild** | 1 | Changes are only on the robot. | Click **Back Up**. |
+| **Hot** | 2 | Backed up on this laptop, but not on GitHub. | Fine for now. Tick **Push to GitHub** so the team has it too. |
+| **Ghost Pepper** | 3 | Backed up on this laptop and on GitHub. | Nothing. You're fully synced. |
+
+The popup checks GitHub as of the last time this laptop pushed or got
+teammates' backups, so it works on the Hub's Wi-Fi with no internet.
 
 > **Is the helper running?** The popup needs the helper window open on the
 > laptop. If the popup says **Helper not running**, open a terminal in the
@@ -92,9 +114,9 @@ before you leave the build room.
 
 | In the popup | Saved in Git as | Use it when |
 | --- | --- | --- |
-| **Works on robot** | `tested on bot` | You ran it on the real robot and it did what you wanted. |
-| **Not tested yet** | `compiles only` | It builds, but nobody has tried it on the robot yet. |
-| **In progress** | `untested draft` | Work in progress. It might not even build. |
+| ✅ **Works on robot** (green) | `tested on bot` | You ran it on the real robot and it did what you wanted. |
+| 🤷 **Not tested yet** (yellow) | `compiles only` | It builds, but nobody has tried it on the robot yet. |
+| 🚧 **In progress** (tan) | `untested draft` | Work in progress. It might not even build. |
 
 Future you, hunting for "the last version that actually worked", will thank
 you.
@@ -128,12 +150,13 @@ Restoring **never overwrites** anything on the Hub. It puts the old version
 on the Hub as a **copy**, with the backup's date in front of its name, so you
 can test the old one next to the new one.
 
-1. In the popup, open **Get an old version back**. Want a backup a teammate
+1. In the popup, click the **Get old code back** tab. Want a backup a teammate
    made on another laptop? Click **Get teammates' backups** first (see
    [working as a team](#rules-for-working-as-a-team)).
 2. Pick a backup by its date, who made it, and its note (the last 15 are
    listed), like `Sat, Dec 19, 10:34 AM by Maya Lee - MecanumTeleOp: Slowed
-   arm (Works on robot)`.
+   arm (Works on robot)`. Its whole note shows in a big box under the list,
+   so you can check it's the right one.
 3. Tick the programs you want. The one that's open is ticked for you.
 4. Click **Restore as a copy**, then confirm.
 5. Refresh the Hub's Blocks or OnBot Java page. Your copy is there, named
@@ -141,7 +164,7 @@ can test the old one next to the new one.
    **Dec16_743pm ...**
 
 <p align="center">
-  <img src="docs/images/popup-restore.png" alt="Get an old version back: a backup picked by date, MecanumTeleOp ticked, and a yellow box asking to confirm restoring it as a dated copy" width="340">
+  <img src="docs/images/popup-restore.png" alt="The Get old code back tab: Come with me if you want your code. A backup picked by date, its note Mecanum drive with gamepad 1 shown big with Works on robot, MecanumTeleOp ticked, and a yellow box asking to confirm restoring it as a dated copy" width="340">
 </p>
 
 Java copies build without changes: the tool renames the Java class and the
@@ -405,7 +428,7 @@ the helper tells you what and stops.
 1. Go to `chrome://extensions` (or `edge://extensions`).
 2. Turn on **Developer mode** (top right).
 3. Click **Load unpacked** and pick the `extension` folder.
-4. Click the puzzle-piece icon and **pin** FTC Control Hub Sync.
+4. Click the puzzle-piece icon and **pin** Salsanator.
 
 </details>
 
@@ -431,6 +454,37 @@ top turns green and says **Connected to robot**.
 🎉 You're set up. Now [back up in 4 steps](#-back-up-in-4-steps).
 
 ---
+
+## ⚙️ Advanced and More options
+
+Two folded sections hold the settings you rarely need. Click one to open it. There's no Save button: every change saves by itself, and a green
+**✓ Saved** shows under the Wi-Fi boxes when it does.
+
+### Advanced (on the Get old code back tab)
+
+<p align="center">
+  <img src="docs/images/popup-advanced.png" alt="The Advanced section: a Keep original names checkbox and a Name prefix for the copy box set to the backup's date and time" width="340">
+</p>
+
+| Setting | What it does |
+| --- | --- |
+| **Keep original names** | Puts the programs back with their real names, like `MecanumTeleOp`. Only for a new or wiped Hub: if a program with that name is already there, nothing is restored. |
+| **Name prefix for the copy** | The start of the restored copy's name. It's the backup's date and time unless you change it, so `Dec19_1131pm` gives `Dec19_1131pm_MecanumTeleOp`. It must start with a letter and use only letters, digits and `_`. Change it if a copy with that name is already on the Hub. |
+
+### More options (at the bottom of both tabs)
+
+<p align="center">
+  <img src="docs/images/popup-more-options.png" alt="More options: the helper token box with a Show button, Push to GitHub after each backup and Switch Wi-Fi automatically ticked, the Hub and internet Wi-Fi names, Helper Online and Hub Reachable badges, an Open Hub web page link and the activity log" width="340">
+</p>
+
+| Setting | What it does |
+| --- | --- |
+| **Helper token** | The password the popup uses to talk to the helper. Paste the `helper_token` value from `config.local.json` once ([Step 6](#step-6-paste-the-token)). **Show** lets you check it. |
+| **Push to GitHub after each backup** | Also sends every backup to your team's GitHub, so the heat level can reach Ghost Pepper ([how](#-back-up-to-github-and-work-as-a-team)). |
+| **Switch Wi-Fi automatically** | Lets the helper join the Hub's Wi-Fi to back up and the internet Wi-Fi to push, then switch back. Fill in **Robot Wi-Fi** (the Hub's network, like `FTC-12345-RC`) and **Internet Wi-Fi** (your school or home network) ([more](#optional-let-the-helper-switch-wi-fi-for-you)). |
+| **Helper / Hub badges** | Whether the helper is running on this laptop and whether it can reach the Hub. |
+| **Open Hub web page** | Opens the Hub's Blocks and OnBot Java page in a new tab. |
+| **Activity log** | Everything the popup did, newest first. Copy it for a mentor when something goes wrong. |
 
 ## 🧯 Troubleshooting
 
@@ -533,7 +587,7 @@ Both are backed up and restored together.
 
 ```mermaid
 flowchart TD
-    A["Open 'Get an old version back'"] --> B["Pick a backup by date<br/>(last 15 backups)"]
+    A["Click the 'Get old code back' tab"] --> B["Pick a backup by date<br/>(last 15 backups)"]
     B --> C["Tick the programs you want back<br/>(the open one is ticked for you)"]
     C --> D["Click 'Restore as a copy'<br/>new name starts with the backup's date, like Dec16_743pm"]
     D --> E{"Any of those names<br/>already on the Hub?"}
@@ -600,7 +654,7 @@ ftc-control-hub-sync/
 │   ├── use_my_github_name.py  labels a student's backups with their GitHub name
 │   ├── hub_smoke.py        real-Hub test session
 │   └── *_video.py          record the tutorial, setup and real-Hub check videos
-├── extension/              Manifest V3 popup for Chrome and Firefox
+├── extension/              Manifest V3 popup for Chrome and Firefox (logo, icons, fonts)
 ├── tests/                  pytest suite with a fake Hub (no Control Hub needed)
 ├── docs/                   reference, development notes, GitHub guide, screenshots, videos
 ├── config.local.example.json
@@ -609,6 +663,8 @@ ftc-control-hub-sync/
 
 * [GitHub for teams](docs/github.md): sharing backups, reading history, and
   more than one laptop.
+* [Brand](docs/brand.md): the Salsanator logo, colors, fonts, catchphrases
+  and heat levels.
 * [Reference](docs/reference.md): every config key, the helper's HTTP API,
   and exactly what sync and restore guarantee.
 * [Development and testing](docs/development.md): running the tests (no Hub

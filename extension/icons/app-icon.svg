@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Salsanator app icon">
+<rect width="200" height="200" rx="46" fill="#C9372C"></rect>
+<svg x="25" y="25" width="150" height="150" viewBox="0 0 200 200" aria-hidden="true">
+<path d="M15.4 73.2 A90 90 0 0 1 184.6 73.2" fill="none" stroke="#FFF4E0" stroke-width="11" stroke-linecap="round"></path>
+<path d="M194 69.8 L175.2 76.6 L190.1 89 Z" fill="#FFF4E0" stroke="#FFF4E0" stroke-width="4" stroke-linejoin="round"></path>
+<path d="M184.6 134.8 A90 90 0 0 1 15.4 134.8" fill="none" stroke="#FFF4E0" stroke-width="11" stroke-linecap="round"></path>
+<path d="M6 138.2 L24.8 131.4 L9.9 119.8 Z" fill="#FFF4E0" stroke="#FFF4E0" stroke-width="4" stroke-linejoin="round"></path>
+<path d="M36 104 Q44 78 58 94 Q68 74 82 92 Q94 72 106 90 Q118 72 130 92 Q142 74 152 94 Q162 82 166 104" fill="none" stroke="#FFF4E0" stroke-width="7" stroke-linejoin="round"></path>
+<path d="M110 102 L170 102 A70 70 0 0 1 120 169.1 L114 158 L122 146 L112 134 L121 121 L108 112 Z" fill="#FFF4E0"></path>
+<path d="M30 102 A70 70 0 0 0 170 102 Z" fill="none" stroke="#FFF4E0" stroke-width="8" stroke-linejoin="round"></path>
+<circle cx="80" cy="124" r="10" fill="#FFF4E0"></circle>
+<circle cx="138" cy="122" r="12" fill="none" stroke="#FFF4E0" stroke-width="0"></circle>
+<circle cx="138" cy="122" r="9" fill="#C9372C"></circle>
+<path d="M78 146 Q90 156 104 150" fill="none" stroke="#FFF4E0" stroke-width="7" stroke-linecap="round"></path>
+</svg>
+</svg>

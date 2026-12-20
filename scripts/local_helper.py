@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""FTC Control Hub Sync & Backup: local helper daemon (spec v1.1).
+"""Salsanator (FTC Control Hub Sync & Backup): local helper daemon (spec v1.1).
 
 Runs on a student laptop, listens on 127.0.0.1 only, and is driven by the
 browser extension popup. It pulls Blocks and OnBot Java files off the Control
@@ -1157,7 +1157,23 @@ class Helper:
                         "matchesBackup": bool(local) and self._matches(local, committed),
                         "lastBackup": self._last_backup(*paths),
                     }
+                result["github"] = self._github_state()
         return result
+
+    def _github_state(self) -> dict:
+        """How many backups on this laptop GitHub doesn't have yet.
+
+        Counts against origin's copy of the branch as of the last push or fetch,
+        so it needs no internet. unpushed is None when the branch was never on
+        GitHub (or there is no origin): nothing is there yet.
+        """
+        branch = self._current_branch()
+        if not branch:
+            return {"unpushed": None}
+        rc, out, _ = self.git("rev-list", "--count", f"refs/remotes/origin/{branch}..HEAD")
+        if rc != 0 or not out.strip().isdigit():
+            return {"unpushed": None}
+        return {"unpushed": int(out.strip())}
 
     def _list_remote_dir(self, rdir: str) -> set[str] | None:
         """Names in a Hub folder, or None if the folder does not exist."""
@@ -1312,7 +1328,7 @@ def make_server(helper: Helper, port: int | None = None) -> HelperServer:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="FTC Control Hub sync helper")
+    parser = argparse.ArgumentParser(description="Salsanator: FTC Control Hub sync helper")
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG_PATH,
                         help="config file (default: config.local.json in the tool folder)")
     args = parser.parse_args(argv)
@@ -1331,7 +1347,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[ERROR] Cannot listen on 127.0.0.1:{cfg['helper_port']}: {e}. "
               "Is the helper already running?", file=sys.stderr)
         return 2
-    helper.log(f"FTC sync helper {VERSION} listening on http://127.0.0.1:{server.port}")
+    helper.log(f"Salsanator helper {VERSION} listening on http://127.0.0.1:{server.port}")
+    helper.log("I'll be back(ed up). Leave this window open while you work.")
     helper.log(f"Robot repo: {helper.repo}")
     helper.log(f"Backups: {helper.backups} (keeping newest {cfg['backup_keep']})")
     try:

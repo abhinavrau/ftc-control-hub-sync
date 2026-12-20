@@ -2,13 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>FTC Control Hub Sync</title>
+  <title>Salsanator</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
-  <!-- Everyday view: what will be backed up, a note, how well it works, one button. -->
   <header class="top">
-    <span class="app-name">Robot Code Backup</span>
+    <span class="app-name"><img src="icons/logo.svg" alt="" width="30" height="30">Salsanator</span>
     <span id="connStatus" class="conn conn-bad"><span class="dot"></span><span id="connText">Checking...</span></span>
   </header>
 
@@ -17,78 +16,100 @@
     <em>More options</em> below.
   </div>
 
-  <div id="unsavedWarning" class="warning warning-unsaved" hidden></div>
-
-  <section id="scopeBox" class="scope">
-    <div id="scopeText" class="scope-title">Looking for the Blocks editor...</div>
-    <div id="blocksStatus" class="prog-status" hidden></div>
-    <div id="javaStatus" class="prog-status" hidden></div>
-  </section>
-
-  <label for="noteInput" class="field-label">What did you change?</label>
-  <input type="text" id="noteInput" maxlength="200" placeholder="e.g., Slowed the arm near the top">
-
-  <div class="field-label">How well does it work?</div>
-  <div id="statusChips" class="chips" role="radiogroup" aria-label="How well does it work?">
-    <label class="chip"><input type="radio" name="status" value="tested on bot" checked><span>Works on robot</span></label>
-    <label class="chip"><input type="radio" name="status" value="compiles only"><span>Not tested yet</span></label>
-    <label class="chip"><input type="radio" name="status" value="untested draft"><span>In progress</span></label>
+  <div class="tabs" role="tablist" aria-label="What do you want to do?">
+    <button type="button" role="tab" id="tabBackup" class="tab" aria-selected="true" aria-controls="backupPanel">Back up</button>
+    <button type="button" role="tab" id="tabRestore" class="tab" aria-selected="false" aria-controls="restorePanel" tabindex="-1">Get old code back</button>
   </div>
 
-  <button id="syncBtn" type="button" class="primary big" disabled>
-    <span class="spinner" hidden></span><span class="label">Back Up</span>
-  </button>
-  <div id="syncHint" class="muted hint"></div>
-  <div id="resultMsg" class="result" hidden></div>
+  <!-- Backing up: what will be backed up, a note, how well it works, one button. -->
+  <section id="backupPanel" class="panel" role="tabpanel" aria-labelledby="tabBackup">
+    <div id="unsavedWarning" class="warning warning-unsaved" hidden></div>
 
-  <!-- Getting an old version back: a version, a program, one button. -->
-  <details id="restoreDrawer">
-    <summary>Get an old version back</summary>
-    <div class="drawer-body">
-      <div class="label-row">
-        <label for="commitSelect" class="field-label">Which backup?</label>
-        <button id="getTeamBtn" type="button" class="link" title="Download the backups your teammates pushed to GitHub">Get teammates' backups</button>
+    <section id="scopeBox" class="scope">
+      <div id="scopeText" class="scope-title">Looking for the Blocks editor...</div>
+      <div id="blocksStatus" class="prog-status" hidden></div>
+      <div id="javaStatus" class="prog-status" hidden></div>
+      <div id="heatMeter" class="heat" hidden>
+        <span class="peppers" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span><strong id="heatName"></strong> <span id="heatText"></span></span>
       </div>
-      <select id="commitSelect">
-        <option value="">Open this to load backups</option>
-      </select>
-      <div id="pullMsg" class="hint" hidden></div>
-      <div id="commitDetail" class="hint muted"></div>
-      <div class="label-row">
-        <span class="field-label">Which programs?</span>
-        <span><span id="fileCount" class="muted"></span>
-          <button id="selectAllBtn" type="button" class="link" hidden>Select all</button></span>
-      </div>
-      <div id="fileList" class="file-list"><div class="muted">Pick a backup first.</div></div>
-      <div id="restoreHint" class="muted hint"></div>
-      <button id="restoreBtn" type="button" class="primary" disabled>
-        <span class="spinner" hidden></span><span id="restoreBtnLabel" class="label">Restore as a copy</span>
-      </button>
-      <div id="restoreConfirm" class="confirm-row" hidden>
-        <div id="restoreConfirmText"></div>
-        <div class="row">
-          <button id="restoreConfirmBtn" type="button" class="danger">Yes, restore</button>
-          <button id="restoreCancelBtn" type="button">Cancel</button>
-        </div>
-      </div>
-      <details id="restoreAdvanced" class="nested">
-        <summary>Advanced</summary>
-        <div class="drawer-body">
-          <label class="check"><input type="checkbox" id="keepNamesCheck"> Keep original names (for a new or empty Hub)</label>
-          <div id="prefixGroup">
-            <label for="restorePrefixInput" class="field-label">Name prefix for the copy</label>
-            <input type="text" id="restorePrefixInput" value="Restored" maxlength="30" spellcheck="false">
-            <div id="prefixError" class="error-text" hidden></div>
-          </div>
-        </div>
-      </details>
+    </section>
+
+    <div class="note-box">
+      <label for="noteInput" class="note-label">What did you change?</label>
+      <input type="text" id="noteInput" maxlength="200" placeholder="e.g., Slowed the arm near the top"
+             aria-describedby="noteHelp">
+      <div id="noteHelp" class="note-help">Your teammates see this in the backup list, so say what you did.</div>
     </div>
-  </details>
+
+    <div class="field-label">How well does it work?</div>
+    <div id="statusChips" class="chips" role="radiogroup" aria-label="How well does it work?">
+      <label class="chip"><input type="radio" name="status" value="tested on bot" checked><span>Works on robot</span></label>
+      <label class="chip"><input type="radio" name="status" value="compiles only"><span>Not tested yet</span></label>
+      <label class="chip"><input type="radio" name="status" value="untested draft"><span>In progress</span></label>
+    </div>
+
+    <button id="syncBtn" type="button" class="primary big" disabled>
+      <span class="spinner" hidden></span><span class="label">Back Up</span>
+    </button>
+    <div id="syncHint" class="muted hint"></div>
+    <div id="resultMsg" class="result" hidden></div>
+  </section>
+
+  <!-- Getting an old version back: a version, the programs, one button. -->
+  <section id="restorePanel" class="panel" role="tabpanel" aria-labelledby="tabRestore" hidden>
+    <div class="quip">Come with me if you want your code.</div>
+    <div class="label-row">
+      <label for="commitSelect" class="field-label">Which backup?</label>
+      <button id="getTeamBtn" type="button" class="link" title="Download the backups your teammates pushed to GitHub">Get teammates' backups</button>
+    </div>
+    <select id="commitSelect">
+      <option value="">Open this to load backups</option>
+    </select>
+    <div id="pullMsg" class="hint" hidden></div>
+    <div id="commitDetail" class="backup-card" aria-live="polite" hidden>
+      <div class="backup-card-label">The note on this backup</div>
+      <div id="commitNote" class="backup-note"></div>
+      <div class="backup-meta">
+        <span id="commitStatus" class="status-tag"></span>
+        <span id="commitMeta"></span>
+      </div>
+    </div>
+    <div class="label-row">
+      <span class="field-label">Which programs?</span>
+      <span><span id="fileCount" class="muted"></span>
+        <button id="selectAllBtn" type="button" class="link" hidden>Select all</button></span>
+    </div>
+    <div id="fileList" class="file-list"><div class="muted">Pick a backup first.</div></div>
+    <div id="restoreHint" class="muted hint"></div>
+    <button id="restoreBtn" type="button" class="primary" disabled>
+      <span class="spinner" hidden></span><span id="restoreBtnLabel" class="label">Restore as a copy</span>
+    </button>
+    <div id="restoreConfirm" class="confirm-row" hidden>
+      <div id="restoreConfirmText"></div>
+      <div class="row">
+        <button id="restoreConfirmBtn" type="button" class="danger">Yes, restore</button>
+        <button id="restoreCancelBtn" type="button">Cancel</button>
+      </div>
+    </div>
+    <details id="restoreAdvanced" class="nested">
+      <summary>Advanced</summary>
+      <div class="drawer-body">
+        <label class="check"><input type="checkbox" id="keepNamesCheck"> Keep original names (for a new or empty Hub)</label>
+        <div id="prefixGroup">
+          <label for="restorePrefixInput" class="field-label">Name prefix for the copy</label>
+          <input type="text" id="restorePrefixInput" value="Restored" maxlength="30" spellcheck="false">
+          <div id="prefixError" class="error-text" hidden></div>
+        </div>
+      </div>
+    </details>
+  </section>
 
   <!-- Power users: token, GitHub push, Wi-Fi switching, connection details, full log. -->
   <details id="settingsDrawer">
     <summary>More options</summary>
     <div class="drawer-body">
+      <div class="autosave-note">Changes here save by themselves as you type or tick. There's no Save button.</div>
       <label for="tokenInput" class="field-label">Helper token</label>
       <div class="row">
         <input type="password" id="tokenInput" autocomplete="off" spellcheck="false"
@@ -97,11 +118,19 @@
       </div>
       <label class="check"><input type="checkbox" id="pushCheck"> Push to GitHub after each backup</label>
       <label class="check"><input type="checkbox" id="autoWifiCheck"> Switch Wi-Fi automatically</label>
-      <div class="row two">
-        <input type="text" id="hubSsidInput" placeholder="Hub Wi-Fi (FTC-12345-RC)" aria-label="Control Hub Wi-Fi name">
-        <input type="text" id="internetSsidInput" placeholder="Internet Wi-Fi" aria-label="Internet Wi-Fi name">
+      <div class="wifi-fields">
+        <div class="wifi-field">
+          <label for="hubSsidInput" class="wifi-label">Robot Wi-Fi</label>
+          <div class="wifi-help">The Control Hub's network, for backing up</div>
+          <input type="text" id="hubSsidInput" placeholder="e.g., FTC-12345-RC" spellcheck="false">
+        </div>
+        <div class="wifi-field">
+          <label for="internetSsidInput" class="wifi-label">Internet Wi-Fi</label>
+          <div class="wifi-help">Your school or home network, for GitHub</div>
+          <input type="text" id="internetSsidInput" placeholder="e.g., SchoolWiFi" spellcheck="false">
+        </div>
       </div>
-      <div id="settingsSaved" class="muted" aria-live="polite"></div>
+      <div id="settingsSaved" class="saved-msg" aria-live="polite"></div>
       <div class="details-row">
         Helper: <span id="helperBadge" class="badge badge-offline">Offline</span>
         Hub: <span id="hubBadge" class="badge badge-offline">Offline</span>

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Salsanator logo: a taco robot, half tortilla and half chrome, with a red eye, inside two sync arrows">
+<path d="M15.4 73.2 A90 90 0 0 1 184.6 73.2" fill="none" stroke="#C9372C" stroke-width="11" stroke-linecap="round"></path>
+<path d="M194 69.8 L175.2 76.6 L190.1 89 Z" fill="#C9372C" stroke="#C9372C" stroke-width="4" stroke-linejoin="round"></path>
+<path d="M184.6 134.8 A90 90 0 0 1 15.4 134.8" fill="none" stroke="#C9372C" stroke-width="11" stroke-linecap="round"></path>
+<path d="M6 138.2 L24.8 131.4 L9.9 119.8 Z" fill="#C9372C" stroke="#C9372C" stroke-width="4" stroke-linejoin="round"></path>
+<path d="M36 104 Q44 78 58 94 Q68 74 82 92 Q94 72 106 90 Q118 72 130 92 Q142 74 152 94 Q162 82 166 104 Z" fill="#3E9A44" stroke="#2B1B12" stroke-width="4" stroke-linejoin="round"></path>
+<circle cx="72" cy="94" r="8" fill="#E2432F" stroke="#2B1B12" stroke-width="3"></circle>
+<path d="M30 102 A70 70 0 0 0 170 102 Z" fill="#F6B93B"></path>
+<path d="M110 102 L170 102 A70 70 0 0 1 120 169.1 L114 158 L122 146 L112 134 L121 121 L108 112 Z" fill="#AEB8C1"></path>
+<path d="M157 112 A58 58 0 0 1 140 144" fill="none" stroke="#E4E9ED" stroke-width="5" stroke-linecap="round"></path>
+<circle cx="152" cy="132" r="3.5" fill="#6B7680"></circle><circle cx="138" cy="156" r="3.5" fill="#6B7680"></circle><circle cx="160" cy="110" r="3.5" fill="#6B7680"></circle>
+<polyline points="110,102 108,112 121,121 112,134 122,146 114,158 120,169.1" fill="none" stroke="#FCE3A6" stroke-width="7" stroke-linejoin="round"></polyline>
+<polyline points="110,102 108,112 121,121 112,134 122,146 114,158 120,169.1" fill="none" stroke="#2B1B12" stroke-width="3" stroke-linejoin="round"></polyline>
+<path d="M30 102 A70 70 0 0 0 170 102 Z" fill="none" stroke="#2B1B12" stroke-width="5" stroke-linejoin="round"></path>
+<circle cx="50" cy="122" r="3" fill="#D9921F"></circle><circle cx="62" cy="146" r="3" fill="#D9921F"></circle><circle cx="96" cy="160" r="3" fill="#D9921F"></circle>
+<circle cx="80" cy="124" r="11" fill="#FFFFFF" stroke="#2B1B12" stroke-width="4"></circle>
+<circle cx="82" cy="125" r="5" fill="#2B1B12"></circle>
+<circle cx="138" cy="122" r="17" fill="#E2432F" opacity="0.35"></circle>
+<circle cx="138" cy="122" r="10" fill="#C9372C" stroke="#2B1B12" stroke-width="4"></circle>
+<circle cx="138" cy="122" r="4" fill="#FFD9A8"></circle>
+<path d="M78 146 Q90 156 104 150" fill="none" stroke="#2B1B12" stroke-width="5" stroke-linecap="round"></path>
+<rect x="104" y="143" width="26" height="11" rx="2" fill="#E4E9ED" stroke="#2B1B12" stroke-width="3"></rect>
+<path d="M112.7 143 V154 M121.3 143 V154" stroke="#2B1B12" stroke-width="2.5"></path>
+</svg>

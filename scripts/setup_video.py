@@ -364,7 +364,7 @@ def main() -> int:
 
             # ---- on camera -------------------------------------------------------
             studio.start(crop="term")
-            title("Setting up Robot Code Backup (Mac)")
+            title("Setting up Salsanator (Mac)")
             pause(0.5)
             say("A mentor installs the tools once on each laptop. Then each student does the rest once, "
                 "logged in to the laptop as themselves.")
@@ -522,7 +522,7 @@ def main() -> int:
                 """id => new Promise(r => chrome.developerPrivate.updateExtensionConfiguration(
                     {extensionId: id, pinnedToToolbar: true}, r))""", ext_id)
             pointer.move_to(card, dx=0.9, dy=0.9)
-            say("There it is: FTC Control Hub Sync & Backup. Its icon is in the toolbar. "
+            say("There it is: Salsanator. Its icon is in the toolbar. "
                 "If not, click the puzzle piece and pin it.")
 
             title("Step 6 of 6 · Paste the token")

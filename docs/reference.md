@@ -37,7 +37,7 @@ or `moz-extension://` page. Every POST needs the `X-FTC-Token` header.
 | `GET /commits` | Last 15 commits of the robot repo: `hash`, `time` (commit time in Unix seconds, shown in the popup as a date), `author` (the Git author name, shown as "by ...") and `message`. |
 | `GET /commits/<hash>/files` | The `.blk` and `.java` files that commit can restore (a program's `.js` is not listed; it travels with its `.blk`). |
 | `POST /sync` | Pull `blocks/` and `java/src/` from the Hub, commit, optionally push. `blocksPrograms` (a list of Blocks program names) picks which Blocks programs are committed; `[]` means Java only. The extension sends the program open in the Blocks editor and the commit message becomes `"<program>: <note> - <status>"` (`"Java: ..."` for none). Leaving `blocksPrograms` out commits every Blocks program. |
-| `POST /hub-status` | `{"blocksProgram": name or null}`. Compares that program and all of `java/src` on the Hub with the last commit, without committing: `onHub`, `matchesBackup` and `lastBackup` (`hash`, `time`). Needs the token. A sync or restore waits for a running check instead of answering `busy`. |
+| `POST /hub-status` | `{"blocksProgram": name or null}`. Compares that program and all of `java/src` on the Hub with the last commit, without committing: `onHub`, `matchesBackup` and `lastBackup` (`hash`, `time`). Also `github.unpushed`: how many commits on this branch are not on `origin` yet, counted against `origin/<branch>` as of the last push or fetch (no network); `null` when the branch was never pushed or there is no `origin`. The popup turns these into the heat level. Needs the token. A sync or restore waits for a running check instead of answering `busy`. |
 | `POST /pull` | "Get teammates' backups". `{"autoWifi", "hubSsid", "internetSsid"}` like `/sync`. Fetches the current branch from `origin` and rebases this laptop's unpushed commits onto it (switching to the internet Wi-Fi and back when `autoWifi` is on), then answers `newBackups`: how many commits came from `origin`. A conflict is aborted and leaves the repo as it was (502 `pull_failed`); no `origin` is 409 `pull_failed`. |
 | `POST /restore` | Push the picked files from a commit back to the Hub as `<prefix>_<name>`, renaming Java classes. An empty `newName` keeps the original names (for a new or wiped Hub). |
 
@@ -97,8 +97,11 @@ message.
   Firefox-only `browser_specific_settings` key without a warning.
 * The extension asks only for `storage` and for `http://127.0.0.1:47821/*`.
   Opening the Hub's page in a tab needs no permission.
-* The popup shows the everyday controls only: one connection light (Helper not
-  running / Robot not connected / Connected to robot), what will be backed up,
+* The popup has two tabs, **Back up** and **Get old code back**, so each shows
+  only its own fields; it opens on Back up (or on Get old code back when a
+  restore was still running when it closed). Above them is one connection light
+  (Helper not running / Robot not connected / Connected to robot). Back up shows
+  what will be backed up and its heat level,
   **What did you change?** (the commit note), **How well does it work?** (Works
   on robot, Not tested yet, In progress: sent as `tested on bot`,
   `compiles only`, `untested draft`) and **Back Up**. Results show in a box
@@ -109,7 +112,9 @@ message.
   note is blank, the token is missing, the helper is offline, or another
   operation is running. The note and status are kept as a draft if the popup
   closes before you back up.
-* **Get an old version back** lists the last 15 commits by date, then the
+* **Get old code back** lists the last 15 commits by date. The picked
+  commit's note is shown in a card under the list (with its status, program,
+  author and time), then the
   `.blk` and `.java` files of the picked commit. The open Blocks program is
   ticked and scrolled into view; **Select all** ticks them all. **Restore as a
   copy** uses a prefix that defaults to the commit's date, like `Dec16_743pm`.

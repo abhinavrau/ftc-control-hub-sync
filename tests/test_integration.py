@@ -1078,6 +1078,17 @@ def test_hub_status_tracks_backup(client, hub, robot_repo):
     assert payload["java"]["matchesBackup"] is False
 
 
+def test_hub_status_counts_backups_not_on_github(client, hub, robot_repo, tmp_path):
+    seed_real_layout(hub)
+    assert client.post("/hub-status", {})[1]["github"] == {"unpushed": 0}
+    client.sync(blocksPrograms=[])
+    assert client.post("/hub-status", {})[1]["github"] == {"unpushed": 1}
+    client.sync(blocksPrograms=[], push=True)
+    assert client.post("/hub-status", {})[1]["github"] == {"unpushed": 0}
+    git(robot_repo, "remote", "remove", "origin")
+    assert client.post("/hub-status", {})[1]["github"] == {"unpushed": None}
+
+
 def test_hub_status_ignores_skipped_files_and_crlf(client, hub, robot_repo):
     seed_real_layout(hub)
     client.sync(blocksPrograms=[])

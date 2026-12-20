@@ -1,6 +1,6 @@
 "use strict";
 
-// FTC Control Hub Sync popup. Talks only to the local helper (scripts/local_helper.py).
+// Salsanator popup. Talks only to the local helper (scripts/local_helper.py).
 // Works in Chrome and Firefox (Manifest V3): both expose promise-based storage APIs.
 
 const HELPER_URL = "http://127.0.0.1:47821";
@@ -35,19 +35,28 @@ const el = {
   resultMsg: $("resultMsg"),
   restoreHint: $("restoreHint"),
   commitDetail: $("commitDetail"),
+  commitNote: $("commitNote"),
+  commitStatus: $("commitStatus"),
+  commitMeta: $("commitMeta"),
   getTeamBtn: $("getTeamBtn"),
   pullMsg: $("pullMsg"),
   noteInput: $("noteInput"),
   pushCheck: $("pushCheck"),
   syncBtn: $("syncBtn"),
   syncHint: $("syncHint"),
-  restoreDrawer: $("restoreDrawer"),
+  tabBackup: $("tabBackup"),
+  tabRestore: $("tabRestore"),
+  backupPanel: $("backupPanel"),
+  restorePanel: $("restorePanel"),
   commitSelect: $("commitSelect"),
   fileList: $("fileList"),
   fileCount: $("fileCount"),
   scopeText: $("scopeText"),
   blocksStatus: $("blocksStatus"),
   javaStatus: $("javaStatus"),
+  heatMeter: $("heatMeter"),
+  heatName: $("heatName"),
+  heatText: $("heatText"),
   unsavedWarning: $("unsavedWarning"),
   selectAllBtn: $("selectAllBtn"),
   keepNamesCheck: $("keepNamesCheck"),
@@ -112,6 +121,43 @@ function setStatus(value) {
   box.checked = true;
 }
 
+// "MecanumTeleOp: Fix arm - compiles only" (the helper's commit message) ->
+// {program: "MecanumTeleOp", note: "Fix arm", status: "compiles only"}. Older or
+// hand-made commits may have no program or status; those parts are then null.
+function splitMessage(message) {
+  let rest = message;
+  let status = null;
+  for (const value of Object.keys(STATUS_LABELS)) {
+    if (rest.endsWith(` - ${value}`)) {
+      status = value;
+      rest = rest.slice(0, -value.length - 3);
+      break;
+    }
+  }
+  const m = /^([A-Za-z0-9_.-]+): (.+)$/.exec(rest);
+  return m ? { program: m[1], note: m[2], status } : { program: null, note: rest, status };
+}
+
+// The dropdown cuts long lines off, so the picked backup's note gets a card of its
+// own, big, with how well it worked, what it covers, who made it and when.
+function showCommitDetail(commit) {
+  if (!commit) {
+    el.commitDetail.hidden = true;
+    return;
+  }
+  const { program, note, status } = splitMessage(commit.message);
+  el.commitNote.textContent = note;
+  el.commitStatus.textContent = status ? STATUS_LABELS[status] : "";
+  el.commitStatus.hidden = !status;
+  el.commitStatus.className = `status-tag status-${(status || "").replace(/ /g, "-")}`;
+  const parts = [];
+  if (program) parts.push(program === "Java" ? "Java only" : `${program} + Java`);
+  if (commit.author) parts.push(`by ${commit.author}`);
+  if (commit.time) parts.push(formatTime(commit.time));
+  el.commitMeta.textContent = parts.join(" · ");
+  el.commitDetail.hidden = false;
+}
+
 // "Fix arm - compiles only" (the helper's commit message) -> "Fix arm (Not tested yet)".
 function friendlyMessage(message) {
   for (const [value, label] of Object.entries(STATUS_LABELS)) {
@@ -133,9 +179,17 @@ function renderConnection() {
   el.connStatus.className = `conn conn-${kind}`;
 }
 
-// A short result under a button, in words a student can act on.
-function showMessage(node, text, kind) {
-  node.textContent = text;
+// A short result under a button, in words a student can act on. A quip (the
+// Salsanator's one-liner) goes on top; the text under it always says plainly what happened.
+function showMessage(node, text, kind, quip = "") {
+  node.textContent = "";
+  if (quip && text) {
+    const q = document.createElement("span");
+    q.className = "quip";
+    q.textContent = quip;
+    node.append(q);
+  }
+  node.append(text);
   node.className = `result result-${kind}`;
   node.hidden = !text;
 }
@@ -234,6 +288,8 @@ function showSyncResult(d) {
     ? `${d.blocksPrograms.join(", ")} + all Java` : "All Java";
   let text;
   let kind = "ok";
+  // "I'll be back(ed up)." is the README's tagline; a plain success needs no headline.
+  const quip = d.committed ? "" : "Nothing new detected.";
   if (d.committed) {
     log(`Sync complete at ${clockTime()}: ${d.commitMessage} (${files} backed up).`);
     text = `Backed up at ${clockTime()}: ${what}.`;
@@ -250,7 +306,7 @@ function showSyncResult(d) {
     text += " Sending to GitHub failed; it is saved on this laptop and goes up next time.";
     kind = "warn";
   }
-  showMessage(el.resultMsg, text, kind);
+  showMessage(el.resultMsg, text, kind, quip);
 }
 
 function showRestoreResult(d) {
@@ -263,7 +319,7 @@ function showRestoreResult(d) {
   }
   const shown = names.filter((n) => !n.endsWith(".js")).map((n) => n.replace(/\.blk$/, ""));
   showMessage(el.restoreHint, `Restored: ${shown.join(", ")}. ` +
-    "On the Hub, go to the Blocks page (or OnBot Java) and refresh to see it.", "ok");
+    "On the Hub, go to the Blocks page (or OnBot Java) and refresh to see it.", "ok", "Mission complete.");
 }
 
 function showResult(kind, status, data, prefix = "") {
@@ -275,7 +331,8 @@ function showResult(kind, status, data, prefix = "") {
   }
   const why = describeError(status, data || {});
   log(`${prefix ? prefix + " " : ""}${label} failed: ${why}`);
-  showMessage(kind === "sync" ? el.resultMsg : el.restoreHint, `${label === "Sync" ? "Backup" : label} failed: ${why}`, "error");
+  showMessage(kind === "sync" ? el.resultMsg : el.restoreHint, `${label === "Sync" ? "Backup" : label} failed: ${why}`, "error",
+    "Malfunction detected.");
   return false;
 }
 
@@ -412,6 +469,32 @@ function statusLine(node, name, info) {
   node.className = `prog-status ${kind}`;
 }
 
+// Heat level: how far the code on the Hub has got.
+//   Mild         changes only on the robot (not backed up)
+//   Hot          backed up on this laptop, not on GitHub yet
+//   Ghost Pepper backed up on this laptop and on GitHub
+function renderHeat(hs) {
+  if (!hs) {
+    el.heatMeter.hidden = true;
+    return;
+  }
+  const parts = [hs.java, hs.blocks].filter((p) => p && p.onHub !== false);
+  let level;
+  let name;
+  let text;
+  if (parts.some((p) => !p.matchesBackup)) {
+    level = "mild"; name = "Mild:"; text = "changes only on the robot. Back them up!";
+  } else if (hs.github && hs.github.unpushed === 0) {
+    level = "ghost"; name = "Ghost Pepper:"; text = "backed up here and on GitHub.";
+  } else {
+    level = "hot"; name = "Hot:"; text = "backed up on this laptop, not on GitHub yet.";
+  }
+  el.heatMeter.className = `heat heat-${level}`;
+  el.heatName.textContent = name;
+  el.heatText.textContent = text;
+  el.heatMeter.hidden = false;
+}
+
 function renderScope() {
   const ed = state.editor;
   if (ed === undefined) return;
@@ -421,6 +504,7 @@ function renderScope() {
   const hs = state.hubStatus && state.hubStatusKey === (ed ? ed.program : null) ? state.hubStatus : null;
   statusLine(el.blocksStatus, ed ? ed.program : "", hs && hs.blocks);
   statusLine(el.javaStatus, "All Java", hs && hs.java);
+  renderHeat(hs);
   el.unsavedWarning.hidden = !(ed && ed.dirty === true);
   el.unsavedWarning.textContent = ed && ed.dirty === true
     ? `"${ed.program}" is not saved. Click Save OpMode in the Blocks editor first, ` +
@@ -453,8 +537,9 @@ async function refreshStatus() {
   setBadge(el.hubBadge, state.hubReachable ? "Reachable" : "Offline",
     state.hubReachable ? "online" : "offline");
   renderConnection();
+  if (state.hubReachable && !hubWas) log("Target acquired: Control Hub.");
 
-  if (s && wasOnline === false && el.restoreDrawer.open) loadCommits();
+  if (s && wasOnline === false && restoreTabOpen()) loadCommits();
   if (state.editor !== undefined && state.hubReachable && (!hubWas || wasOnline !== true)) refreshHubStatus();
   try {
     if (s) await checkRecovery(s);
@@ -530,9 +615,9 @@ function updateControls() {
 
 let savedTimer = null;
 function flashSaved() {
-  el.settingsSaved.textContent = "Saved.";
+  el.settingsSaved.textContent = "Saved";
   clearTimeout(savedTimer);
-  savedTimer = setTimeout(() => { el.settingsSaved.textContent = ""; }, 1500);
+  savedTimer = setTimeout(() => { el.settingsSaved.textContent = ""; }, 2000);
 }
 
 async function saveSettings() {
@@ -608,7 +693,7 @@ async function doSync() {
   });
   if (res && res.ok) {
     await clearNoteDraft();
-    if (el.restoreDrawer.open) loadCommits();
+    if (restoreTabOpen()) loadCommits();
     refreshHubStatus();
   }
 }
@@ -741,15 +826,13 @@ async function onCommitPicked() {
   state.commitFiles = [];
   const seq = ++state.filesLoadSeq;
   if (!hash) {
-    el.commitDetail.textContent = "";
+    showCommitDetail(null);
     el.fileList.innerHTML = '<div class="muted">Pick a backup first.</div>';
     updateControls();
     return;
   }
   const commit = state.commits.find((c) => c.hash === hash);
-  // The dropdown cuts long lines off, so spell out who made the backup and the whole note.
-  el.commitDetail.textContent = commit
-    ? `${commit.author ? `By ${commit.author}: ` : ""}${friendlyMessage(commit.message)}` : "";
+  showCommitDetail(commit);
   el.restorePrefixInput.value = commit && commit.time ? datePrefix(commit.time) : `Restored_${hash}`;
   el.fileList.innerHTML = '<div class="muted">Loading files...</div>';
   updateControls();
@@ -826,21 +909,51 @@ el.tokenShowBtn.addEventListener("click", () => {
   el.tokenShowBtn.textContent = show ? "Hide" : "Show";
   el.tokenShowBtn.setAttribute("aria-pressed", String(show));
 });
-for (const input of [el.hubSsidInput, el.internetSsidInput, el.autoWifiCheck]) {
-  input.addEventListener("change", saveSettings);
-}
+// No Save button: Wi-Fi names save on every keystroke, like the token.
+el.hubSsidInput.addEventListener("input", saveSettings);
+el.internetSsidInput.addEventListener("input", saveSettings);
+el.autoWifiCheck.addEventListener("change", saveSettings);
 
 el.noteInput.addEventListener("input", () => { updateControls(); saveDraft(); });
 el.noteInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !el.syncBtn.disabled) doSync();
 });
 el.statusChips.addEventListener("change", saveDraft);
-el.pushCheck.addEventListener("change", saveDraft);
+el.pushCheck.addEventListener("change", async () => { await saveDraft(); flashSaved(); });
 el.syncBtn.addEventListener("click", doSync);
 
-el.restoreDrawer.addEventListener("toggle", () => {
-  if (el.restoreDrawer.open) loadCommits();
-});
+// ---------------------------------------------------------------- tabs
+// Back up and Get old code back each show only their own fields.
+
+function restoreTabOpen() {
+  return !el.restorePanel.hidden;
+}
+
+function showTab(name, focus = false) {
+  const restore = name === "restore";
+  const wasRestore = restoreTabOpen();
+  el.tabBackup.setAttribute("aria-selected", String(!restore));
+  el.tabRestore.setAttribute("aria-selected", String(restore));
+  el.tabBackup.tabIndex = restore ? -1 : 0;
+  el.tabRestore.tabIndex = restore ? 0 : -1;
+  el.backupPanel.hidden = restore;
+  el.restorePanel.hidden = !restore;
+  if (focus) (restore ? el.tabRestore : el.tabBackup).focus();
+  if (restore && !wasRestore) loadCommits();
+}
+
+el.tabBackup.addEventListener("click", () => showTab("backup"));
+el.tabRestore.addEventListener("click", () => showTab("restore"));
+for (const tab of [el.tabBackup, el.tabRestore]) {
+  tab.addEventListener("keydown", (e) => {
+    if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) {
+      e.preventDefault();
+      const toRestore = e.key === "End" || (e.key !== "Home" && tab === el.tabBackup);
+      showTab(toRestore ? "restore" : "backup", true);
+    }
+  });
+}
+
 el.commitSelect.addEventListener("change", onCommitPicked);
 el.getTeamBtn.addEventListener("click", getTeammatesBackups);
 el.restorePrefixInput.addEventListener("input", () => { hideConfirm(); updateControls(); });
@@ -872,6 +985,8 @@ async function init() {
   if (cfg.statusDraft) setStatus(cfg.statusDraft);
   if (typeof cfg.pushChecked === "boolean") el.pushCheck.checked = cfg.pushChecked;
   if (!state.token) el.settingsDrawer.open = true;
+  // The popup opens on Back up, unless a restore was running when it closed.
+  if (cfg.pendingOp && cfg.pendingOp.kind === "restore") showTab("restore");
 
   const pending = cfg.pendingOp;
   if (pending && pending.kind && Date.now() - pending.startedAt < PENDING_MAX_AGE_MS) {
