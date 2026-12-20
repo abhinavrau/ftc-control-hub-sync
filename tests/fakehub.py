@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 
 FAKES = Path(__file__).resolve().parent / "fakes"
-WIFI_TOOLS = ("netsh", "networksetup", "nmcli")
+WIFI_TOOLS = ("netsh", "networksetup", "nmcli", "ipconfig")
 
 
 def _free_port() -> int:

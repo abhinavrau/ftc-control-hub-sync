@@ -1264,13 +1264,24 @@ def current_ssid(raw: dict, plat: str = sys.platform) -> str | None:
         pattern = r"^\s*SSID\s*:\s*(.+?)\s*$"
     elif plat == "darwin":
         dev = raw.get("macos_wifi_device") or "en0"
-        cmd = [_wifi_tool("networksetup", tool_dir), "-getairportnetwork", dev]
-        pattern = r"^Current Wi-Fi Network:\s*(.+?)\s*$"
+        found = _ssid_from([_wifi_tool("networksetup", tool_dir), "-getairportnetwork", dev],
+                           r"^Current Wi-Fi Network:\s*(.+?)\s*$")
+        if found:
+            return found
+        # macOS 15 answers "not associated" above even when it is joined;
+        # ipconfig still names the network unless macOS redacts it too.
+        found = _ssid_from([_wifi_tool("ipconfig", tool_dir), "getsummary", dev],
+                           r"^\s*SSID\s*:\s*(.+?)\s*$")
+        return None if found == "<redacted>" else found
     elif plat.startswith("linux"):
         cmd = [_wifi_tool("nmcli", tool_dir), "-t", "-f", "active,ssid", "device", "wifi"]
         pattern = r"^yes:(.+?)\s*$"
     else:
         return None
+    return _ssid_from(cmd, pattern)
+
+
+def _ssid_from(cmd: list[str], pattern: str) -> str | None:
     rc, out, _ = run_cmd(cmd, timeout=10)
     if rc != 0 or not isinstance(out, str):
         return None

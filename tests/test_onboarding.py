@@ -184,3 +184,14 @@ def test_current_ssid_parsing(hub):
     hub.set(network="")
     for plat in ("win32", "darwin", "linux"):
         assert lh.current_ssid(raw, plat) is None, plat
+
+
+def test_current_ssid_on_macos_15(hub):
+    """networksetup can't see the network there; ipconfig names it unless redacted."""
+    raw = {"wifi_tool_dir": str(hub.bin)}
+    hub.set(network="17346-CH-G", mac_hides="networksetup")
+    assert lh.current_ssid(raw, "darwin") == "17346-CH-G"
+    hub.set(network="17346-CH-G", mac_hides="redacted")
+    assert lh.current_ssid(raw, "darwin") is None
+    hub.set(network="", mac_hides="networksetup")
+    assert lh.current_ssid(raw, "darwin") is None
