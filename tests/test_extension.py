@@ -194,6 +194,11 @@ def test_helper_offline_shows_hint(open_popup):
     if _port_listening(HELPER_PORT):
         pytest.skip(f"port {HELPER_PORT} is in use")
     page = open_popup()
+    # Never set up: one card that sends them to the setup page, which says how to start the helper.
+    expect(page.locator("#setupCard")).to_contain_text("helper program has to be running")
+    expect(page.locator("#mainUi")).to_be_hidden()
+    set_token(page)
+    expect(page.locator("#setupCard")).to_be_hidden()
     expect(page.locator("#helperBadge")).to_have_text("Offline")
     expect(page.locator("#connText")).to_have_text("Helper not running")
     expect(page.locator("#syncHint")).to_contain_text("Start the helper on this laptop")
@@ -202,6 +207,7 @@ def test_helper_offline_shows_hint(open_popup):
 
 def test_tabs_show_only_backup_or_restore_fields(open_popup):
     page = open_popup()
+    set_token(page)
     # Opens on Back up: the note and button show, the restore fields don't.
     expect(page.locator("#tabBackup")).to_have_attribute("aria-selected", "true")
     expect(page.locator("#noteInput")).to_be_visible()
@@ -243,15 +249,16 @@ def test_badges_token_field_and_note_validation(helper_on_47821, hub, open_popup
     page = open_popup()
     expect(page.locator("#helperBadge")).to_have_text("Online")
     expect(page.locator("#hubBadge")).to_have_text("Reachable")
-    expect(page.locator("#connText")).to_have_text("Connected to robot")
-    # No token yet: banner warns, settings drawer opens itself, Sync stays off.
-    expect(page.locator("#tokenWarning")).to_be_visible()
-    assert page.locator("#settingsDrawer").evaluate("d => d.open")
-    page.fill("#noteInput", "Tuned intake")
-    expect(page.locator("#syncBtn")).to_be_disabled()
+    expect(page.locator("#connText")).to_have_text("Not set up")
+    # Set up by hand with no paired extension, and no token here yet: a card says so
+    # and hides the backup controls.
+    expect(page.locator("#setupCard")).to_contain_text("Pair this browser")
+    expect(page.locator("#mainUi")).to_be_hidden()
 
     set_token(page)
-    expect(page.locator("#tokenWarning")).to_be_hidden()
+    expect(page.locator("#setupCard")).to_be_hidden()
+    expect(page.locator("#connText")).to_have_text("Connected to robot")
+    page.fill("#noteInput", "Tuned intake")
     expect(page.locator("#tokenInput")).to_have_attribute("type", "password")
     expect(page.locator("#syncBtn")).to_be_enabled()
     page.fill("#noteInput", "   ")
@@ -261,7 +268,7 @@ def test_badges_token_field_and_note_validation(helper_on_47821, hub, open_popup
     # The token survives closing and reopening the popup.
     page.close()
     page = open_popup()
-    expect(page.locator("#tokenWarning")).to_be_hidden()
+    expect(page.locator("#setupCard")).to_be_hidden()
     expect(page.locator("#tokenInput")).to_have_value(TOKEN)
 
     hub.down()
@@ -312,7 +319,7 @@ def test_wrong_token_shows_mismatch(helper_on_47821, hub, robot_repo, open_popup
     set_token(page, "w" * 32)
     page.fill("#noteInput", "Should not land")
     page.click("#syncBtn")
-    expect(page.locator("#logConsole")).to_contain_text("Token mismatch: check Helper token under More options")
+    expect(page.locator("#logConsole")).to_contain_text("Wrong helper token: fix it under More options")
     assert git(robot_repo, "rev-parse", "HEAD") == head
 
 
@@ -409,6 +416,7 @@ def test_popup_closed_mid_sync_shows_result_on_reopen(helper_on_47821, hub, robo
 def test_note_draft_survives_reopen(helper_on_47821, hub, open_popup):
     helper_on_47821()
     page = open_popup()
+    set_token(page)
     page.check("#statusChips input[value='untested draft']", force=True)
     page.fill("#noteInput", "Half typed")
     page.close()
@@ -612,3 +620,142 @@ def test_typing_before_storage_loads_keeps_the_token(helper_on_47821, browser, e
     expect(page.locator("#tokenInput")).to_have_value(TOKEN)
     expect(page.locator("#noteInput")).to_have_value("Typed early")
     expect(page.locator("#syncHint")).not_to_have_text("Paste the helper token under More options first.")
+
+
+# ---- first-run setup page -------------------------------------------------------------
+
+@pytest.fixture
+def setup_helper_on_47821(make_config, tmp_path):
+    """Start the helper the way main() does, from a config file that may be incomplete."""
+    servers = []
+
+    def start(drop=("helper_token", "code_repo_path"), **overrides):
+        raw = make_config(**{"repo_search_dirs": [str(tmp_path)], **overrides})
+        for key in drop:
+            raw.pop(key, None)
+        path = tmp_path / "config.local.json"
+        path.write_text(json.dumps(raw))
+        tool_root = tmp_path / "tool"
+        tool_root.mkdir(exist_ok=True)
+        setup = lh.Setup(path, tool_root=tool_root, log=lambda m: None)
+        cfg = setup.try_load()
+        helper = lh.Helper(cfg, log=lambda m: None) if cfg else None
+        try:
+            srv = lh.make_server(helper, port=HELPER_PORT, setup=setup)
+        except OSError as e:
+            pytest.skip(f"port {HELPER_PORT} is in use (is a real helper running?): {e}")
+        threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
+        servers.append(srv)
+        return srv, path
+
+    yield start
+    for srv in servers:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_first_run_setup_from_the_extension(setup_helper_on_47821, hub, robot_repo, browser, ext_id):
+    srv, path = setup_helper_on_47821(drop=("helper_token", "code_repo_path", "hub_ssid"))
+    hub.set(network="FTC-4321-RC")
+    seed(hub)
+    popup = browser.new_page()
+    # The first popup opens the setup page by itself.
+    with browser.expect_page() as new_page:
+        popup.goto(f"chrome-extension://{ext_id}/popup.html")
+    page = new_page.value
+    expect(popup.locator("#setupCard")).to_contain_text("Let's get you set up")
+    expect(popup.locator("#mainUi")).to_be_hidden()
+    page.wait_for_load_state()
+    assert page.url.endswith("/onboarding.html")
+
+    # The robot repo was found and picked; the Wi-Fi it's on looks like a robot's, so it
+    # fills Robot Wi-Fi; push is ticked because the repo has a GitHub-style remote.
+    first = page.locator("#repoList .repo").first
+    expect(first).to_contain_text("robot")
+    expect(first).to_contain_text("looks like robot code")
+    expect(first.locator("input")).to_be_checked()
+    expect(page.locator("#wifiNow")).to_contain_text("FTC-4321-RC")
+    expect(page.locator("#hubSsidInput")).to_have_value("FTC-4321-RC")
+    expect(page.locator("#checks")).to_contain_text("Git is installed")
+    expect(page.locator("#checks")).to_contain_text("adb is installed")
+    expect(page.locator("#pushCheck")).to_be_checked()
+    page.fill("#internetSsidInput", "SchoolWiFi")
+    page.uncheck("#pushCheck")
+    page.click("#finishBtn")
+    expect(page.locator("#doneCard")).to_be_visible()
+    expect(page.locator("#doneText")).to_contain_text(str(robot_repo.resolve()))
+
+    saved = json.loads(path.read_text())
+    assert saved["allowed_origins"] == [f"chrome-extension://{ext_id}"]
+    assert saved["hub_ssid"] == "FTC-4321-RC" and saved["internet_ssid"] == "SchoolWiFi"
+    assert srv.helper is not None
+
+    # The popup now has the token and settings, and backs up with no pasting.
+    popup.close()
+    popup = browser.new_page()
+    popup.goto(f"chrome-extension://{ext_id}/popup.html")
+    expect(popup.locator("#setupCard")).to_be_hidden()
+    expect(popup.locator("#tokenInput")).to_have_value(saved["helper_token"])
+    expect(popup.locator("#internetSsidInput")).to_have_value("SchoolWiFi")
+    expect(popup.locator("#pushCheck")).not_to_be_checked()
+    popup.fill("#noteInput", "First backup")
+    popup.click("#syncBtn")
+    expect(popup.locator("#resultMsg")).to_contain_text("Backed up", timeout=30000)
+
+    # Cleared browser data: the popup gets the token back from the helper by itself.
+    popup.evaluate("chrome.storage.local.remove('helperToken')")
+    popup.close()
+    popup = browser.new_page()
+    popup.goto(f"chrome-extension://{ext_id}/popup.html")
+    expect(popup.locator("#tokenInput")).to_have_value(saved["helper_token"])
+    expect(popup.locator("#setupCard")).to_be_hidden()
+
+
+def test_setup_page_change_repo_later(setup_helper_on_47821, robot_repo, browser, ext_id, tmp_path):
+    srv, path = setup_helper_on_47821()
+    page = browser.new_page()
+    page.goto(f"chrome-extension://{ext_id}/onboarding.html")
+    page.click("#finishBtn")
+    expect(page.locator("#doneCard")).to_be_visible()
+    second = tmp_path / "ftc-2025"
+    second.mkdir()
+    git(second, "init", "-q")
+    page.goto(f"chrome-extension://{ext_id}/onboarding.html")
+    expect(page.locator("#finishBtn")).to_have_text("Save")
+    page.check("input[name=repo][value='__path']")
+    page.fill("#repoPathInput", str(second))
+    page.click("#finishBtn")
+    expect(page.locator("#doneCard")).to_be_visible()
+    assert srv.helper.repo == second.resolve()
+    assert json.loads(path.read_text())["code_repo_path"] == second.as_posix()
+
+
+def test_setup_page_shows_a_bad_folder_error(setup_helper_on_47821, browser, ext_id, tmp_path):
+    setup_helper_on_47821()
+    page = browser.new_page()
+    page.goto(f"chrome-extension://{ext_id}/onboarding.html")
+    page.check("input[name=repo][value='__path']")
+    page.fill("#repoPathInput", str(tmp_path / "nope"))
+    page.click("#finishBtn")
+    expect(page.locator("#setupError")).to_contain_text("does not exist")
+    expect(page.locator("#doneCard")).to_be_hidden()
+
+
+def test_setup_page_waits_for_the_helper(browser, ext_id):
+    if _port_listening(HELPER_PORT):
+        pytest.skip(f"port {HELPER_PORT} is in use")
+    page = browser.new_page()
+    page.goto(f"chrome-extension://{ext_id}/onboarding.html")
+    expect(page.locator("#offlineCard")).to_be_visible()
+    expect(page.locator("#startCmd")).to_contain_text("scripts/local_helper.py")
+
+
+def test_another_extension_paired_shows_how_to_pair(setup_helper_on_47821, browser, ext_id):
+    setup_helper_on_47821(drop=(), allowed_origins=["chrome-extension://" + "p" * 32])
+    popup = browser.new_page()
+    popup.goto(f"chrome-extension://{ext_id}/popup.html")
+    expect(popup.locator("#setupCard")).to_contain_text("Pair this browser")
+    page = browser.new_page()
+    page.goto(f"chrome-extension://{ext_id}/onboarding.html")
+    expect(page.locator("#notPairedCard")).to_be_visible()
+    expect(page.locator("#pairCmd")).to_contain_text("--pair")

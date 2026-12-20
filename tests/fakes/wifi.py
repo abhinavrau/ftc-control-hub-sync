@@ -2,7 +2,9 @@
 
 Called as: wifi.py <tool name> <args...>. Logs the full argument list, then
 turns the fake Hub port on when the SSID matches the fake Hub's SSID and off
-for any other network. Set "wifi_fail": true in control.json to make it fail.
+for any other network. Set "wifi_fail": true in control.json to make it fail. Asking which network is
+joined now (nmcli -t -f active,ssid ..., netsh wlan show interfaces,
+networksetup -getairportnetwork) answers with control.json's "network".
 """
 import json
 import os
@@ -38,6 +40,22 @@ def main() -> int:
             break
         except (OSError, ValueError):
             time.sleep(0.01)
+    network = ctrl.get("network", "")
+    if tool == "nmcli" and args[:3] == ["-t", "-f", "active,ssid"]:
+        print("no:Neighbor5G")
+        if network:
+            print(f"yes:{network}")
+        return 0
+    if tool == "netsh" and args[:3] == ["wlan", "show", "interfaces"]:
+        print("    Name                   : Wi-Fi")
+        if network:
+            print(f"    SSID                   : {network}")
+            print(f"    BSSID                  : 00:11:22:33:44:55")
+        return 0
+    if tool == "networksetup" and args[:1] == ["-getairportnetwork"]:
+        print(f"Current Wi-Fi Network: {network}" if network
+              else "You are not associated with an AirPort network.")
+        return 0
     if ctrl.get("wifi_fail"):
         print(f"{tool}: could not connect to the network", file=sys.stderr)
         return 1

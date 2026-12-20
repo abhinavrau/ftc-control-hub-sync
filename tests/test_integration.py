@@ -1,6 +1,7 @@
 """Layer 2: real HTTP, real git, fake Hub (fake adb, fake port 8080, fake Wi-Fi tools)."""
 from __future__ import annotations
 
+import re
 import socket
 import subprocess
 import sys
@@ -59,13 +60,23 @@ def tracked(repo: Path) -> list[str]:
 
 # ---- startup and config -------------------------------------------------------
 
-def _run_main(tmp_path, cfg: dict) -> subprocess.CompletedProcess:
+def _start_main(tmp_path, cfg: dict) -> tuple[subprocess.Popen, str]:
+    """Run the helper's main() in a process; return it with its first log lines."""
     import json
     path = tmp_path / "cfg.json"
     path.write_text(json.dumps(cfg))
     script = Path(lh.__file__)
-    return subprocess.run([sys.executable, str(script), "--config", str(path)],
-                          capture_output=True, text=True, timeout=30)
+    proc = subprocess.Popen([sys.executable, str(script), "--config", str(path)],
+                            stderr=subprocess.PIPE, text=True)
+    lines = []
+    for _ in range(6):
+        line = proc.stderr.readline()
+        if not line:
+            break
+        lines.append(line)
+        if "Not set up yet" in line or "Robot repo" in line:
+            break
+    return proc, "".join(lines)
 
 
 @pytest.mark.parametrize("token,needle", [
@@ -74,15 +85,21 @@ def _run_main(tmp_path, cfg: dict) -> subprocess.CompletedProcess:
     ("REPLACE_ME_with_32+_random_characters", "placeholder"),
     ("short", "at least 24"),
 ])
-def test_refuses_to_start_without_good_token(tmp_path, make_config, token, needle):
-    cfg = make_config()
+def test_bad_token_starts_in_setup_mode(tmp_path, make_config, token, needle):
+    cfg = make_config(helper_port=0)
     if token is None:
         del cfg["helper_token"]
     else:
         cfg["helper_token"] = token
-    proc = _run_main(tmp_path, cfg)
-    assert proc.returncode != 0
-    assert needle in proc.stderr
+    with pytest.raises(lh.ConfigError, match=re.escape(needle)):
+        lh.build_config(cfg)
+    proc, out = _start_main(tmp_path, cfg)
+    try:
+        assert proc.poll() is None, out  # still running, waiting for the extension
+        assert "Not set up yet" in out and needle in out
+    finally:
+        proc.kill()
+        proc.wait(timeout=10)
 
 
 def test_refuses_bad_repo_paths(tmp_path, make_config):

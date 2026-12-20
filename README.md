@@ -381,45 +381,19 @@ git config --global user.email "you@example.com"
 
 </details>
 
-### Step 3: Make your config file
+### Step 3: Start the helper
 
-In the `ftc-control-hub-sync` folder, copy the example config:
-
-```bash
-cp config.local.example.json config.local.json      # macOS / Fedora
-copy config.local.example.json config.local.json    # Windows
-```
-
-Make a secret **token**. This is a password the extension and the helper share,
-so random websites can't talk to your helper:
+In the `ftc-control-hub-sync` folder, run:
 
 ```bash
-python3 -c "import secrets; print(secrets.token_hex(16))"
+python3 scripts/local_helper.py      # macOS / Fedora
+py scripts/local_helper.py           # Windows
 ```
 
-Open `config.local.json` in any text editor and fill in two things:
+Leave this window open while you work. There's no config file to write: the
+first time, the helper says **Not set up yet** and waits for the extension.
 
-```json
-{
-    "helper_token": "paste-the-token-you-just-made",
-    "code_repo_path": "C:/Users/you/robotics/team-12345-robot-code"
-}
-```
-
-`code_repo_path` is the folder of your **robot code** repo from Step 2. On a
-Mac or Linux, `~/robotics/team-12345-robot-code` works too. Forward slashes
-work on Windows. Keep the other lines as they are for now.
-
-### Step 4: Start the helper
-
-```bash
-python3 scripts/local_helper.py
-```
-
-Leave this window open while you work. If something's wrong with the config,
-the helper tells you what and stops.
-
-### Step 5: Add the browser extension
+### Step 4: Add the browser extension
 
 <details open>
 <summary><b>Chrome or Edge</b></summary>
@@ -443,12 +417,27 @@ Mozilla, which hasn't been done yet.
 
 </details>
 
-### Step 6: Paste the token
+### Step 5: Finish setup in the browser
 
-Join the Hub's Wi-Fi and open the Hub's page (`http://192.168.43.1:8080`).
-Click the extension's icon. The first time, **More options** is already open:
-paste the **same token** from Step 3 into **Helper token**. The light at the
-top turns green and says **Connected to robot**.
+Click Salsanator's icon. The first time, a **Set up Salsanator** page opens
+and asks three things:
+
+1. **Where is your team's robot code?** Pick the robot code repo from Step 2
+   (the helper lists the Git repos it finds on this laptop, robot-looking ones
+   first), type another folder, or paste the repo's GitHub link to download it.
+   It also checks that Git and adb are installed and that Git knows your name.
+2. **Which Wi-Fi networks do you use?** If you're on the robot's Wi-Fi right
+   now, it's filled in for you.
+3. **Send backups to GitHub?**
+
+<p align="center">
+  <img src="docs/images/setup-page.png" alt="The Set up Salsanator page: the team's robot code repo found and picked, the robot Wi-Fi filled in from the network the laptop is on, and Send backups to GitHub ticked" width="480">
+</p>
+
+Click **Finish setup**. The helper saves `config.local.json` and makes the
+secret token itself, and the extension keeps it, so there's nothing to copy or
+paste. To change the robot code folder later, open **More options** and click
+**Change robot code folder or redo setup**.
 
 🎉 You're set up. Now [back up in 4 steps](#-back-up-in-4-steps).
 
@@ -478,7 +467,8 @@ Two folded sections hold the settings you rarely need. Click one to open it. The
 
 | Setting | What it does |
 | --- | --- |
-| **Helper token** | The password the popup uses to talk to the helper. Paste the `helper_token` value from `config.local.json` once ([Step 6](#step-6-paste-the-token)). **Show** lets you check it. |
+| **Change robot code folder or redo setup** | Opens the setup page again ([Step 5](#step-5-finish-setup-in-the-browser)). |
+| **Helper token** | The password the popup uses to talk to the helper. Setup fills it in; you only type it if you wrote `config.local.json` by hand. **Show** lets you check it. |
 | **Push to GitHub after each backup** | Also sends every backup to your team's GitHub, so the heat level can reach Ghost Pepper ([how](#-back-up-to-github-and-work-as-a-team)). |
 | **Switch Wi-Fi automatically** | Lets the helper join the Hub's Wi-Fi to back up and the internet Wi-Fi to push, then switch back. Fill in **Robot Wi-Fi** (the Hub's network, like `FTC-12345-RC`) and **Internet Wi-Fi** (your school or home network) ([more](#optional-let-the-helper-switch-wi-fi-for-you)). |
 | **Helper / Hub badges** | Whether the helper is running on this laptop and whether it can reach the Hub. |
@@ -489,9 +479,10 @@ Two folded sections hold the settings you rarely need. Click one to open it. The
 
 | You see | Try this |
 | --- | --- |
-| **Helper not running** | The helper window isn't running. Start it: `python3 scripts/local_helper.py` (Setup Step 4). |
-| **One-time setup: paste your team's helper token** | Paste the token under **More options** (Setup Step 6). |
-| **Token mismatch** | The token under **More options** doesn't match `helper_token` in `config.local.json`. Copy it again. |
+| **Helper not running** | The helper window isn't running. Start it: `python3 scripts/local_helper.py` (Setup Step 3). |
+| **Let's get you set up** | Click **Start setup** and answer the three questions (Setup Step 5). |
+| **Pair this browser** | The helper was set up with a different copy of the extension (another browser, or the `extension` folder moved). Stop the helper, start it again with `python3 scripts/local_helper.py --pair`, then click **Start setup**. |
+| **Wrong helper token** | The token under **More options** doesn't match `helper_token` in `config.local.json`. Click **Change robot code folder or redo setup**, or copy it again. |
 | **Robot not connected** | Join the Hub's Wi-Fi, and make sure the Hub is powered on. |
 | **reports it as not ready** or **device offline** | The laptop's link to the Hub went stale (the Wi-Fi dropped or the Hub restarted). Turn the Hub off and on, rejoin its Wi-Fi, and sync again. |
 | **Already backed up. Nothing changed since last time.** | Nothing changed since your last backup, so there's nothing new to save. That's fine. |

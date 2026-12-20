@@ -16,7 +16,8 @@ expect = pytest.importorskip("playwright.sync_api").expect  # like test_extensio
 
 from conftest import TEAMCODE, git  # noqa: E402
 from test_extension import (  # noqa: E402,F401  (fixtures)
-    FAKE_EDITOR, OPMODE, browser, ext_id, helper_on_47821, open_popup, playwright_instance, set_token)
+    FAKE_EDITOR, OPMODE, browser, ext_id, helper_on_47821, open_popup, playwright_instance, set_token,
+    setup_helper_on_47821)
 
 pytestmark = pytest.mark.skipif(not os.environ.get("FTC_SCREENSHOTS"),
                                 reason="set FTC_SCREENSHOTS=1 to retake docs/images/")
@@ -101,3 +102,30 @@ def test_retake_popup_pictures(helper_on_47821, hub, browser, open_popup, robot_
     page.set_viewport_size({"width": 340, "height": 1400})
     shoot_part(page, "#settingsDrawer", "popup-more-options.png")
     hub_page.close()
+
+
+def test_retake_setup_page_picture(setup_helper_on_47821, hub, browser, ext_id, tmp_path,  # noqa: F811
+                                   monkeypatch):
+    gitconfig = tmp_path / "gitconfig"
+    gitconfig.write_text("[user]\n\tname = Maya Lee\n")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(gitconfig))  # whose name setup shows
+    home = tmp_path / "robotics"
+    for name, remote in (("team-12345-robot-code", "https://github.com/team-12345/team-12345-robot-code.git"),
+                         ("science-fair", "")):
+        repo = home / name
+        repo.mkdir(parents=True)
+        git(repo, "init", "-q")
+        if remote:
+            git(repo, "remote", "add", "origin", remote)
+    setup_helper_on_47821(drop=("helper_token", "code_repo_path", "hub_ssid"),
+                          repo_search_dirs=[str(home)])
+    hub.set(network="FTC-12345-RC")
+    page = browser.new_page()
+    page.set_viewport_size({"width": 640, "height": 900})
+    page.goto(f"chrome-extension://{ext_id}/onboarding.html")
+    expect(page.locator("#setupForm")).to_be_visible()
+    # Show the folders the way a student's laptop would, not pytest's temp folder.
+    page.evaluate("""prefix => { for (const n of document.querySelectorAll('.repo-where'))
+        n.textContent = n.textContent.replace(prefix, '~/robotics'); }""", str(home))
+    page.fill("#internetSsidInput", "SchoolWiFi")
+    shoot(page, "setup-page.png")

@@ -11,11 +11,14 @@
     <span id="connStatus" class="conn conn-bad"><span class="dot"></span><span id="connText">Checking...</span></span>
   </header>
 
-  <div id="tokenWarning" class="setup" hidden>
-    <strong>One-time setup:</strong> paste your team's helper token under
-    <em>More options</em> below.
-  </div>
+  <!-- Not set up yet (or this browser isn't paired): one button to the setup page. -->
+  <section id="setupCard" class="setup-card" hidden>
+    <div class="quip" id="setupTitle">Let's get you set up.</div>
+    <div id="setupText">About a minute: pick your robot code folder and Wi-Fi. No copying or pasting.</div>
+    <button id="startSetupBtn" type="button" class="primary big">Start setup</button>
+  </section>
 
+  <div id="mainUi">
   <div class="tabs" role="tablist" aria-label="What do you want to do?">
     <button type="button" role="tab" id="tabBackup" class="tab" aria-selected="true" aria-controls="backupPanel">Back up</button>
     <button type="button" role="tab" id="tabRestore" class="tab" aria-selected="false" aria-controls="restorePanel" tabindex="-1">Get old code back</button>
@@ -105,15 +108,18 @@
     </details>
   </section>
 
+  </div>
+
   <!-- Power users: token, GitHub push, Wi-Fi switching, connection details, full log. -->
   <details id="settingsDrawer">
     <summary>More options</summary>
     <div class="drawer-body">
       <div class="autosave-note">Changes here save by themselves as you type or tick. There's no Save button.</div>
+      <button id="changeSetupBtn" type="button" class="link setup-link">Change robot code folder or redo setup</button>
       <label for="tokenInput" class="field-label">Helper token</label>
       <div class="row">
         <input type="password" id="tokenInput" autocomplete="off" spellcheck="false"
-               placeholder="Same value as helper_token in config.local.json">
+               placeholder="Filled in by setup">
         <button id="tokenShowBtn" type="button" class="small" aria-pressed="false">Show</button>
       </div>
       <label class="check"><input type="checkbox" id="pushCheck"> Push to GitHub after each backup</label>
