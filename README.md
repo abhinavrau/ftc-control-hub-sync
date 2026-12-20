@@ -1,11 +1,8 @@
 <p align="center">
-  <img src="extension/icons/logo.svg" alt="The Salsanator: a smiling taco, half tortilla and half chrome robot with a red eye, inside two sync arrows" width="150">
+  <img src="docs/diagrams/banner.svg" alt="Salsanator: I'll be back(ed up) The logo is a taco, half tortilla and half chrome robot, wearing dark sunglasses with its red eye glowing through." width="720">
 </p>
 
-<h1 align="center">Salsanator</h1>
-
-<p align="center"><b><i>I'll be back(ed up).</i></b><br>
-FTC Control Hub Sync &amp; Backup, made by the Taco Terminators</p>
+<p align="center">FTC Control Hub Sync &amp; Backup, made by the Taco Terminators</p>
 
 **Never lose working robot code again.** Back up your Blocks and OnBot Java
 programs from the Control Hub in one click, and get any old version back
@@ -40,7 +37,12 @@ program is never touched.
 Tick one box and every backup also goes to your team's GitHub, so the whole
 team has it ([how](#-back-up-to-github-and-work-as-a-team)).
 
-## 📺 Full videos
+### 🚀 How it works ###
+<p align="center">
+  <img src="docs/diagrams/where-code-lives.svg" alt="Where your robot code lives. Back Up copies your code from the Control Hub to your laptop over the robot's Wi-Fi (heat level Hot). Push copies it to your team's GitHub over internet Wi-Fi (Ghost Pepper). Get old code back puts it on the Hub as a copy with a new name." width="100%">
+</p>
+
+## 📺 Walkthroughs 
 
 **▶️ How to use it** · 4 min · for students
 
@@ -251,12 +253,9 @@ If you tick **Switch Wi-Fi automatically** under More options and fill in both
 Wi-Fi names, the helper hops to internet Wi-Fi to push (or to get teammates'
 backups), then comes back:
 
-```mermaid
-flowchart LR
-    A["📶 Hub Wi-Fi<br/>copy code off the Hub"] --> B["💾 Save a backup<br/>(no network needed)"]
-    B --> C["🌐 Internet Wi-Fi<br/>push to GitHub"]
-    C --> D["📶 Back to Hub Wi-Fi"]
-```
+<p align="center">
+  <img src="docs/diagrams/wifi-switch.svg" alt="Switch Wi-Fi automatically, in 4 steps: 1 on robot Wi-Fi, copy code off the Hub. 2 Save the backup, no network needed. 3 On internet Wi-Fi, push to GitHub. 4 Back to robot Wi-Fi, ready for the next backup." width="100%">
+</p>
 
 Join both networks once by hand first, so the laptop remembers their
 passwords. Wi-Fi switching is off by default.
@@ -593,21 +592,9 @@ going on under the hood.
 
 There are three pieces. Two of them run on your laptop.
 
-```mermaid
-flowchart LR
-    subgraph laptop["💻 Your laptop"]
-        ext["🧩 Browser extension<br/>(the popup you click)"]
-        helper["🐍 Helper<br/>local_helper.py"]
-        repo[("📁 Robot code repo<br/>(Git)")]
-    end
-    hub["🤖 Control Hub<br/>Blocks + OnBot Java"]
-    gh["☁️ GitHub"]
-
-    ext -- "Sync / Restore" --> helper
-    helper -- "adb over the Hub's Wi-Fi" --> hub
-    helper -- "git commit" --> repo
-    repo -. "git push (optional)" .-> gh
-```
+<p align="center">
+  <img src="docs/diagrams/parts.svg" alt="The parts of Salsanator. On your laptop, the browser extension (the popup you click) asks the helper to back up or restore. The helper copies files to and from the Control Hub with adb over the robot's Wi-Fi, saves each backup as a Git commit in the robot code repo, and pushes to team GitHub if that's ticked. The helper only listens to your own laptop and never saves over a program on the Hub." width="100%">
+</p>
 
 * **The browser extension** is the button panel. It only talks to the helper on
   your own laptop.
@@ -617,35 +604,14 @@ flowchart LR
 * **The robot code repo** is your team's Git repository for robot code. It's a
   different repo from this one, so your robot's history stays clean.
 
+### What happens when you click Back Up
+
+<p align="center">
+  <img src="docs/diagrams/backup-steps.svg" alt="What happens when you click Back Up, in 4 steps. 1: You write what you changed, pick how well it works and click Back Up. 2: The helper copies your open Blocks program and all your Java off the Hub with adb. 3: Git saves it as one commit with your note; if any copy failed, nothing is saved. 4: A green box says Backed up. If Push to GitHub is ticked, the helper gets teammates' changes, then pushes." width="100%">
+</p>
+
 <details>
-<summary><b>What happens when you click Back Up, step by step</b></summary>
-
-```mermaid
-sequenceDiagram
-    actor You
-    participant Ext as 🧩 Extension
-    participant Helper as 🐍 Helper
-    participant Hub as 🤖 Control Hub
-    participant Repo as 📁 Robot repo
-    participant GH as ☁️ GitHub
-
-    You->>Ext: Say what you changed, pick how well it works, click Back Up
-    Ext->>Hub: Which Blocks program is open? Is it saved?
-    Ext->>Helper: Sync request for that program
-    Helper->>Hub: Is the Hub there?
-    Helper->>Hub: adb pull blocks/ and java/src/
-    Hub-->>Helper: Your programs
-    Helper->>Repo: Commit the open Blocks program + all Java<br/>as "LogGamepad: note - status"
-    opt Push to GitHub is ticked
-        Helper->>GH: Get latest changes (git fetch + rebase)
-        Helper->>GH: git push
-    end
-    Helper-->>Ext: Done
-    Ext-->>You: ✅ Backed up at 7:43 PM
-```
-
-If copying from the Hub fails partway, **nothing is committed**, so a
-half-copied mess never ends up in your history.
+<summary><b>Why two files per Blocks program?</b></summary>
 
 Each Blocks program is two files: `LogGamepad.blk` (your blocks) and
 `LogGamepad.js` (made by the editor when you save; it's what the robot runs).
@@ -653,21 +619,11 @@ Both are backed up and restored together.
 
 </details>
 
-<details>
-<summary><b>What happens when you Restore, step by step</b></summary>
+### What happens when you restore
 
-```mermaid
-flowchart TD
-    A["Click the 'Get old code back' tab"] --> B["Pick a backup by date<br/>(last 15 backups)"]
-    B --> C["Tick the programs you want back<br/>(the open one is ticked for you)"]
-    C --> D["Click 'Restore as a copy'<br/>new name starts with the backup's date, like Dec16_743pm"]
-    D --> E{"Any of those names<br/>already on the Hub?"}
-    E -- "Yes" --> F["❌ Stop. Nothing is copied.<br/>Change the prefix under Advanced."]
-    E -- "No" --> G["✅ Copy files to the Hub<br/>with the new names"]
-    G --> H["Java class names and OpMode names<br/>get the prefix too, so it still builds"]
-```
-
-</details>
+<p align="center">
+  <img src="docs/diagrams/restore-steps.svg" alt="Getting old code back in 3 steps. 1: Pick a backup by date, who made it and its note (the last 15 are listed). 2: Tick the programs you want; the open one is already ticked. 3: Click Restore as a copy and confirm. If a program with the new name is already on the Hub, it stops and nothing is copied. Otherwise the copy lands on the Hub with the backup's date in front, like Dec16_743pm_AutoBlue, and Java class and OpMode names get the date too so it still builds." width="100%">
+</p>
 
 ### Restoring a Java file
 
