@@ -46,14 +46,23 @@ team has it ([how](#-back-up-to-github-and-work-as-a-team)).
 
 **▶️ How to use it** · 4 min · for students
 
-https://github.com/user-attachments/assets/fb6d5633-a56c-4d15-9b04-af0b7651c244
+
+
+https://github.com/user-attachments/assets/9383652f-9586-402b-b7a0-956fe082e81c
+
+
 
 0:14 Your first backup · 0:58 Change something (and forget to save) ·
 1:43 Get an old version back · 2:28 OnBot Java · 2:53 Tips for power users
 
 **▶️ Set it up** · 3 min · once per laptop and student (shown on a Mac)
 
-https://github.com/user-attachments/assets/952b8cfc-c8de-4bbe-8203-848c4d007f91
+
+
+
+https://github.com/user-attachments/assets/165147c1-c050-41ee-b0e5-f21ec77c5973
+
+
 
 0:06 Get this tool · 0:16 Run the setup · 1:12 Add the extension and answer its
 setup page
@@ -275,7 +284,7 @@ from GitHub** first reminds you that the laptop needs internet.
 
 One command does almost all of it. It checks for the tools it needs and asks
 before installing anything. Watch it on a Mac in the
-[setup video](https://github.com/user-attachments/assets/952b8cfc-c8de-4bbe-8203-848c4d007f91) (3 minutes).
+[setup video](https://github.com/user-attachments/assets/165147c1-c050-41ee-b0e5-f21ec77c5973) (3 minutes).
 
 * **A mentor, once:** make the team's robot code repo and invite everyone
   ([steps 1 and 2 here](#turn-it-on-in-5-steps)). Then give each student their
