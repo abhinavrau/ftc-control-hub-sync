@@ -3,7 +3,7 @@
 Playwright cannot drive extension popups in Firefox, so this pass is by hand.
 Run it after any change to `extension/` and before a competition.
 
-Setup: Firefox 140 or newer, the helper running (`python3 scripts/local_helper.py`)
+Setup: Firefox 140 or newer, the helper running (`bash start-helper.sh`, or double-click `start-helper.command` / `start-helper.cmd`)
 against a throwaway robot repo, and a Hub (or the laptop on the Hub's Wi-Fi).
 
 1. `about:debugging#/runtime/this-firefox` > **Load Temporary Add-on** >

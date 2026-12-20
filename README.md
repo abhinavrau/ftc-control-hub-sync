@@ -107,8 +107,8 @@ teammates' backups, so it works on the Hub's Wi-Fi with no internet.
 
 > **Is the helper running?** The popup needs the helper window open on the
 > laptop. If the popup says **Helper not running**, open a terminal in the
-> `ftc-control-hub-sync` folder and run `python3 scripts/local_helper.py`
-> (`py scripts/local_helper.py` on Windows).
+> `ftc-control-hub-sync` folder and double-click **start-helper.cmd** (Windows)
+> or **start-helper.command** (macOS), or run `bash start-helper.sh` (Fedora).
 
 ### Pick an honest test status
 
@@ -207,17 +207,10 @@ A mentor does steps 1 and 2 once. Each student does 3 to 5, once.
    accept the invite. GitHub accounts are for ages 13 and up; a younger
    student backs up while a mentor is signed in, and those backups show the
    mentor's name.
-4. **Sign in as yourself.** Log in to the laptop with **your own** laptop
-   account, then in a terminal in the `ftc-control-hub-sync` folder:
-
-   ```bash
-   gh auth login                          # GitHub.com, HTTPS, "Yes" to Git, log in with a browser
-   python3 scripts/use_my_github_name.py  # labels your backups with your GitHub name
-   ```
-
-   The helper pushes in the background and can't type a password, so the
-   laptop has to remember you. The second command copies the name on your
-   GitHub profile into Git, so every backup you make says **by** you.
+4. **Run the setup as yourself.** Log in to the laptop with **your own**
+   laptop account and run the [one-time setup](#-one-time-setup). It signs you
+   in to GitHub, so the helper can push without asking for a password, and
+   labels every backup you make with your GitHub name.
 5. **Tick the box.** In the popup, open **More options** and tick **Push to
    GitHub after each backup**.
 
@@ -272,17 +265,109 @@ passwords. Wi-Fi switching is off by default.
 
 ## 🛠 One-time setup
 
-* **A mentor does Step 1 once per laptop** (about 10 minutes).
-* **Each student does Steps 2 to 6 once**, logged in to the laptop with their
-  own laptop account (about 10 minutes). That way every backup is labeled with
-  the right person's name, and everyone's GitHub sign-in stays their own.
+One command does almost all of it. It checks for the tools it needs and asks
+before installing anything.
 
-The [setup video](https://github.com/user-attachments/assets/952b8cfc-c8de-4bbe-8203-848c4d007f91) shows every step on a Mac. Its last step looks like
-this:
+* **A mentor, once:** make the team's robot code repo and invite everyone
+  ([steps 1 and 2 here](#turn-it-on-in-5-steps)). Then give each student their
+  own account on each laptop: **Settings → Accounts → Other users** on Windows,
+  **System Settings → Users & Groups** on macOS, or **Settings → Users** on
+  Fedora.
+* **Each student, once per laptop:** log in to the laptop **as yourself** and
+  do the 3 steps below (about 10 minutes, mostly waiting). Your backups get
+  your name, and your GitHub sign-in stays yours.
+
+> **Chromebook?** Not supported yet. It's on the list for later.
+
+### Step 1: Get this tool
+
+Make a `robotics` folder in your home folder and put this tool in it.
+
+* **Already have Git?** In a terminal:
+
+  ```bash
+  mkdir robotics
+  cd robotics
+  git clone https://github.com/abhinavrau/ftc-control-hub-sync.git
+  ```
+
+* **No Git yet?** On this repo's GitHub page, click the green **Code** button,
+  then **Download ZIP**, and unzip it. Setup installs Git and then makes a
+  proper copy in `robotics/ftc-control-hub-sync` for you, because the
+  extension loads from there and updates with `git pull`.
+
+### Step 2: Run the setup
+
+| Laptop | Do this |
+| --- | --- |
+| 🪟 Windows | Double-click **`setup-windows.cmd`** in the tool's folder. If Windows says it protected your PC, click **More info**, then **Run anyway**. |
+| 🍎 macOS | Open **Terminal** in the tool's folder and run `bash setup.sh` |
+| 🎩 Fedora | Open a terminal in the tool's folder and run `bash setup.sh` |
+
+Answer its questions. It goes like this:
+
+1. **Checks for Python 3.10+, Git, adb and GitHub's `gh` tool.** If any are
+   missing, it lists them and the exact install command, and asks first. It
+   installs with winget on Windows, Homebrew on macOS (it asks before
+   installing Homebrew too), and dnf on Fedora. Your computer may ask for an
+   admin password.
+2. **Signs you in to GitHub.** Your browser opens; log in there. It then
+   labels your backups with the name on your GitHub profile (and GitHub's
+   private no-reply email, so your real email stays out of the history).
+3. **Asks which repo holds your team's robot code**, from a list of the repos
+   you can reach, and downloads it next to this tool. Pick **local** if your
+   team doesn't use GitHub.
+4. **Writes `config.local.json`** with a new secret token. Nobody has to edit it.
+5. **Asks to start the helper now and every time you log in**, so you never
+   see **Helper not running**. Say no if you'd rather start it yourself.
+6. **Copies the token** and shows the folder for the extension.
+
+Run it again any time. It keeps what's already set up and fixes what isn't.
+
+### Step 3: Add the browser extension
+
+The last part has to be done by hand, because browsers don't let a script add
+an extension.
+
+<details open>
+<summary><b>Chrome or Edge</b></summary>
+
+1. Go to `chrome://extensions` (or `edge://extensions`).
+2. Turn on **Developer mode** (top right).
+3. Click **Load unpacked** and pick the `extension` folder inside
+   `robotics/ftc-control-hub-sync` (setup printed the full path).
+4. Click the puzzle-piece icon and **pin** FTC Control Hub Sync.
+
+</details>
+
+<details>
+<summary><b>Firefox (140 or newer)</b></summary>
+
+1. Go to `about:debugging#/runtime/this-firefox`.
+2. Click **Load Temporary Add-on** and pick `extension/manifest.json`.
+
+⚠️ Firefox removes temporary add-ons when it restarts, so you'll need to load
+it again each time. A permanent install needs the extension to be signed by
+Mozilla, which hasn't been done yet.
+
+</details>
+
+Then join the Hub's Wi-Fi, open the Hub's page (`http://192.168.43.1:8080`),
+and click the extension's icon. **More options** is already open: paste the
+token (setup copied it for you) into **Helper token**. The light at the top
+turns green and says **Connected to robot**.
+
+🎉 You're set up. Now [back up in 4 steps](#-back-up-in-4-steps).
+
+<details>
+<summary><b>Set it up by hand instead</b></summary>
+
+The [setup video](https://github.com/user-attachments/assets/952b8cfc-c8de-4bbe-8203-848c4d007f91)
+shows these steps on a Mac. Its last step looks like this:
 
 <img src="docs/videos/preview-setup.gif" alt="Clip from the setup video: clicking the extension's icon on the Hub's page, pasting the token, the light turning green with Connected to robot, and ticking Push to GitHub" width="100%">
 
-### Step 1: Install Python, Git and adb
+#### 1. Install Python, Git, adb and gh (mentor, once per laptop)
 
 You need **Python 3.10 or newer**, **Git**, and **adb** (Android Platform
 Tools, which talks to the Hub). Pick your laptop:
@@ -335,13 +420,7 @@ adb version
 gh --version
 ```
 
-Last, give each student their own account on the laptop: **Settings →
-Accounts → Other users** on Windows, **System Settings → Users & Groups** on
-macOS, or **Settings → Users** on Fedora.
-
-> **Chromebook?** Not supported yet. It's on the list for later.
-
-### Step 2: Sign in and get the code
+#### 2. Sign in and get the code
 
 From here on, log in to the laptop **as yourself**. You need a GitHub account
 and an invite to your team's robot code repo (see
@@ -382,7 +461,7 @@ git config --global user.email "you@example.com"
 
 </details>
 
-### Step 3: Make your config file
+#### 3. Make your config file
 
 In the `ftc-control-hub-sync` folder, copy the example config:
 
@@ -407,20 +486,20 @@ Open `config.local.json` in any text editor and fill in two things:
 }
 ```
 
-`code_repo_path` is the folder of your **robot code** repo from Step 2. On a
+`code_repo_path` is the folder of your **robot code** repo from part 2. On a
 Mac or Linux, `~/robotics/team-12345-robot-code` works too. Forward slashes
 work on Windows. Keep the other lines as they are for now.
 
-### Step 4: Start the helper
+#### 4. Start the helper
 
-```bash
-python3 scripts/local_helper.py
-```
+In the `ftc-control-hub-sync` folder, double-click **start-helper.cmd**
+(Windows) or **start-helper.command** (macOS). On Fedora, run
+`bash start-helper.sh` in a terminal.
 
-Leave this window open while you work. If something's wrong with the config,
+Leave its window open while you work. If something's wrong with the config,
 the helper tells you what and stops.
 
-### Step 5: Add the browser extension
+#### 5. Add the browser extension
 
 <details open>
 <summary><b>Chrome or Edge</b></summary>
@@ -444,14 +523,14 @@ Mozilla, which hasn't been done yet.
 
 </details>
 
-### Step 6: Paste the token
+#### 6. Paste the token
 
 Join the Hub's Wi-Fi and open the Hub's page (`http://192.168.43.1:8080`).
 Click the extension's icon. The first time, **More options** is already open:
-paste the **same token** from Step 3 into **Helper token**. The light at the
+paste the **same token** from part 3 into **Helper token**. The light at the
 top turns green and says **Connected to robot**.
 
-🎉 You're set up. Now [back up in 4 steps](#-back-up-in-4-steps).
+</details>
 
 ---
 
@@ -490,17 +569,17 @@ Two folded sections hold the settings you rarely need. Click one to open it. The
 
 | You see | Try this |
 | --- | --- |
-| **Helper not running** | The helper window isn't running. Start it: `python3 scripts/local_helper.py` (Setup Step 4). |
-| **One-time setup: paste your team's helper token** | Paste the token under **More options** (Setup Step 6). |
+| **Helper not running** | Run the [setup](#step-2-run-the-setup) again and say yes to starting the helper at login, or start it yourself: double-click **start-helper.cmd** (Windows) or **start-helper.command** (macOS) in the tool's folder, or run `bash start-helper.sh` (Fedora). |
+| **One-time setup: paste your team's helper token** | Paste the token under **More options** ([Setup Step 3](#step-3-add-the-browser-extension)). To see it again, run the setup again: it copies it. |
 | **Token mismatch** | The token under **More options** doesn't match `helper_token` in `config.local.json`. Copy it again. |
 | **Robot not connected** | Join the Hub's Wi-Fi, and make sure the Hub is powered on. |
 | **reports it as not ready** or **device offline** | The laptop's link to the Hub went stale (the Wi-Fi dropped or the Hub restarted). Turn the Hub off and on, rejoin its Wi-Fi, and sync again. |
 | **Already backed up. Nothing changed since last time.** | Nothing changed since your last backup, so there's nothing new to save. That's fine. |
-| **Please tell me who you are** | Git doesn't know who you are yet. Run `python3 scripts/use_my_github_name.py` (Setup Step 2). |
-| The backup list says **by** the wrong person | Backups are labeled with whoever is logged in to the laptop. Log in as yourself, and run `python3 scripts/use_my_github_name.py` once (Setup Step 2). |
+| **Please tell me who you are** | Git doesn't know who you are yet. Run the [setup](#step-2-run-the-setup) again. |
+| The backup list says **by** the wrong person | Backups are labeled with whoever is logged in to the laptop. Log in as yourself and run the [setup](#step-2-run-the-setup) once. |
 | **Push to GitHub failed** | Your code is still saved on the laptop. Usually you're on the Hub's Wi-Fi, which has no internet. Get on internet Wi-Fi and run `git push` in the robot code folder. |
 | Push failed: **a teammate pushed a backup that changes the same lines** | Two laptops changed the same code. Your backup is safe on the laptop. A mentor runs `git pull --rebase` in the robot code folder, fixes the conflict, then `git push` ([how](docs/github.md#when-a-push-fails)). |
-| Push failed with **Authentication failed** or **could not read Username** | This laptop isn't signed in to GitHub. Run `gh auth login` once. |
+| Push failed with **Authentication failed** or **could not read Username** | This laptop account isn't signed in to GitHub. Run the [setup](#step-2-run-the-setup) again, or `gh auth login`. |
 | **Couldn't get teammates' backups: No internet** | The laptop is on the Hub's Wi-Fi. Join internet Wi-Fi and click **Get teammates' backups** again, or tick **Switch Wi-Fi automatically** under More options. |
 | **Couldn't get teammates' backups** and **changes the same lines** | Your own unpushed backup and a teammate's changed the same code. Nothing changed on the laptop. Ask a mentor ([how](docs/github.md#when-a-push-fails)). |
 | **Names already exist on the Hub** | A restore with that prefix was already done. Change the prefix under **Advanced**. |
@@ -510,8 +589,13 @@ Two folded sections hold the settings you rarely need. Click one to open it. The
 | **Busy** | Another sync or restore is still running. Wait for it to finish. |
 | The popup closed during a sync | That's normal when you click the Hub page. Reopen the popup and it shows the result. |
 
-Still stuck? The helper's terminal window prints the real `adb` or `git`
-error. Show it to a mentor.
+Still stuck? The helper prints the real `adb` or `git` error. Show it to a
+mentor. If you started it with a start-helper script, it's in that window.
+If setup starts the helper at login, look here:
+
+* **Windows:** the helper's own window, titled *FTC Control Hub Sync helper*.
+* **macOS:** the file `~/Library/Logs/ftc-control-hub-sync.log`.
+* **Fedora:** run `journalctl --user -u ftc-control-hub-sync -f` in a terminal.
 
 ---
 
@@ -649,7 +733,13 @@ Driver Station as **Dec16_743pm Auto Blue**.
 
 ```
 ftc-control-hub-sync/
+├── setup-windows.cmd       one-command setup for Windows (runs scripts/setup_windows.ps1)
+├── setup.sh                one-command setup for macOS and Fedora
+├── start-helper.cmd        start the helper on Windows (double-click)
+├── start-helper.command    start the helper on macOS (double-click)
+├── start-helper.sh         start the helper on Fedora (bash start-helper.sh)
 ├── scripts/
+│   ├── setup.py            the setup steps after the tools are installed
 │   ├── local_helper.py     the helper (Python 3.10+, standard library only)
 │   ├── use_my_github_name.py  labels a student's backups with their GitHub name
 │   ├── hub_smoke.py        real-Hub test session

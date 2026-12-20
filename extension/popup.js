@@ -585,7 +585,7 @@ function updateControls() {
 
   el.syncBtn.disabled = !noteOk || opBusy || !tokenSet || !online;
   let hint = "";
-  if (state.helperOnline === false) hint = "Start the helper on this laptop: python3 scripts/local_helper.py";
+  if (state.helperOnline === false) hint = "Start the helper on this laptop: double-click start-helper in the tool's folder.";
   else if (!tokenSet) hint = "Paste the helper token under More options first.";
   else if (state.running === "sync" || state.recovering?.kind === "sync") hint = "Backing up...";
   else if (opBusy) hint = "Waiting for the helper to finish.";
