@@ -328,7 +328,8 @@ function showSyncResult(d) {
     ? `${d.blocksPrograms.join(", ")} + all Java` : "All Java";
   let text;
   let kind = "ok";
-  const quip = d.committed ? "I'll be back(ed up)." : "Nothing new detected.";
+  // "I'll be back(ed up)." is the README's tagline; a plain success needs no headline.
+  const quip = d.committed ? "" : "Nothing new detected.";
   if (d.committed) {
     log(`Sync complete at ${clockTime()}: ${d.commitMessage} (${files} backed up).`);
     text = `Backed up at ${clockTime()}: ${what}.`;

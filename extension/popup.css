@@ -143,6 +143,7 @@ button.link.setup-link { display: block; padding: 0; margin-bottom: 10px; }
 .result-ok { background: var(--success-bg); color: #0F5323; }
 .result-warn { background: var(--warn-bg); color: #4D2D00; }
 .result-error { background: var(--danger-bg); color: #82071E; }
+.result-ok:not(:has(.quip))::before { content: "\2713  "; font-weight: 800; }
 
 /* ---------- what gets backed up */
 .scope {

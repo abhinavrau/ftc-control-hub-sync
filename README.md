@@ -2,9 +2,10 @@
   <img src="extension/icons/logo.svg" alt="The Salsanator: a smiling taco, half tortilla and half chrome robot with a red eye, inside two sync arrows" width="150">
 </p>
 
-# Salsanator
+<h1 align="center">Salsanator</h1>
 
-*FTC Control Hub Sync & Backup, made by the Taco Terminators. I'll be back(ed up).*
+<p align="center"><b><i>I'll be back(ed up).</i></b><br>
+FTC Control Hub Sync &amp; Backup, made by the Taco Terminators</p>
 
 **Never lose working robot code again.** Back up your Blocks and OnBot Java
 programs from the Control Hub in one click, and get any old version back
@@ -84,10 +85,10 @@ before you leave the build room.
    names your program.
 3. **Say what you did.** Under **What did you change?** write a few words,
    like `Slowed arm near the top`. Under **How well does it work?** pick one.
-4. **Click Back Up.** A green box that says **I'll be back(ed up).** means it's saved. 🎉
+4. **Click Back Up.** A green box that says **Backed up** means it's saved. 🎉
 
 <p align="center">
-  <img src="docs/images/popup-synced.png" alt="The popup after a backup: both status lines say backed up, the heat level is Hot (two peppers), and a green box says I'll be back(ed up), Backed up at 9:57 PM: MecanumTeleOp + all Java" width="340">
+  <img src="docs/images/popup-synced.png" alt="The popup after a backup: both status lines say backed up, the heat level is Hot (two peppers), and a green box says Backed up at 9:57 PM: MecanumTeleOp + all Java" width="340">
 </p>
 
 ### 🌶️ Heat levels: how safe is your code?
