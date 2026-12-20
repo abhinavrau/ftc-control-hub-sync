@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/diagrams/banner.svg" alt="Salsanator: I'll be back(ed up). The logo is a taco, half tortilla and half chrome robot, wearing dark sunglasses with its red eye glowing through." width="720">
+  <img src="docs/diagrams/banner.svg" alt="Salsanator: I'll be back(ed up) The logo is a taco, half tortilla and half chrome robot, wearing dark sunglasses with its red eye glowing through." width="720">
 </p>
 
 <p align="center">FTC Control Hub Sync &amp; Backup, made by the Taco Terminators</p>

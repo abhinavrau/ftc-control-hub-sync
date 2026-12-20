@@ -534,9 +534,9 @@ def banner():
          f'<g transform="translate(40 30)">{LOGO}{shades}</g>',
          f'<text x="262" y="140" class="fred" font-size="104"><tspan fill="{CREMA}">Salsa'
          f'</tspan><tspan fill="{TACO}">nator</tspan></text>',
-         f'<text x="268" y="198" class="nun" font-size="34" style="font-weight:800" fill="{CREMA}">I\'ll be back'
-         f'<tspan fill="#E2432F">(ed up).</tspan></text>']
-    return w, h, o, ("Salsanator: I'll be back(ed up). The logo is a taco, half tortilla "
+         f'<text x="520" y="198" class="nun" font-size="34" style="font-weight:800" fill="{CREMA}" text-anchor="middle">I\'ll be back'
+         f'<tspan fill="#E2432F">(ed up)</tspan></text>']
+    return w, h, o, ("Salsanator: I'll be back(ed up) The logo is a taco, half tortilla "
                      "and half chrome robot, wearing dark sunglasses with its red eye "
                      "glowing through.")
 
