@@ -88,6 +88,7 @@ const state = {
   token: "",
   helperOnline: null,   // null until the first /status answer
   hubReachable: false,
+  hubStuck: false,      // the Hub answers on the network but its adb link is stuck (restart it)
   helperBusy: false,
   setupNeeded: false,   // the helper has no config yet: the setup page fills it in
   notPaired: false,     // the helper is set up for a different copy of the extension
@@ -193,6 +194,7 @@ function renderConnection() {
   else if (state.setupNeeded || state.notPaired || !state.token) { text = "Not set up"; kind = "wait"; }
   else if (state.helperBusy || state.running) { text = "Working..."; kind = "wait"; }
   else if (!state.hubReachable) { text = "Robot not connected"; kind = "bad"; }
+  else if (state.hubStuck) { text = "Robot stuck: restart the Hub"; kind = "bad"; }
   else { text = "Connected to robot"; kind = "ok"; }
   el.connText.textContent = text;
   el.connStatus.className = `conn conn-${kind}`;
@@ -310,6 +312,7 @@ async function rawApi(method, path, body, timeoutMs) {
 // Turns an error body (from a response or from lastOperation) into one line for students.
 function describeError(status, data) {
   const code = data.code;
+  if (code === "hub_stuck") noteHubStuck(true);
   if (status === 401 || code === "unauthorized") {
     return "Wrong helper token: fix it under More options, or redo setup from there.";
   }
@@ -583,9 +586,25 @@ async function refreshHubStatus() {
     setTimeout(() => { if (seq === state.hubStatusSeq) refreshHubStatus(); }, 1500);
     return;
   }
+  if (res && res.data && res.data.code === "hub_stuck") {
+    showMessage(el.resultMsg, describeError(res.status, res.data), "error");
+  } else if (res && res.ok) {
+    noteHubStuck(false);
+  }
   state.hubStatus = res && res.ok ? res.data : null;
   state.hubStatusKey = program;
   renderScope();
+}
+
+// The Hub's adb link got stuck (seen after the laptop's Wi-Fi switched away and back):
+// only turning the Hub off and on fixes it, so the light at the top says so.
+function noteHubStuck(stuck) {
+  if (state.hubStuck === stuck) return;
+  state.hubStuck = stuck;
+  if (!stuck && el.resultMsg.textContent.startsWith("The Control Hub's connection is stuck")) {
+    showMessage(el.resultMsg, "", "ok");
+  }
+  renderConnection();
 }
 
 function statusLine(node, name, info) {

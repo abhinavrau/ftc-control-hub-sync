@@ -13,6 +13,7 @@ import json
 import os
 import re
 import socket
+import sys
 import threading
 import time
 from pathlib import Path
@@ -309,6 +310,30 @@ def test_push_error_is_shown(helper_on_47821, hub, robot_repo, open_popup):
     page.click("#syncBtn")
     expect(page.locator("#logConsole")).to_contain_text("Push to GitHub failed", timeout=20000)
     assert "Sync complete at" in log_text(page)
+
+
+def test_stuck_hub_says_to_restart_it(helper_on_47821, hub, robot_repo, open_popup):
+    helper_on_47821()
+    seed(hub)
+    hub.set(offline_sticky=True)  # the network answers, adb stays "offline"
+    page = open_popup()
+    set_token(page)
+    page.wait_for_timeout(500)  # the token is saved
+    page.reload()  # opened again, like a student clicking the icon, with the token set
+    expect(page.locator("#connText")).to_have_text("Robot stuck: restart the Hub", timeout=20000)
+    expect(page.locator("#resultMsg")).to_contain_text("Turn the Hub off and on")
+    page.check("#statusChips input[value='compiles only']", force=True)
+    page.fill("#noteInput", "While stuck")
+    page.click("#syncBtn")
+    expect(page.locator("#logConsole")).to_contain_text("connection is stuck", timeout=20000)
+    expect(page.locator("#syncBtn")).to_be_enabled(timeout=20000)
+    expect(page.locator("#resultMsg")).to_contain_text("Your code on the Hub is safe")
+    expect(page.locator("#noteInput")).to_have_value("While stuck")  # kept for the retry
+    # Restarted: the next backup works and the light turns green again.
+    hub.set(offline_sticky=False)
+    page.click("#syncBtn")
+    expect(page.locator("#resultMsg")).to_contain_text("Backed up at", timeout=20000)
+    expect(page.locator("#connText")).to_have_text("Connected to robot", timeout=20000)
 
 
 def test_wrong_token_shows_mismatch(helper_on_47821, hub, robot_repo, open_popup):
@@ -693,6 +718,11 @@ def test_first_run_setup_from_the_extension(setup_helper_on_47821, hub, robot_re
     expect(page.locator("#checks")).to_contain_text("adb is installed")
     expect(page.locator("#pushCheck")).to_be_checked()
     page.fill("#internetSsidInput", "SchoolWiFi")
+    mac = sys.platform == "darwin"  # only a Mac asks for the Wi-Fi passwords
+    expect(page.locator("#internetPasswordInput")).to_be_visible(visible=mac)
+    expect(page.locator("#macPasswordNote")).to_be_visible(visible=mac)
+    if mac:
+        page.fill("#internetPasswordInput", "school-pass")
     page.uncheck("#pushCheck")
     page.click("#finishBtn")
     expect(page.locator("#doneCard")).to_be_visible()
@@ -701,6 +731,7 @@ def test_first_run_setup_from_the_extension(setup_helper_on_47821, hub, robot_re
     saved = json.loads(path.read_text())
     assert saved["allowed_origins"] == [f"chrome-extension://{ext_id}"]
     assert saved["hub_ssid"] == "FTC-4321-RC" and saved["internet_ssid"] == "SchoolWiFi"
+    assert saved.get("wifi_passwords", {}) == ({"SchoolWiFi": "school-pass"} if mac else {})
     assert srv.helper is not None
 
     # The popup now has the token and settings, and backs up with no pasting.

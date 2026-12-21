@@ -17,7 +17,10 @@ Fault switches in control.json:
   offline        the stale link a real Hub leaves after Wi-Fi drops: connect
                  still says "already connected", get-state and device commands
                  fail with "device offline", and disconnect clears it
-  offline_sticky like offline, but disconnect does not clear it
+  offline_server like offline, but only restarting the adb server (kill-server)
+                 clears it: the laptop's adb server held on to the dead link
+  offline_sticky like offline, but nothing clears it: the Hub's side is stuck
+                 until it is turned off and on
 """
 import json
 import os
@@ -69,7 +72,7 @@ def err(msg: str) -> None:
 
 
 def is_offline(ctrl) -> bool:
-    return bool(ctrl.get("offline") or ctrl.get("offline_sticky"))
+    return bool(ctrl.get("offline") or ctrl.get("offline_server") or ctrl.get("offline_sticky"))
 
 
 def cmd_connect(args, ctrl) -> int:
@@ -210,6 +213,11 @@ def main() -> int:
         return 0
     if cmd == "connect":
         return cmd_connect(rest, ctrl)
+    if cmd in ("kill-server", "start-server"):
+        if cmd == "kill-server" and ctrl.get("offline_server"):
+            ctrl["offline_server"] = False
+            save(ctrl)
+        return 0
     if cmd == "disconnect":
         if ctrl.get("offline"):
             ctrl["offline"] = False

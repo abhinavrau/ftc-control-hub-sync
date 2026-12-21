@@ -489,6 +489,24 @@ def test_quiet_internet_wifi_failure_names_the_network(client, hub, robot_repo, 
     assert git(tmp_path / "origin.git", "rev-parse", "main") == before
 
 
+def test_mac_switch_passes_the_saved_password(start_helper, monkeypatch):
+    _, helper = start_helper(wifi_passwords={"PitHotspot": "hunter22"})
+    monkeypatch.setattr(lh.sys, "platform", "darwin")
+    assert helper.wifi_command("PitHotspot")[1:] == ["-setairportnetwork", "en0", "PitHotspot", "hunter22"]
+    assert helper.wifi_command("Other")[1:] == ["-setairportnetwork", "en0", "Other"]
+    monkeypatch.setattr(lh.sys, "platform", "win32")
+    assert "hunter22" not in helper.wifi_command("PitHotspot")
+
+
+def test_mac_switch_failure_without_password_says_what_to_do(start_helper, hub, monkeypatch):
+    client, _ = start_helper()
+    monkeypatch.setattr(lh.sys, "platform", "darwin")
+    hub.down()
+    hub.set(wifi_fail_quiet=True)
+    status, payload = client.sync(autoWifi=True, hubSsid="FTC-TEST-RC")
+    assert status == 502 and "needs the password for 'FTC-TEST-RC'" in payload["error"]
+
+
 def test_push_switches_to_internet_and_back(client, hub, robot_repo, tmp_path):
     seed(hub)
     status, payload = client.sync(autoWifi=True, push=True, internetSsid="PitHotspot")
@@ -496,6 +514,8 @@ def test_push_switches_to_internet_and_back(client, hub, robot_repo, tmp_path):
     assert payload["pushed"] is True and payload["pushError"] is None
     assert hub.wifi_log() == [expected_wifi("PitHotspot"), expected_wifi(hub.hub_ssid)]
     assert git(tmp_path / "origin.git", "rev-parse", "main") == head(robot_repo)
+    # The adb link is closed before leaving the Hub's Wi-Fi, so the Hub's side can't get stuck.
+    assert [e["args"][0] for e in hub.adb_log()].count("disconnect") == 1
 
 
 # ---- push -----------------------------------------------------------------------
@@ -1032,13 +1052,24 @@ def test_stale_adb_link_is_reconnected(client, hub, robot_repo):
     assert args[:5] == ["connect", "get-state", "disconnect", "connect", "get-state"]
 
 
+def test_stale_adb_server_is_restarted(client, hub, robot_repo):
+    seed(hub)
+    hub.set(offline_server=True)
+    status, payload = client.sync()
+    assert status == 200, payload
+    args = [e["args"][0] for e in hub.adb_log()]
+    assert args[:8] == ["connect", "get-state", "disconnect", "connect", "get-state",
+                        "kill-server", "start-server", "connect"]
+
+
 def test_hub_stuck_offline_reported(client, hub, robot_repo):
     seed(hub)
     hub.set(offline_sticky=True)
     before = head(robot_repo)
     status, payload = client.sync()
-    assert status == 502 and payload["code"] == "adb_failed"
+    assert status == 502 and payload["code"] == "hub_stuck"
     assert "Turn the Hub off and on" in payload["error"]
+    assert "Your code on the Hub is safe" in payload["error"]
     assert head(robot_repo) == before
     assert not any(e["args"][0] == "pull" for e in hub.adb_log())
 

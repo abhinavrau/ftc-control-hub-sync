@@ -66,11 +66,17 @@
           <input type="text" id="hubSsidInput" placeholder="e.g., FTC-12345-RC" spellcheck="false">
           <button type="button" id="useHubNowBtn" class="small" hidden>Use this one</button>
         </div>
+        <input type="password" id="hubPasswordInput" class="wifi-password" placeholder="Robot Wi-Fi password"
+               autocomplete="off" spellcheck="false" aria-label="Robot Wi-Fi password" hidden>
         <label for="internetSsidInput" class="field-label">Internet Wi-Fi</label>
         <div class="row">
           <input type="text" id="internetSsidInput" placeholder="e.g., SchoolWiFi" spellcheck="false">
           <button type="button" id="useNetNowBtn" class="small" hidden>Use this one</button>
         </div>
+        <input type="password" id="internetPasswordInput" class="wifi-password" placeholder="Internet Wi-Fi password"
+               autocomplete="off" spellcheck="false" aria-label="Internet Wi-Fi password" hidden>
+        <div id="macPasswordNote" class="muted small-text" hidden>A Mac needs each Wi-Fi's password to switch
+          between them. They stay in the helper's settings file on this laptop.</div>
         <label class="check"><input type="checkbox" id="autoWifiCheck"> Switch Wi-Fi for me when I back up or get teammates' code</label>
         <div class="muted small-text">Leave a name blank if you don't know it yet; you can fill it in later under More options.</div>
       </section>

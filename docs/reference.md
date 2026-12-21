@@ -12,6 +12,7 @@ use the tool; it's for mentors, curious students and anyone changing the code.
 | `auto_wifi` | `false` | Default for the extension's auto-switch toggle. |
 | `hub_ssid`, `internet_ssid` | `""` | Default Wi-Fi names. |
 | `macos_wifi_device` | `en0` | Wi-Fi interface for `networksetup`. |
+| `wifi_passwords` | `{}` | Mac only: Wi-Fi name to password, set from the setup page. macOS 15 joins a saved network from `networksetup` only with its password (otherwise it prints `Failed to join network … -3900` and exits 0). Never returned by `GET /setup`. |
 | `auto_push` | `false` | Default for "Push to GitHub" when a request leaves it out. |
 | `backup_keep` | `20` | How many `backups/` folders to keep. |
 | `allowed_origins` | `[]` | Extension origins allowed to use the helper. Setup pins the one that ran it; empty allows any extension that has the token. |

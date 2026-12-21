@@ -1,5 +1,7 @@
 # Local machine config (holds helper_token)
 config.local.json
+# Wi-Fi passwords for recording the tutorial (scripts/tutorial_video.py)
+demo-wifi.local.json
 
 # Local raw pull per sync; Git history is the real backup
 backups/
