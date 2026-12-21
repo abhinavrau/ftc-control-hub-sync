@@ -407,7 +407,7 @@ def read_program(name: str, blk: str) -> ProgramInfo:
     seen_devices: set[str] = set()
     for el in root.iter():
         tag = _local(el.tag)
-        if tag == "block":
+        if tag in ("block", "shadow"):  # shadows hold device names too (the webcam block)
             btype = el.get("type", "")
             fields = {f.get("name"): (f.text or "") for f in el if _local(f.tag) == "field"}
             if btype == "comment" and fields.get("COMMENT", "").strip():
@@ -418,9 +418,14 @@ def read_program(name: str, blk: str) -> ProgramInfo:
             for fname, value in fields.items():
                 if fname and re.fullmatch(r"IDENTIFIER\d*", fname):
                     dm = DEVICE_RE.match(value)
-                    if dm and dm.group(1) not in seen_devices:
-                        seen_devices.add(dm.group(1))
-                        info.devices.append((dm.group(1), dm.group(2)))
+                    device = (dm.group(1), dm.group(2)) if dm else None
+                elif fname == "WEBCAM_NAME" and value:  # webcams are picked by their configured name
+                    device = (value, "WebcamName")
+                else:
+                    device = None
+                if device and device[0] not in seen_devices:
+                    seen_devices.add(device[0])
+                    info.devices.append(device)
         elif tag == "comment" and (el.text or "").strip():
             info.notes.append((el.text or "").strip())
     info.devices.sort(key=lambda d: d[0].lower())
@@ -487,6 +492,11 @@ def robot_configs(repo: Path) -> tuple[list[RobotConfig], str | None]:
     return configs, active
 
 
+def identifier(name: str) -> str:
+    """The name Blocks gives a configured device: its name without spaces and other symbols."""
+    return re.sub(r"[^A-Za-z0-9_$]", "", name)
+
+
 def _md(text: str) -> str:
     """Text that shows as itself in Markdown (no links, emphasis or HTML)."""
     text = " ".join(text.split())
@@ -511,7 +521,10 @@ def blocks_index(repo: Path) -> str | None:
     programs = [read_program(p.stem, p.read_text(encoding="utf-8", errors="replace")) for p in files]
     configs, active_name = robot_configs(repo)
     active = next((c for c in configs if c.name == active_name), None)
-    configured = {d[0] for d in active.devices} if active else None
+    # Blocks names a device by its configured name without spaces and other symbols, and
+    # the hubs themselves are devices too (ControlHubAsVoltageSensor).
+    configured = ({identifier(d[0]) for d in active.devices} | {identifier(d[2]) for d in active.devices if d[2]}
+                  if active else None)
     out = ["# Blocks programs", "",
            "Pictures and notes for every Blocks program on the robot, so anyone can read the code "
            "without a Control Hub. Salsanator remakes this page at each backup, so edit your "
@@ -530,7 +543,8 @@ def blocks_index(repo: Path) -> str | None:
         if info.devices:
             out.append("**Devices:** " + ", ".join(
                 f"{_code(n)} ({_md(t)})" + (" ⚠️ not in the active configuration"
-                                           if configured is not None and n not in configured else "")
+                                           if configured is not None and identifier(n) not in configured
+                                           else "")
                 for n, t in info.devices))
             out.append("")
         if info.functions:

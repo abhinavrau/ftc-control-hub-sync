@@ -37,6 +37,22 @@
         this.text_ = value.replace(/As[A-Z][A-Za-z0-9]*$/, "");
       }
     };
+    // When no device of a type is configured, the editor shows a plain text
+    // field holding the whole identifier ("colorSensorAsColorSensor").
+    if (typeof window.createFieldDropdown === "function") {
+      const create = window.createFieldDropdown;
+      window.createFieldDropdown = function (choices) {
+        const field = create.apply(this, arguments);
+        if (Array.isArray(choices) && choices.length === 0 && !(field instanceof Blockly.FieldDropdown)) {
+          const update = field.doValueUpdate_;
+          field.doValueUpdate_ = function (value) {
+            update.call(this, value);
+            if (typeof value === "string") this.text_ = value.replace(/As[A-Z][A-Za-z0-9]*$/, "");
+          };
+        }
+        return field;
+      };
+    }
   }
 
   // Blockly's quote images break the picture; the editor swaps them for
@@ -109,6 +125,11 @@
       box = { x: box.x - pad, y: box.y - pad, width: box.width + 2 * pad, height: box.height + 2 * pad };
       clone.setAttribute("viewBox", [box.x, box.y, box.width, box.height].join(" "));
     }
+    // Disabled blocks are filled with a pattern kept in the workspace's <defs>,
+    // outside the block canvas. Without a copy they'd show as bare text.
+    const parent = typeof ws.getParentSvg === "function" ? ws.getParentSvg() : null;
+    const defs = parent && parent.querySelector("defs");
+    if (defs && clone !== svgCanvas) clone.insertBefore(defs.cloneNode(true), clone.firstChild);
     clone.setAttribute("width", Math.ceil(box.width));
     clone.setAttribute("height", Math.ceil(box.height));
     clone.setAttribute("style", "background-color: #FFFFFF");

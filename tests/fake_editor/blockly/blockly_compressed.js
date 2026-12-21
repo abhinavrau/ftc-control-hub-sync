@@ -9,6 +9,9 @@ var Blockly = (function () {
     this.doValueUpdate_(v);
     for (var i = 0; i < this.options.length; i++) if (this.options[i][1] === v) this.text_ = this.options[i][0];
   };
+  function FieldTextInput(text) { this.value_ = text; this.text_ = text; }
+  FieldTextInput.prototype.doValueUpdate_ = function (v) { this.value_ = v; this.text_ = v; };
+  FieldTextInput.prototype.setValue = function (v) { this.doValueUpdate_(v); };
   function Workspace(div) {
     var svg = document.createElementNS(SVG, "svg");
     svg.setAttribute("width", "1600"); svg.setAttribute("height", "1200");
@@ -30,7 +33,12 @@ var Blockly = (function () {
       for (var j = 0; j < fields.length; j++) {
         var name = fields[j].getAttribute("name");
         if (/^IDENTIFIER/.test(name)) {
-          var f = new FieldDropdown(window.FAKE_DEVICES || [["?", "?"]]);
+          // Only the configured devices of the same type are choices, like the editor.
+          var type = (fields[j].textContent.match(/As[A-Z]\w*$/) || [""])[0];
+          var choices = (window.FAKE_DEVICES || [["?", "?"]]).filter(function (o) {
+            return o[1].slice(-type.length) === type;
+          });
+          var f = createFieldDropdown(choices);
           f.setValue(fields[j].textContent);
           parts.push(f.text_);
         } else {
@@ -54,6 +62,7 @@ var Blockly = (function () {
   }
   return {
     FieldDropdown: FieldDropdown,
+    FieldTextInput: FieldTextInput,
     FieldLabel: function () {},
     Extensions: { ALL_: {} },
     inject: function (div) { return new Workspace(div); },

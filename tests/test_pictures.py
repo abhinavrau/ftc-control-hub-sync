@@ -28,11 +28,8 @@ def chrome_path() -> str | None:
     exe = os.environ.get("FTC_CHROMIUM_PATH")
     if exe:
         return exe
-    for name in bp.CHROMIUM_NAMES:
-        found = shutil.which(name)
-        if found:
-            return found
-    return None
+    found = bp.find_browser()  # the same search the helper does (macOS and Windows install paths too)
+    return found[1] if found and found[0] == "chromium" else None
 
 
 needs_chrome = pytest.mark.skipif(chrome_path() is None,
@@ -124,6 +121,29 @@ def test_read_program_collects_devices_functions_and_notes():
     assert info.devices == [("arm", "DcMotor"), ("claw", "Servo")]  # gamepads aren't devices
     assert info.functions == ["raiseArm"]
     assert info.notes == ["Drive with the left stick", "Lifts the arm to the top"]
+
+
+def test_read_program_finds_webcams_in_shadow_blocks():
+    text = blk('<block type="visionPortalBuilder_setCamera"><value name="CAMERA">'
+               '<shadow type="navigation_webcamName"><field name="WEBCAM_NAME">Webcam 1</field></shadow>'
+               '</value></block>')
+    assert bp.read_program("Tags", text).devices == [("Webcam 1", "WebcamName")]
+
+
+def test_blocks_index_matches_devices_the_way_blocks_names_them(tmp_path):
+    """Blocks drops spaces from configured names, and the hubs are devices too."""
+    (tmp_path / "blocks").mkdir()
+    (tmp_path / "blocks" / "A.blk").write_text(blk(
+        motor_block("frontleftAsDcMotor"), motor_block("ControlHubAsVoltageSensor"),
+        motor_block("ghostAsDcMotor")))
+    (tmp_path / bp.CONFIG_DIR).mkdir()
+    (tmp_path / bp.CONFIG_DIR / "Bot.xml").write_text(
+        '<Robot type="FirstInspires-FTC"><LynxUsbDevice name="Portal"><LynxModule name="Control Hub" port="173">'
+        '<goBILDA5202SeriesMotor name="front left" port="0" /></LynxModule></LynxUsbDevice></Robot>')
+    (tmp_path / bp.CONFIG_DIR / bp.ACTIVE_CONFIG_FILE).write_text("Bot\n")
+    devices = next(line for line in bp.blocks_index(tmp_path).splitlines() if line.startswith("**Devices:**"))
+    assert devices == ("**Devices:** `ControlHub` (VoltageSensor), `frontleft` (DcMotor), "
+                       "`ghost` (DcMotor) ⚠️ not in the active configuration")
 
 
 def test_read_program_refuses_entities():
@@ -370,7 +390,8 @@ def test_drawing_page_shows_saved_names_for_missing_devices(start_helper, hub, t
     client, helper = start_helper(blocks_pictures=True)
     shutil.copytree(FAKE_EDITOR, hub.web)
     helper.editor.fetch("127.0.0.1", hub.port)
-    (tmp_path / "A.blk").write_text(blk(motor_block("armAsDcMotor"), motor_block("liftAsDcMotor")))
+    (tmp_path / "A.blk").write_text(blk(motor_block("armAsDcMotor"), motor_block("liftAsDcMotor"),
+                                        motor_block("clawAsServo")))
     job = bp.DrawJob(blocks_dir=tmp_path, names=["A"])
     helper.drawer.jobs["k" * 30] = job
     kwargs = {"executable_path": os.environ["FTC_CHROMIUM_PATH"]} if os.environ.get("FTC_CHROMIUM_PATH") else {}
@@ -382,7 +403,9 @@ def test_drawing_page_shows_saved_names_for_missing_devices(start_helper, hub, t
         drawn = page.evaluate("window.FAKE_DRAWN")
         browser.close()
     # "arm" is in the configuration; "lift" isn't, so its saved name shows, not "arm".
-    assert drawn == ["dcMotor_setProperty_Number arm Power", "dcMotor_setProperty_Number lift Power"]
+    # No servo is configured at all, so the editor's text field would show "clawAsServo".
+    assert drawn == ["dcMotor_setProperty_Number arm Power", "dcMotor_setProperty_Number lift Power",
+                     "dcMotor_setProperty_Number claw Power"]
     assert job.pngs["A"].startswith(PNG_MAGIC)
 
 
