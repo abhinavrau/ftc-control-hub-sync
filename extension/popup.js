@@ -349,6 +349,7 @@ function showSyncResult(d) {
     log(`Nothing changed since the last backup (${files} checked).`);
     text = "Already backed up. Nothing changed since last time.";
   }
+  logPictures(d.pictures);
   if (d.pushed) {
     log("Pushed to GitHub.");
     text += " Also sent to GitHub.";
@@ -359,6 +360,15 @@ function showSyncResult(d) {
     kind = "warn";
   }
   showMessage(el.resultMsg, text, kind, quip);
+}
+
+// Pictures of Blocks code (blocks-pictures/ and BLOCKS.md). They never stop a
+// backup, so a problem only goes in the log.
+function logPictures(p) {
+  if (!p) return;
+  if (p.drawn && p.drawn.length) log(`Drew pictures of ${p.drawn.join(", ")} for BLOCKS.md.`);
+  for (const [name, why] of Object.entries(p.failed || {})) log(`No picture for ${name}: ${why}`);
+  if (p.skipped) log(`Pictures: ${p.skipped}`);
 }
 
 function showRestoreResult(d) {
@@ -397,6 +407,7 @@ function showResult(kind, status, data, prefix = "") {
 const STEP_TEXT = {  // [while running, when done]
   joining_robot_wifi: ["Joining Robot Wi-Fi", "On Robot Wi-Fi"],
   copying: ["Copying code from the robot", "Copied code from the robot"],
+  drawing: ["Drawing pictures of Blocks code", "Drew pictures of Blocks code"],
   saving: ["Saving the backup", "Saved the backup"],
   joining_internet_wifi: ["Switching to Internet Wi-Fi", "Switched to Internet Wi-Fi"],
   getting_changes: ["Getting changes from GitHub", "Got changes from GitHub"],

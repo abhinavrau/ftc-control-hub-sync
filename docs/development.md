@@ -48,6 +48,17 @@ flowchart LR
   `shellcheck setup.sh` and by parsing `scripts/setup_windows.ps1` in `pwsh`;
   they were run against fake `winget` and `dnf`, but not yet on a real Windows,
   Mac or Fedora laptop.
+* `tests/test_pictures.py`: pictures of Blocks code and `BLOCKS.md`. It draws
+  with a small fake Blockly (`tests/fake_editor/`) that FakeHub serves on its
+  port 8080, in a real headless Chrome or Chromium (`FTC_CHROMIUM_PATH`, or one
+  on the `PATH`); those tests skip without one. To draw the SDK's own samples
+  with the real Blocks editor files, download `Blocks-<version>.aar` from Maven
+  Central (`org/firstinspires/ftc/Blocks`) and run:
+
+  ```
+  FTC_BLOCKS_AAR=path/to/Blocks-12.0.0.aar FTC_PICTURES_OUT=/tmp/pictures \
+    python3 -m pytest tests/test_pictures.py
+  ```
 * `tests/test_recordings.py`: checks the fake adb against output recorded from
   a real Hub (skips until the first real-Hub session).
 

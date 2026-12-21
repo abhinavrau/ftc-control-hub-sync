@@ -60,6 +60,10 @@ class FakeHub:
                   self.bin):
             d.mkdir(parents=True, exist_ok=True)
         self.hub_ssid = hub_ssid
+        # Files the Hub's web server hands out (Blocks editor files, /hardware).
+        # Empty until a test fills it; without it, port 8080 only accepts and closes.
+        self.web = root / "hubweb"
+        self.http_log: list[str] = []
         self.port = _free_port()
         self.adb_path = str(_write_wrapper(self.bin / "adb", self.state, FAKES / "adb.py", []))
         for tool in WIFI_TOOLS:
@@ -148,9 +152,37 @@ class FakeHub:
                 r, _, _ = select.select([s], [], [], 0.05)
                 if r:
                     conn, _ = s.accept()
-                    conn.close()
+                    if self.web.is_dir():
+                        threading.Thread(target=self._serve_http, args=(conn,), daemon=True).start()
+                    else:
+                        conn.close()
             except OSError:
                 return
+
+    def _serve_http(self, conn: socket.socket) -> None:
+        """Answer one HTTP GET from self.web, the way the Hub serves its Blocks editor files."""
+        try:
+            conn.settimeout(5)
+            data = b""
+            while b"\r\n\r\n" not in data and len(data) < 65536:
+                chunk = conn.recv(4096)
+                if not chunk:
+                    return
+                data += chunk
+            parts = data.split(b"\r\n", 1)[0].decode("latin-1").split(" ")
+            path = parts[1].split("?", 1)[0].lstrip("/") if len(parts) > 1 else ""
+            self.http_log.append(path)
+            target = (self.web / path).resolve()
+            if path and target.is_file() and self.web.resolve() in target.parents:
+                body, status = target.read_bytes(), "200 OK"
+            else:
+                body, status = b"not found", "404 Not Found"
+            conn.sendall(f"HTTP/1.0 {status}\r\nContent-Length: {len(body)}\r\n"
+                         "Connection: close\r\n\r\n".encode("latin-1") + body)
+        except OSError:
+            pass
+        finally:
+            conn.close()
 
     def _close(self) -> None:
         self._listening = False

@@ -1,0 +1,2 @@
+// Stand-in for the Hub's /hardware: the devices in the active configuration.
+var FAKE_DEVICES = [["arm", "armAsDcMotor"]];

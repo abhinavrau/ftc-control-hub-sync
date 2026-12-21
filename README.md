@@ -312,6 +312,41 @@ Backing up: LogGamepad + all Java
 ● All Java: changed since the backup on Tue, Dec 16, 7:43 PM
 ```
 
+### 🖼️ Read Blocks code without the robot
+
+Every backup also saves a picture of each Blocks program, so a mentor, a
+judge or a teammate at home can read your code on GitHub with no Control Hub.
+Open **`BLOCKS.md`** in your robot code repo: it lists every program with its
+picture, the motors and sensors it uses, its functions, and the notes you
+wrote in the blocks. The pictures themselves are in `blocks-pictures/`.
+
+The pictures are drawn on your laptop with Chrome, Edge or Firefox (it runs
+hidden; you won't see a window). Only programs that changed are drawn again.
+If a picture can't be drawn, your backup is still saved, and it tries again
+next time.
+
+<details>
+<summary><b>Make your Blocks code easy for others to read</b></summary>
+
+`BLOCKS.md` shows the notes you write in your blocks, so a few good notes go a
+long way:
+
+* **Comment blocks as headings.** Drag a comment block (in
+  **Miscellaneous**) above each part of your program, like `Drive with the
+  left stick` or `Raise the arm to the top`. The FTC sample programs do this.
+* **Notes on one block.** Right-click a block and pick **Add Comment** to
+  explain something tricky, like why a motor is reversed. It shows as a blue
+  **?** in the editor and as a note in `BLOCKS.md`.
+* **Functions with clear names.** Put repeated steps in a function
+  (**Functions** menu) called something like `raiseArm`, so the main loop
+  reads like a list of steps.
+* **Clear names.** Name variables and devices for what they are:
+  `armPower`, not `x`; `left_drive`, not `motor0`.
+* **Group your OpModes.** Set **Group** in the editor (like `Red side`) so the
+  Driver Station list and the `BLOCKS.md` table stay tidy.
+
+</details>
+
 ## ⏪ Get old code back
 
 Restoring **never overwrites** anything on the Hub. It puts the old version

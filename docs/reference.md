@@ -16,6 +16,10 @@ use the tool; it's for mentors, curious students and anyone changing the code.
 | `auto_push` | `false` | Default for "Push to GitHub" when a request leaves it out. |
 | `backup_keep` | `20` | How many `backups/` folders to keep. |
 | `allowed_origins` | `[]` | Extension origins allowed to use the helper. Setup pins the one that ran it; empty allows any extension that has the token. |
+| `blocks_pictures` | `true` | Draw a picture of each Blocks program and keep `blocks-pictures/` and `BLOCKS.md` in the robot repo. See [Pictures of Blocks code](#pictures-of-blocks-code). |
+| `picture_browser` | `""` | The browser to draw with. Empty finds Chrome, Edge, Chromium or Brave, then Firefox. |
+| `picture_timeout_s` | `180` | How long one backup may spend drawing before it gives up on pictures. |
+| `cache_dir` | `cache` | Where the copies of the Hub's Blocks editor files live (relative paths are inside the tool folder). Must be outside the robot repo. |
 
 Testing hooks that students never set: `hub_host`, `hub_http_port`,
 `hub_adb_port`, `adb_path`, `git_path`, `wifi_tool_dir`, `backups_dir`,
@@ -105,6 +109,46 @@ message.
   rebase, `commitHash` is the new hash.
 * Pushes run with no terminal prompt, so Git must already have saved
   credentials for the robot repo's `origin`.
+* Pictures of Blocks code never stop a backup. If drawing fails, the backup
+  is committed without the missing pictures and the result's `pictures` says
+  why; the missing ones are drawn at the next backup.
+
+## Pictures of Blocks code
+
+With `blocks_pictures` on (the default), every backup also keeps these in the
+robot repo, so anyone can read Blocks code on GitHub without a Control Hub:
+
+* `blocks-pictures/<program>.png`: the program's blocks, drawn like the
+  editor's **Download Image of Blocks** button draws them.
+* `BLOCKS.md`: one section per program with its type (TeleOp, Autonomous),
+  group, whether it shows on the Driver Station, the devices it uses, its
+  functions, the notes written in its blocks (comment blocks and right-click
+  **Add Comment** notes), and its picture. It is rewritten at every backup.
+
+How the pictures are made (`scripts/blocks_pictures.py`,
+`scripts/blocks_draw.js`):
+
+1. While the laptop is on the Hub's Wi-Fi, the helper copies the Blocks editor's
+   own files from the Hub: the scripts and style sheets `FtcBlocks.html` lists,
+   and `/hardware`, the Hub's list of configured devices. The full copy happens
+   once per helper run; later backups refresh only `/hardware`. The copies go in
+   `cache/blocks-editor/`, so drawing works off the Hub too, and they always
+   match the team's SDK version.
+2. Only new or changed programs (and programs with no picture yet) are drawn.
+   The helper serves a page at `http://127.0.0.1:47821/draw/<job>/` that loads
+   those editor files and `blocks_draw.js`, and opens it in a hidden (headless)
+   browser with a throwaway profile. The page draws each `.blk` file read-only
+   and posts the PNG back. The job id is random and lasts only for that backup;
+   the page's own origin can't use any other helper endpoint.
+3. A device that isn't in the Hub's active configuration shows the name saved
+   in the program (the editor would show the first configured device instead).
+4. A program deleted from the Hub loses its picture in the same commit.
+
+The `POST /sync` result has `pictures`: `{"drawn": [names], "failed": {name:
+reason}, "skipped": reason or null}`, or `null` when pictures are off.
+
+Big programs make big pictures (a 150-block sample is about 0.5 MB), and each
+changed program adds a new one to the repo's history.
 
 ## What restore guarantees
 
