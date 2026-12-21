@@ -48,8 +48,9 @@ team has it ([how](#-back-up-to-github-and-work-as-a-team)).
 **▶️ How to use it** · 4½ min · for students
 
 
+https://github.com/user-attachments/assets/98b92b17-9020-404a-8dfd-8b94e73eee5a
 
-https://github.com/user-attachments/assets/9383652f-9586-402b-b7a0-956fe082e81c
+
 
 
 
@@ -61,7 +62,10 @@ https://github.com/user-attachments/assets/9383652f-9586-402b-b7a0-956fe082e81c
 
 
 
-https://github.com/user-attachments/assets/165147c1-c050-41ee-b0e5-f21ec77c5973
+
+
+https://github.com/user-attachments/assets/7d33f31d-7526-4838-a5e4-aca9a4816cd7
+
 
 
 
