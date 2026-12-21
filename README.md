@@ -45,19 +45,29 @@ About 20 minutes the first time. After that, a backup takes 10 seconds.
 
 1. **Mentor, once per team:** make a private GitHub repo for your robot code
    and invite each student ([how](#mentor-make-the-robot-code-repo)).
-2. **Each student, once per laptop:** log in to the laptop as yourself,
-   [download this tool](#step-1-get-this-tool), and run `setup-windows.cmd`
-   (Windows) or `bash setup.sh` (macOS, Fedora). Say yes when it asks to
-   install things ([details](#step-2-run-the-setup)).
-3. **Add the extension:** in Chrome go to `chrome://extensions`, turn on
+2. **Get this tool (each student, once per laptop):** log in to the laptop
+   as yourself and make a `robotics` folder in your home folder. Then either
+   click the green **Code** button on this page, **Download ZIP**, and unzip
+   it into `robotics`, or, if you have Git, run this in a terminal inside
+   `robotics`:
+
+   ```bash
+   git clone https://github.com/abhinavrau/ftc-control-hub-sync.git
+   ```
+
+   ([details](#step-1-get-this-tool))
+3. **Run the setup:** in the tool's folder, double-click `setup-windows.cmd`
+   (Windows) or run `bash setup.sh` in a terminal (macOS, Fedora). Say yes
+   when it asks to install things ([details](#step-2-run-the-setup)).
+4. **Add the extension:** in Chrome go to `chrome://extensions`, turn on
    **Developer mode**, click **Load unpacked**, pick the `extension` folder,
    and pin Salsanator. Click its icon and answer the 3 setup questions
    ([Edge and Firefox](#step-3-add-the-extension)).
-4. **Back up:** join the robot's Wi-Fi, open your program in the Blocks
+5. **Back up:** join the robot's Wi-Fi, open your program in the Blocks
    editor, click **Save OpMode**, then click Salsanator, write a note and
    click **Back Up**. A green **Backed up** box means it worked. 🎉
    ([more](#-back-up-every-practice))
-5. **Something broke?** Open the **Get old code back** tab, pick a backup,
+6. **Something broke?** Open the **Get old code back** tab, pick a backup,
    and click **Restore as a copy**. Your current program is never touched
    ([more](#-get-old-code-back)).
 
