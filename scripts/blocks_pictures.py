@@ -33,6 +33,9 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 PICTURES_DIR = "blocks-pictures"
+CONFIG_DIR = "robot-config"
+ACTIVE_CONFIG_FILE = "active-config.txt"
+CONTAINER_TAGS = {"Robot", "LynxUsbDevice", "LynxModule"}
 INDEX_FILE = "BLOCKS.md"
 DRAW_SCRIPT = Path(__file__).resolve().parent / "blocks_draw.js"
 
@@ -424,6 +427,66 @@ def read_program(name: str, blk: str) -> ProgramInfo:
     return info
 
 
+@dataclass
+class RobotConfig:
+    name: str
+    devices: list[tuple[str, str, str, str]] = field(default_factory=list)  # name, type, hub, port
+
+
+def is_robot_config(data: bytes) -> bool:
+    """Whether an .xml file from /sdcard/FIRST is a robot configuration (root <Robot>)."""
+    if b"<!DOCTYPE" in data or b"<!ENTITY" in data:
+        return False
+    try:
+        return _local(ET.fromstring(data).tag) == "Robot"
+    except ET.ParseError:
+        return False
+
+
+def read_robot_config(path: Path) -> RobotConfig | None:
+    data = path.read_bytes()
+    if not is_robot_config(data):
+        return None
+    cfg = RobotConfig(name=path.stem)
+
+    def walk(el, hub: str) -> None:
+        for child in el:
+            tag = _local(child.tag)
+            name = child.get("name")
+            if tag == "LynxModule" and name:
+                walk(child, name)
+                continue
+            if tag in CONTAINER_TAGS:
+                walk(child, hub)
+                continue
+            if name:
+                port = child.get("port", "")
+                if child.get("bus") not in (None, ""):
+                    port = f"I2C bus {child.get('bus')}"
+                cfg.devices.append((name, tag, hub, port))
+            walk(child, hub)
+
+    walk(ET.fromstring(data), "")
+    return cfg
+
+
+def robot_configs(repo: Path) -> tuple[list[RobotConfig], str | None]:
+    """The backed-up robot configurations and the name of the active one (if known)."""
+    folder = repo / CONFIG_DIR
+    configs = []
+    if folder.is_dir():
+        for p in sorted(folder.glob("*.xml"), key=lambda p: p.stem.lower()):
+            c = read_robot_config(p)
+            if c is not None:
+                configs.append(c)
+    active = None
+    try:
+        active = (folder / ACTIVE_CONFIG_FILE).read_text(encoding="utf-8").strip() or None
+    except OSError:
+        pass
+    return configs, active
+
+
 def _md(text: str) -> str:
     """Text that shows as itself in Markdown (no links, emphasis or HTML)."""
     text = " ".join(text.split())
@@ -446,6 +509,9 @@ def blocks_index(repo: Path) -> str | None:
     if not files:
         return None
     programs = [read_program(p.stem, p.read_text(encoding="utf-8", errors="replace")) for p in files]
+    configs, active_name = robot_configs(repo)
+    active = next((c for c in configs if c.name == active_name), None)
+    configured = {d[0] for d in active.devices} if active else None
     out = ["# Blocks programs", "",
            "Pictures and notes for every Blocks program on the robot, so anyone can read the code "
            "without a Control Hub. Salsanator remakes this page at each backup, so edit your "
@@ -462,7 +528,10 @@ def blocks_index(repo: Path) -> str | None:
         if info.description:
             out += [_md(info.description), ""]
         if info.devices:
-            out.append("**Devices:** " + ", ".join(f"{_code(n)} ({_md(t)})" for n, t in info.devices))
+            out.append("**Devices:** " + ", ".join(
+                f"{_code(n)} ({_md(t)})" + (" ⚠️ not in the active configuration"
+                                           if configured is not None and n not in configured else "")
+                for n, t in info.devices))
             out.append("")
         if info.functions:
             out.append("**Functions:** " + ", ".join(_code(f) for f in info.functions))
@@ -478,4 +547,19 @@ def blocks_index(repo: Path) -> str | None:
         else:
             out += ["_No picture yet. It is drawn at the next backup on a laptop with Chrome, "
                     "Edge or Firefox installed._", ""]
+    if configs:
+        out += ["## Robot configuration", ""]
+        if active:
+            out += [f"The Hub's active configuration is **{_md(active.name)}**. Device names in the "
+                    "programs above must match these names.", ""]
+        for c in sorted(configs, key=lambda c: (c is not active, c.name.lower())):
+            if c is not active:
+                out += [f"<details><summary>{_md(c.name)} (not active)</summary>", ""]
+            else:
+                out += [f"### {_md(c.name)}", ""]
+            out += ["| Device | Type | Hub | Port |", "|---|---|---|---|"]
+            out += [f"| {_code(n)} | {_md(t)} | {_md(h) or '-'} | {_md(p) or '-'} |" for n, t, h, p in c.devices]
+            out.append("")
+            if c is not active:
+                out += ["</details>", ""]
     return "\n".join(out).rstrip() + "\n"

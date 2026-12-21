@@ -35,6 +35,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlparse
+from urllib.request import Request, urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import blocks_pictures as pictures  # noqa: E402
@@ -45,6 +46,7 @@ TOOL_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG_PATH = TOOL_ROOT / "config.local.json"
 
 STATUSES = ("tested on bot", "compiles only", "untested draft")
+HUB_FIRST = "/sdcard/FIRST"
 HUB_BLOCKS = "/sdcard/FIRST/blocks"
 HUB_JAVA = "/sdcard/FIRST/java"
 HUB_JAVA_SRC = HUB_JAVA + "/src"
@@ -97,6 +99,7 @@ DEFAULTS: dict[str, Any] = {
     "command_timeout_s": 120.0,
     # Pictures of Blocks programs (blocks-pictures/ and BLOCKS.md in the robot repo).
     "blocks_pictures": True,
+    "robot_config": True,        # back up the Hub's robot configurations into robot-config/
     "picture_browser": "",       # a browser to draw with; empty finds Chrome, Edge, Brave or Firefox
     "picture_timeout_s": 180.0,
     "cache_dir": "",             # copies of the Hub's Blocks editor files; default cache/ in the tool folder
@@ -361,7 +364,7 @@ def build_config(raw: dict, tool_root: Path = TOOL_ROOT) -> dict:
     if len(token) < TOKEN_MIN:
         raise ConfigError(f"helper_token must be at least {TOKEN_MIN} characters.")
 
-    for key in ("auto_wifi", "auto_push", "blocks_pictures"):
+    for key in ("auto_wifi", "auto_push", "blocks_pictures", "robot_config"):
         if not isinstance(cfg[key], bool):
             raise ConfigError(f"{key} must be true or false.")
     for key in ("hub_ssid", "internet_ssid", "macos_wifi_device", "hub_host",
@@ -838,8 +841,11 @@ class Helper:
                             404, "program_not_found",
                             "Not on the Hub: " + ", ".join(missing)
                             + ". Save it in the Blocks editor first. Nothing was committed.")
+                configs = self._pull_robot_config(dest) if self.cfg["robot_config"] else None
                 browser = self._copy_editor_files() if draw else None
                 files = self._mirror_into_repo(dest, programs)
+                if configs is not None:
+                    files += self._mirror_robot_config(dest / "config", configs)
                 if draw:
                     self.step("drawing")
                     picture_result = self._update_pictures(programs, browser)
@@ -911,6 +917,71 @@ class Helper:
                 raise HelperError(500, "git_failed",
                                   f"Could not update {target} in the robot repo: {e}") from e
         return copied
+
+    # ---- robot configurations ------------------------------------------
+
+    def _pull_robot_config(self, dest: Path) -> list[str] | None:
+        """Copy the Hub's robot configurations (/sdcard/FIRST/*.xml with a <Robot> root) into dest/config.
+
+        Returns the configuration file names, or None when they couldn't be
+        read (the repo's copies are then left as they were). Never fails the backup.
+        """
+        try:
+            names = self._list_remote_dir(HUB_FIRST)
+        except HelperError as e:
+            self.log(f"Robot configuration: {e.message}")
+            return None
+        folder = dest / "config"
+        folder.mkdir(exist_ok=True)
+        kept = []
+        for name in sorted(names or ()):
+            if not name.lower().endswith(".xml") or "/" in name:
+                continue
+            rc, out, err = self.adb("pull", f"{HUB_FIRST}/{name}", str(folder / name))
+            if rc != 0 or not (folder / name).is_file():
+                self.log(f"Robot configuration: could not copy {name}: {_combined(out, err) or f'exit {rc}'}")
+                return None
+            if pictures.is_robot_config((folder / name).read_bytes()):
+                kept.append(name)
+        active = self._active_config_name()
+        if active is not None:
+            (folder / pictures.ACTIVE_CONFIG_FILE).write_text(active + "\n", encoding="utf-8")
+        return kept
+
+    def _active_config_name(self) -> str | None:
+        """The Hub's active configuration name (the Blocks editor asks the Hub the same way)."""
+        url = f"http://{self.cfg['hub_host']}:{self.cfg['hub_http_port']}/get_config_name"
+        try:
+            req = Request(url, data=b"", method="POST",
+                          headers={"Content-Type": "application/x-www-form-urlencoded"})
+            with urlopen(req, timeout=5) as r:
+                name = r.read(512).decode("utf-8", "replace").strip()
+        except (OSError, ValueError) as e:
+            self.log(f"Robot configuration: could not ask the Hub which configuration is active: {e}")
+            return None
+        return name if name and "\n" not in name and "<" not in name else None
+
+    def _mirror_robot_config(self, pulled: Path, names: list[str]) -> int:
+        target = self.repo / pictures.CONFIG_DIR
+        try:
+            if target.is_dir():
+                for old in target.glob("*.xml"):
+                    if old.name not in names:
+                        old.unlink()
+            if names:
+                target.mkdir(exist_ok=True)
+            for name in names:
+                shutil.copy2(pulled / name, target / name)
+            active = pulled / pictures.ACTIVE_CONFIG_FILE
+            if names and active.is_file():
+                shutil.copy2(active, target / pictures.ACTIVE_CONFIG_FILE)
+            elif not names:
+                with contextlib.suppress(FileNotFoundError):
+                    (target / pictures.ACTIVE_CONFIG_FILE).unlink()
+        except OSError as e:
+            self.log(f"Robot configuration: could not update {target}: {e}")
+            return 0
+        return len(names)
 
     # ---- pictures of Blocks programs ------------------------------------
 
@@ -985,6 +1056,8 @@ class Helper:
 
     def _commit(self, message: str) -> tuple[bool, str | None, str | None]:
         names = ["blocks", "java"]
+        if self.cfg["robot_config"]:
+            names.append(pictures.CONFIG_DIR)
         if self.cfg["blocks_pictures"]:
             names += [pictures.PICTURES_DIR, pictures.INDEX_FILE]
         tracked = self.git_ok("ls-files", "-z", "--", *names, what="git ls-files")

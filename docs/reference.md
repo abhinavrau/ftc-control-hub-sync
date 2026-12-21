@@ -17,6 +17,7 @@ use the tool; it's for mentors, curious students and anyone changing the code.
 | `backup_keep` | `20` | How many `backups/` folders to keep. |
 | `allowed_origins` | `[]` | Extension origins allowed to use the helper. Setup pins the one that ran it; empty allows any extension that has the token. |
 | `blocks_pictures` | `true` | Draw a picture of each Blocks program and keep `blocks-pictures/` and `BLOCKS.md` in the robot repo. See [Pictures of Blocks code](#pictures-of-blocks-code). |
+| `robot_config` | `true` | Back up the Hub's robot configurations (`/sdcard/FIRST/*.xml` files whose root is `<Robot>`) into `robot-config/`, with the active one's name in `robot-config/active-config.txt`. |
 | `picture_browser` | `""` | The browser to draw with. Empty finds Chrome, Edge, Chromium or Brave, then Firefox. |
 | `picture_timeout_s` | `180` | How long one backup may spend drawing before it gives up on pictures. |
 | `cache_dir` | `cache` | Where the copies of the Hub's Blocks editor files live (relative paths are inside the tool folder). Must be outside the robot repo. |
@@ -88,7 +89,8 @@ message.
   the commit; every other Blocks program stays as last committed. A named
   program that is not on the Hub stops the sync (404 `program_not_found`).
 * Files deleted on the Hub are deleted in the commit.
-* Only programs are committed: the `.blk` and `.js` files at the top of
+* Only programs (plus, with the options on, `robot-config/`, `blocks-pictures/`
+  and `BLOCKS.md`) are committed: the `.blk` and `.js` files at the top of
   `blocks/`, and `java/src/` minus `*.tmp` files. The Hub's other files are
   skipped: `clipboard.xml` and `projectslock/` in `blocks/`, and `build/`,
   `lib/`, `srcBackups/` and the rest of `java/`, which are never pulled.
@@ -143,6 +145,15 @@ How the pictures are made (`scripts/blocks_pictures.py`,
 3. A device that isn't in the Hub's active configuration shows the name saved
    in the program (the editor would show the first configured device instead).
 4. A program deleted from the Hub loses its picture in the same commit.
+
+With `robot_config` on, `BLOCKS.md` also ends with a **Robot configuration**
+section: the active configuration's devices (name, type, hub, port), the other
+configurations folded away, and a ⚠️ next to any device a program uses that the
+active configuration doesn't have. The helper copies each configuration with
+`adb pull` and asks the Hub for the active name the way the Blocks editor does
+(`POST /get_config_name`). If either step fails, the backup goes on and the
+repo's copies stay as they were. Configurations are backed up only; restore
+doesn't put them back on the Hub.
 
 The `POST /sync` result has `pictures`: `{"drawn": [names], "failed": {name:
 reason}, "skipped": reason or null}`, or `null` when pictures are off.

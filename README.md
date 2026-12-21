@@ -319,6 +319,10 @@ judge or a teammate at home can read your code on GitHub with no Control Hub.
 Open **`BLOCKS.md`** in your robot code repo: it lists every program with its
 picture, the motors and sensors it uses, its functions, and the notes you
 wrote in the blocks. The pictures themselves are in `blocks-pictures/`.
+At the bottom it lists your robot configuration (every motor, servo and sensor
+name, and which port it's plugged into), and warns if a program uses a device
+the active configuration doesn't have. The configuration files are backed up
+in `robot-config/`.
 
 The pictures are drawn on your laptop with Chrome, Edge or Firefox (it runs
 hidden; you won't see a window). Only programs that changed are drawn again.

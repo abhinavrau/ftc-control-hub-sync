@@ -74,6 +74,7 @@ def make_config(tmp_path, hub, robot_repo):
             # Pictures need a browser and the Hub's editor files; tests in
             # test_pictures.py turn them on.
             "blocks_pictures": False,
+            "robot_config": False,
         }
         raw.update(overrides)
         return raw

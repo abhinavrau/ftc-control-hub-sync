@@ -195,7 +195,8 @@ def test_backup_draws_pictures_and_writes_blocks_md(pictures_on, hub, robot_repo
     status, payload = client.sync()
     assert status == 200 and payload["committed"] is False
     assert payload["pictures"]["drawn"] == []
-    assert hub.http_log == ["hardware"]  # the editor files are copied once per helper run
+    # The editor files are copied once per helper run.
+    assert [p for p in hub.http_log if p != "get_config_name"] == ["hardware"]
 
     # One program changes: only it is drawn again. A deleted program loses its picture.
     hub.put("/sdcard/FIRST/blocks/Drive.blk", blk(motor_block("rightAsDcMotor")))
@@ -258,6 +259,74 @@ def test_pictures_off_leaves_the_repo_alone(client, hub, robot_repo):
     status, payload = client.sync()
     assert status == 200 and payload["pictures"] is None
     assert "BLOCKS.md" not in tracked(robot_repo)
+
+
+# --------------------------------------------------------------------------
+# Robot configurations
+# --------------------------------------------------------------------------
+
+ROBOT_XML = """<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<Robot type="FirstInspires-FTC">
+  <LynxUsbDevice name="Control Hub Portal" serialNumber="(embedded)" parentModuleAddress="173">
+    <LynxModule name="Control Hub" port="173">
+      <goBILDA5202SeriesMotor name="arm" port="0" />
+      <Servo name="claw" port="2" />
+      <LynxEmbeddedIMU name="imu" port="0" bus="0" />
+    </LynxModule>
+    <LynxModule name="Expansion Hub 2" port="2">
+      <goBILDA5202SeriesMotor name="lift" port="1" />
+    </LynxModule>
+  </LynxUsbDevice>
+  <Webcam name="Webcam 1" serialNumber="ABC123" />
+</Robot>
+"""
+
+
+def test_read_robot_config(tmp_path):
+    (tmp_path / "MyBot.xml").write_text(ROBOT_XML)
+    cfg = bp.read_robot_config(tmp_path / "MyBot.xml")
+    assert cfg.name == "MyBot"
+    assert cfg.devices == [("arm", "goBILDA5202SeriesMotor", "Control Hub", "0"),
+                           ("claw", "Servo", "Control Hub", "2"),
+                           ("imu", "LynxEmbeddedIMU", "Control Hub", "I2C bus 0"),
+                           ("lift", "goBILDA5202SeriesMotor", "Expansion Hub 2", "1"),
+                           ("Webcam 1", "Webcam", "", "")]
+    (tmp_path / "other.xml").write_text("<Calibrations/>")
+    assert bp.read_robot_config(tmp_path / "other.xml") is None
+
+
+def test_backup_keeps_robot_configurations(start_helper, hub, robot_repo):
+    client, _ = start_helper(robot_config=True, blocks_pictures=True, picture_browser="/nowhere/chrome")
+    hub.web.mkdir()
+    (hub.web / "get_config_name").write_text("MyBot")
+    hub.put("/sdcard/FIRST/MyBot.xml", ROBOT_XML)
+    hub.put("/sdcard/FIRST/OldBot.xml", ROBOT_XML.replace('"arm"', '"oldArm"'))
+    hub.put("/sdcard/FIRST/webcamcalibrations.xml", "<Calibrations/>")
+    hub.put("/sdcard/FIRST/blocks/A.blk", blk(motor_block("armAsDcMotor"), motor_block("wristAsServo")))
+    status, payload = client.sync()
+    assert status == 200 and payload["committed"] is True, payload
+    files = tracked(robot_repo)
+    assert {"robot-config/MyBot.xml", "robot-config/OldBot.xml", "robot-config/active-config.txt"} <= set(files)
+    assert "robot-config/webcamcalibrations.xml" not in files
+    page = (robot_repo / "BLOCKS.md").read_text()
+    assert "The Hub's active configuration is **MyBot**" in page
+    assert "| `lift` | goBILDA5202SeriesMotor | Expansion Hub 2 | 1 |" in page
+    assert "<details><summary>OldBot (not active)</summary>" in page
+    assert "`arm` (DcMotor), `wrist` (Servo) ⚠️ not in the active configuration" in page
+
+    # A configuration deleted on the Hub is deleted in the next backup.
+    hub.remove("/sdcard/FIRST/OldBot.xml")
+    status, payload = client.sync()
+    assert status == 200 and payload["committed"] is True
+    assert "robot-config/OldBot.xml" not in tracked(robot_repo)
+
+
+def test_robot_config_off(start_helper, hub, robot_repo):
+    client, _ = start_helper(robot_config=False)
+    hub.put("/sdcard/FIRST/MyBot.xml", ROBOT_XML)
+    hub.put("/sdcard/FIRST/blocks/A.blk", blk(motor_block()))
+    assert client.sync()[0] == 200
+    assert not any(f.startswith("robot-config/") for f in tracked(robot_repo))
 
 
 # --------------------------------------------------------------------------
