@@ -627,8 +627,10 @@ class Helper:
             return False, f"Wi-Fi switching is not supported on {sys.platform}."
         self.log(f"Switching Wi-Fi to '{ssid}'")
         rc, out, err = run_cmd(cmd, timeout=self.cfg["command_timeout_s"])
-        if rc != 0:
-            detail = _combined(out, err) or f"exit {rc}"
+        said = _combined(out, err)
+        # macOS networksetup exits 0 even when it could not join.
+        if rc != 0 or WIFI_FAILED_RE.search(said):
+            detail = said or f"exit {rc}"
             self.log(f"Wi-Fi switch to '{ssid}' failed: {detail}")
             return False, detail
         return True, ""
@@ -1250,6 +1252,10 @@ GIT_SPOTS = ("C:/Program Files/Git/cmd/git.exe", "/opt/homebrew/bin/git", "/usr/
              "/usr/bin/git")
 
 
+# What macOS networksetup prints, with exit code 0, when it could not join.
+WIFI_FAILED_RE = re.compile(r"^(Failed to join network|Could not find network)", re.MULTILINE)
+
+
 def _wifi_tool(name: str, tool_dir: str) -> str:
     if tool_dir:
         return shutil.which(name, path=tool_dir) or str(Path(tool_dir) / name)
@@ -1264,13 +1270,24 @@ def current_ssid(raw: dict, plat: str = sys.platform) -> str | None:
         pattern = r"^\s*SSID\s*:\s*(.+?)\s*$"
     elif plat == "darwin":
         dev = raw.get("macos_wifi_device") or "en0"
-        cmd = [_wifi_tool("networksetup", tool_dir), "-getairportnetwork", dev]
-        pattern = r"^Current Wi-Fi Network:\s*(.+?)\s*$"
+        found = _ssid_from([_wifi_tool("networksetup", tool_dir), "-getairportnetwork", dev],
+                           r"^Current Wi-Fi Network:\s*(.+?)\s*$")
+        if found:
+            return found
+        # macOS 15 answers "not associated" above even when it is joined;
+        # ipconfig still names the network unless macOS redacts it too.
+        found = _ssid_from([_wifi_tool("ipconfig", tool_dir), "getsummary", dev],
+                           r"^\s*SSID\s*:\s*(.+?)\s*$")
+        return None if found == "<redacted>" else found
     elif plat.startswith("linux"):
         cmd = [_wifi_tool("nmcli", tool_dir), "-t", "-f", "active,ssid", "device", "wifi"]
         pattern = r"^yes:(.+?)\s*$"
     else:
         return None
+    return _ssid_from(cmd, pattern)
+
+
+def _ssid_from(cmd: list[str], pattern: str) -> str | None:
     rc, out, _ = run_cmd(cmd, timeout=10)
     if rc != 0 or not isinstance(out, str):
         return None
