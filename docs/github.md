@@ -1,7 +1,7 @@
 # GitHub for teams
 
-The [README](../README.md#-back-up-to-github-and-work-as-a-team) has the 5
-steps to turn on **Push to GitHub**. This page is for after that: using
+The [README](../README.md#-share-with-your-team-on-github) shows how to turn
+on **Push to GitHub**. This page is for after that: using
 GitHub to see your history, setting up more laptops, and keeping track of the
 code you took to a competition.
 
@@ -60,8 +60,8 @@ and when.
 3. Each student ticks **Push to GitHub after each backup** in the popup.
 
 Now any laptop can restore any backup that was pushed, even one made on
-another laptop. Click **Get latest changes from GitHub** in **Get an old version
-back** and the newest backups from every laptop show up in the list, each
+another laptop. Click **Get latest changes from GitHub** on the **Get old code
+back** tab and the newest backups from every laptop show up in the list, each
 with **by** and the name of whoever made it. Every push also gets them first.
 
 ## Daily habits for a team
