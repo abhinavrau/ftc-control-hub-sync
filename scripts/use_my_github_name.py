@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Label your backups with your own name, taken from your GitHub account.
+"""Label your backups with your GitHub username and private email.
 
 Run it once, logged in to the laptop as yourself, after `gh auth login`:
 
     python3 scripts/use_my_github_name.py
 
-It sets Git's user.name to the name on your GitHub profile (or your username
-if the profile has no name) and user.email to your private GitHub noreply
-address, so GitHub links each backup to your account without showing your
-real email. The popup then lists every backup as "... by <your name>".
+It sets Git's user.name to your GitHub username and user.email to your
+private GitHub noreply address, so GitHub links each backup to your account
+without showing your real name or email. The popup then lists every backup as
+"... by <your username>". Also turn on "Keep my email addresses private" at
+https://github.com/settings/emails.
 """
 from __future__ import annotations
 
@@ -25,9 +26,7 @@ def run(cmd: list[str]) -> subprocess.CompletedProcess:
 def identity_from_profile(profile: dict) -> tuple[str, str]:
     """(name, email) for Git from a GitHub /user response."""
     login = profile["login"]
-    name = (profile.get("name") or "").strip() or login
-    email = f"{profile['id']}+{login}@users.noreply.github.com"
-    return name, email
+    return login, f"{profile['id']}+{login}@users.noreply.github.com"
 
 
 def main() -> int:
@@ -52,6 +51,7 @@ def main() -> int:
             return 1
     print(f"Done. Your backups will say: by {name}")
     print(f"(Git email: {email}, GitHub's private address for you.)")
+    print('Also turn on "Keep my email addresses private" at https://github.com/settings/emails')
     return 0
 
 

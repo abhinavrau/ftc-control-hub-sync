@@ -7,14 +7,10 @@ import subprocess
 import use_my_github_name as gn
 
 
-def test_profile_name_and_noreply_email():
-    assert gn.identity_from_profile({"login": "maya-codes", "id": 42, "name": "Maya Lee"}) == (
-        "Maya Lee", "42+maya-codes@users.noreply.github.com")
-
-
-def test_falls_back_to_username_when_profile_has_no_name():
-    for name in (None, "", "   "):
-        assert gn.identity_from_profile({"login": "maya-codes", "id": 42, "name": name})[0] == "maya-codes"
+def test_username_and_noreply_email_not_real_name():
+    for name in ("Maya Lee", None, ""):
+        assert gn.identity_from_profile({"login": "maya-codes", "id": 42, "name": name}) == (
+            "maya-codes", "42+maya-codes@users.noreply.github.com")
 
 
 def fake(monkeypatch, gh_rc=0):
@@ -35,9 +31,11 @@ def fake(monkeypatch, gh_rc=0):
 def test_sets_global_git_identity(monkeypatch, capsys):
     calls = fake(monkeypatch)
     assert gn.main() == 0
-    assert ["git", "config", "--global", "user.name", "Maya Lee"] in calls
+    assert ["git", "config", "--global", "user.name", "maya-codes"] in calls
     assert ["git", "config", "--global", "user.email", "42+maya-codes@users.noreply.github.com"] in calls
-    assert "by Maya Lee" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "by maya-codes" in out and "Maya Lee" not in out
+    assert "github.com/settings/emails" in out
 
 
 def test_not_signed_in_changes_nothing(monkeypatch, capsys):
