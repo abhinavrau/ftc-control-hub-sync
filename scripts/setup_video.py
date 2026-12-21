@@ -25,8 +25,8 @@ Stand-ins, so the video never shows or changes this Mac's own account:
     it and the gh stand-in then counts as signed in. No real GitHub account is used.
   * "Start the helper at login" runs the launch agent's program as a background process
     instead of adding it to this Mac's login items (a launchctl stand-in).
-  * The setup page gets the Wi-Fi names typed in (HUB_SSID, INTERNET_SSID), with Wi-Fi
-    switching turned off: the video never switches Wi-Fi (record with a network cable).
+  * The setup page fills in the robot Wi-Fi it sees (HUB_SSID); INTERNET_SSID is typed, and
+    Switch Wi-Fi stays on. Nothing switches during this video; the tutorial shows that.
 --code-from copies this folder's current files over the fresh clone of this tool (for
 recording before a branch is merged); the video still shows the clone.
 
@@ -69,8 +69,8 @@ HUB = "http://192.168.43.1:8080"
 BLOCKS_LIST = f"{HUB}/?page=FtcBlocksProjects.html&pop=true"
 CLONE_URL = "https://github.com/abhinavrau/ftc-control-hub-sync.git"
 TEAM = "YOUR-TEAM"
-HUB_SSID = "17346-CH-G"      # typed on the setup page
-INTERNET_SSID = "gWifi"
+HUB_SSID = "17346-CH-G"      # the Wi-Fi this laptop is on; the setup page fills it in
+INTERNET_SSID = "Blownie Extra"
 ROBOT_URL = f"https://github.com/{TEAM}/team-12345-robot-code.git"
 DEMO_HOME = Path("/Users/Shared/ftc-setup-demo")
 TERM_PORT = 47830
@@ -498,7 +498,7 @@ def main() -> int:
             if args.code_from:
                 src = args.code_from.expanduser().resolve()
                 subprocess.run(["rsync", "-a", "--exclude", ".git", "--exclude", "hub-backups",
-                                "--exclude", "config.local.json", "--exclude", "__pycache__",
+                                "--exclude", "config.local.json", "--exclude", "demo-wifi.local.json", "--exclude", "__pycache__",
                                 "--exclude", ".pytest_cache", f"{src}/", f"{clone}/"], check=True)
             run("cd ftc-control-hub-sync")
             pause(studio_wait(studio) - 4)
@@ -637,18 +637,36 @@ def main() -> int:
                 wait=False)
             pause(studio_wait(studio))
             auto = ob.locator("#autoWifiCheck")
-            say("2. Which Wi-Fi networks do you use? Type your robot's Wi-Fi name, "
-                "and the Wi-Fi you use for the internet.", wait=False)
-            for box, name in (("#hubSsidInput", HUB_SSID), ("#internetSsidInput", INTERNET_SSID)):
-                field = ob.locator(box)
-                ob_pointer.click(field, dx=0.3)
-                field.fill("")
-                field.press_sequentially(name, delay=70)
-                pause(0.5)
-            pause(studio_wait(studio) - 4)
-            say("Salsanator can hop between them for you. This laptop has a cable for the internet, "
-                "so we turn Switch Wi-Fi off. You can change it later under More options.", wait=False)
-            if auto.is_checked():
+            say("2. Which Wi-Fi networks do you use? It sees this laptop is on the robot's Wi-Fi "
+                f"right now, {HUB_SSID}, and fills it in.", wait=False)
+            hub_box = ob.locator("#hubSsidInput")
+            if ob.locator("#wifiNow").is_visible():
+                ob_pointer.move_to(ob.locator("#wifiNow"), dx=0.4, dy=0.5)
+            if hub_box.input_value() != HUB_SSID:  # the helper could not tell: type it
+                ob_pointer.click(hub_box, dx=0.3)
+                hub_box.fill("")
+                hub_box.press_sequentially(HUB_SSID, delay=70)
+            else:
+                ob_pointer.move_to(hub_box, dx=0.3)
+            pause(studio_wait(studio) - 1)
+            say("Type the Wi-Fi you use for the internet.", wait=False)
+            net_box = ob.locator("#internetSsidInput")
+            ob_pointer.click(net_box, dx=0.3)
+            net_box.fill("")
+            net_box.press_sequentially(INTERNET_SSID, delay=90)
+            pause(1.0)
+            if ob.locator("#hubPasswordInput").is_visible():
+                say("On a Mac, also type each Wi-Fi's password, so it can switch. "
+                    "They stay on this laptop.", wait=False)
+                for box in ("#hubPasswordInput", "#internetPasswordInput"):
+                    ob_pointer.click(ob.locator(box), dx=0.3)
+                    ob.locator(box).press_sequentially("not-a-real-one", delay=60)  # shows as dots
+                    pause(0.4)
+                pause(max(0.5, studio_wait(studio) - 3.5))
+            say("Leave Switch Wi-Fi ticked. When you back up, Salsanator hops to the internet Wi-Fi "
+                "to reach GitHub, then comes right back to the robot.", wait=False)
+            ob_pointer.move_to(auto, dx=0.05)
+            if not auto.is_checked():
                 ob_pointer.click(auto)
             pause(studio_wait(studio) - 1)
             push = ob.locator("#pushCheck")

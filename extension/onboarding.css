@@ -50,4 +50,5 @@ label.choice { display: flex; gap: 8px; align-items: center; margin: 8px 0 6px; 
 .wifi-now { margin-bottom: 10px; padding: 6px 10px; border-radius: 8px; background: #FFF0CC; }
 .ob-card .row { margin-bottom: 12px; }
 .ob-card .row input { margin-bottom: 0; }
+.ob-card .row:has(+ .wifi-password:not([hidden])) { margin-bottom: 6px; }
 .done h2 { color: var(--guac-green); }

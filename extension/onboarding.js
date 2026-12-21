@@ -150,7 +150,8 @@ function onRepoChange() {
   }
 }
 
-const HUB_SSID_RE = /^FTC-|-RC$|^DIRECT-/i;
+// Robot Wi-Fi names: FTC-..., ...-RC, Wi-Fi Direct, or a team number first (17346-CH-G).
+const HUB_SSID_RE = /^FTC-|-RC$|^DIRECT-|^\d{3,6}-/i;
 
 async function loadForm() {
   let r = await api("GET", "/setup");
@@ -194,6 +195,14 @@ async function loadForm() {
     const box = HUB_SSID_RE.test(now) ? $("hubSsidInput") : $("internetSsidInput");
     if (!box.value) box.value = now;
   }
+  const mac = info.platform === "darwin";
+  const saved = info.wifiPasswordSaved || {};
+  for (const [id, which] of [["hubPasswordInput", "hub"], ["internetPasswordInput", "internet"]]) {
+    $(id).hidden = !mac;
+    $(id).value = "";
+    if (saved[which]) $(id).placeholder = "Password saved (type to change)";
+  }
+  $("macPasswordNote").hidden = !mac;
   $("autoWifiCheck").checked = typeof s.autoWifi === "boolean" ? s.autoWifi
     : (info.configured ? !!info.autoWifi : true);
   if (typeof s.pushChecked === "boolean") { $("pushCheck").checked = s.pushChecked; state.pushTouched = true; }
@@ -213,6 +222,10 @@ async function finish(e) {
     autoWifi: $("autoWifiCheck").checked,
     autoPush: $("pushCheck").checked,
   };
+  if (!$("hubPasswordInput").hidden) {
+    body.hubWifiPassword = $("hubPasswordInput").value;
+    body.internetWifiPassword = $("internetPasswordInput").value;
+  }
   if (v === "__clone") body.cloneUrl = $("cloneUrlInput").value.trim();
   else if (v === "__path") body.codeRepoPath = $("repoPathInput").value.trim();
   else body.codeRepoPath = v;

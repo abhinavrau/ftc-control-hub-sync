@@ -8,7 +8,7 @@ too small in a GIF. This reads the raw, full-resolution screen.mp4 of each recor
 instead, crops each part of a clip to the popup with the page beside it (or to the
 Blocks editor), and puts a short step caption in a band on top.
 
-The times below are in seconds of the recordings made on 2026-12-20; after re-recording,
+The times below are in seconds of the recordings made on 2026-12-20 (evening); after re-recording,
 read the new times from the subtitles in captions.ass and update CLIPS.
 """
 from __future__ import annotations
@@ -26,43 +26,48 @@ OUT = ROOT / "docs" / "videos"
 CROPS = {
     "popup": (640, 70, 2240, 1400),  # the toolbar popup, with the page beside it
     "left": (0, 70, 2240, 1400),     # the Blocks editor: Save OpMode and the speed block
+    "lower": (640, 400, 2240, 1730),  # the setup page's lower half: Wi-Fi passwords, Finish setup
 }
 W, H, BAND = 1200, 750, 64
 FPS = 10
 
 # name: (recording, speed-up, [(from, to, crop)], [(from, to, caption)])
 CLIPS = {
-    "preview-backup": ("tutorial", 1.5,
-                       [(24.8, 57.3, "popup")],
-                       [(24.8, 34.4, "Open the popup: it knows which program is open"),
-                        (34.4, 38.2, "1. Type what you changed"),
-                        (38.2, 40.7, "2. Pick how well it works"),
-                        (40.7, 44.2, "3. Click Back Up"),
-                        (44.2, 50.3, "✓ Backed up, with your note"),
-                        (50.3, 57.3, "Two peppers: Hot. Safe on this laptop")]),
+    "preview-backup": ("tutorial", 2.0,
+                       [(25.1, 73.5, "popup")],
+                       [(25.1, 34.5, "Open the popup: it knows which program is open"),
+                        (34.5, 38.2, "1. Type what you changed"),
+                        (38.2, 40.6, "2. Pick how well it works"),
+                        (40.6, 42.9, "3. Click Back Up"),
+                        (42.9, 54.8, "It hops to the internet Wi-Fi for GitHub, step by step"),
+                        (54.8, 59.7, "The first time, it says why"),
+                        (59.7, 66.8, "✓ Backed up, and back on the robot's Wi-Fi"),
+                        (66.8, 73.5, "Ghost Pepper: on this laptop and GitHub")]),
     "preview-unsaved": ("tutorial", 2.0,
-                        [(57.8, 70.9, "left"), (70.9, 79.7, "popup"), (79.7, 85.2, "left")],
-                        [(57.8, 62.7, "Change something: speed 0.8 → 0.5"),
-                         (62.7, 70.9, "Forgot to save? It says Not saved"),
-                         (70.9, 79.7, "The popup warns you before a backup"),
-                         (79.7, 85.2, "Click Save OpMode: all good")]),
+                        [(73.5, 86.8, "left"), (86.8, 95.5, "popup"), (95.5, 101.2, "left")],
+                        [(73.5, 78.5, "Change something: speed 0.8 → 0.5"),
+                         (78.5, 86.8, "Forgot to save? It says Not saved"),
+                         (86.8, 95.5, "The popup warns you before a backup"),
+                         (95.5, 101.2, "Click Save OpMode: all good")]),
     "preview-restore": ("tutorial", 2.0,
-                        [(103.7, 132.1, "popup"), (132.1, 147.5, "left")],
-                        [(103.7, 108.3, "Open the Get old code back tab"),
-                         (108.3, 115.0, "Pick a backup: when, who, and the note"),
-                         (115.0, 117.8, "Your open program is already ticked"),
-                         (117.8, 126.7, "Restore as a copy, then confirm"),
-                         (126.7, 132.1, "It's on the Hub under a dated name"),
-                         (132.1, 138.6, "Open the copy from the Blocks page"),
-                         (138.6, 147.5, "The old version: speed is back to 0.8")]),
+                        [(138.4, 166.3, "popup"), (166.3, 182.6, "left")],
+                        [(138.4, 142.5, "Open the Get old code back tab"),
+                         (142.5, 149.1, "Pick a backup: when, who, and the note"),
+                         (149.1, 152.0, "Your open program is already ticked"),
+                         (152.0, 160.9, "Restore as a copy, then confirm"),
+                         (160.9, 166.3, "It's on the Hub under a dated name"),
+                         (166.3, 173.3, "Open the copy from the Blocks page"),
+                         (173.3, 182.6, "The old version: speed is back to 0.8")]),
     "preview-setup": ("setup", 2.0,
-                      [(91.0, 161.0, "popup")],
-                      [(91.0, 102.3, "Click Salsanator: its setup page opens"),
-                       (102.3, 113.7, "1. Your team's robot code: already picked"),
-                       (113.7, 132.8, "2. Your Wi-Fi networks"),
-                       (132.8, 139.9, "3. Send backups to GitHub?"),
-                       (139.9, 150.4, "Finish setup: no token to copy"),
-                       (150.4, 161.0, "Connected to robot: you're set up")]),
+                      [(91.3, 113.9, "popup"), (113.9, 161.0, "lower"), (161.0, 171.9, "popup")],
+                      [(91.3, 102.5, "Click Salsanator: its setup page opens"),
+                       (102.5, 113.9, "1. Your team's robot code: already picked"),
+                       (113.9, 126.3, "2. Robot Wi-Fi filled in; type the internet one"),
+                       (126.3, 134.2, "On a Mac, add both Wi-Fi passwords"),
+                       (134.2, 143.3, "Switch Wi-Fi stays on"),
+                       (143.3, 150.4, "3. Send backups to GitHub? Yes"),
+                       (150.4, 161.0, "Finish setup: no token to copy"),
+                       (161.0, 171.9, "Connected to robot: you're set up")]),
 }
 
 

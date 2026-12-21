@@ -72,6 +72,9 @@ DEFAULTS: dict[str, Any] = {
     "hub_ssid": "",
     "internet_ssid": "",
     "macos_wifi_device": "en0",
+    # Wi-Fi name -> password. macOS 15 joins a saved network from the command line only
+    # when given its password; Windows and Linux use their saved profiles.
+    "wifi_passwords": {},
     "auto_push": False,
     "backup_keep": 20,
     "allowed_origins": [],
@@ -365,6 +368,9 @@ def build_config(raw: dict, tool_root: Path = TOOL_ROOT) -> dict:
     for key in ("wifi_settle_s", "hub_poll_interval_s", "push_wait_s", "command_timeout_s"):
         if not isinstance(cfg[key], (int, float)) or isinstance(cfg[key], bool) or cfg[key] < 0:
             raise ConfigError(f"{key} must be a number of seconds.")
+    pw = cfg["wifi_passwords"]
+    if not isinstance(pw, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in pw.items()):
+        raise ConfigError("wifi_passwords must map Wi-Fi names to passwords.")
     origins = cfg["allowed_origins"]
     if not isinstance(origins, list) or not all(isinstance(o, str) for o in origins):
         raise ConfigError("allowed_origins must be a list of strings.")
@@ -474,7 +480,10 @@ def adb_connect(adb_path: str, target: str, timeout: float, log=None) -> tuple[s
     adb can answer "already connected" for a link that died when the Wi-Fi
     dropped or the Hub restarted; every later command then fails with "device
     offline". So after connecting, ask for the device state, and if it is not
-    "device", disconnect and connect once more.
+    "device", disconnect and connect again; if that doesn't help, restart this
+    laptop's adb server (it can hold on to the dead link) and connect a last
+    time. Still offline after that means the Hub's side is stuck, which only
+    turning the Hub off and on fixes (seen after the laptop's Wi-Fi switched).
 
     Returns (outcome, detail). outcome is "ok", "no_adb", "refused" or "offline".
     """
@@ -487,7 +496,7 @@ def adb_connect(adb_path: str, target: str, timeout: float, log=None) -> tuple[s
         return rc == 0 and text.strip() == "device", text
 
     detail = ""
-    for attempt in range(2):
+    for attempt in range(3):
         rc, text = run("connect", target)
         if rc in (124, 126, 127):
             return "no_adb", text
@@ -495,11 +504,18 @@ def adb_connect(adb_path: str, target: str, timeout: float, log=None) -> tuple[s
             return "refused", text or f"exit {rc}"
         ok, detail = ready()
         if ok:
+            if attempt and log:
+                log("adb reconnected to the Hub")
             return "ok", text
         if attempt == 0:
             if log:
                 log(f"adb lists the Hub but it is not ready ({detail or 'no state'}); reconnecting")
             run("disconnect", target)
+        elif attempt == 1:
+            if log:
+                log("Still not ready; restarting adb on this laptop")
+            run("kill-server")
+            run("start-server")
     return "offline", detail
 
 
@@ -615,6 +631,9 @@ class Helper:
             name, args = "netsh", ["wlan", "connect", f"name={ssid}"]
         elif plat == "darwin":
             name, args = "networksetup", ["-setairportnetwork", self.cfg["macos_wifi_device"], ssid]
+            password = self.cfg["wifi_passwords"].get(ssid)
+            if password:
+                args.append(password)
         elif plat.startswith("linux"):
             name, args = "nmcli", ["device", "wifi", "connect", ssid]
         else:
@@ -632,6 +651,9 @@ class Helper:
         if rc != 0 or WIFI_FAILED_RE.search(said):
             detail = said or f"exit {rc}"
             self.log(f"Wi-Fi switch to '{ssid}' failed: {detail}")
+            if sys.platform == "darwin" and not self.cfg["wifi_passwords"].get(ssid):
+                detail += (f" A Mac needs the password for '{ssid}' to switch to it: add it on the "
+                           "setup page (More options, then Change robot code folder or redo setup).")
             return False, detail
         return True, ""
 
@@ -664,11 +686,13 @@ class Helper:
         if outcome == "ok":
             return
         if outcome == "offline":
+            self.log(f"The Hub's adb link is stuck: {text or 'offline'}")
             raise HelperError(
-                502, "adb_failed",
-                f"adb reaches the Hub at {self.adb_target} but reports it as not ready "
-                f"({text or 'offline'}), even after reconnecting. Turn the Hub off and on, "
-                "rejoin its Wi-Fi, and try again.")
+                502, "hub_stuck",
+                "The Control Hub's connection is stuck. This can happen after the laptop's Wi-Fi "
+                "switches away and back. Turn the Hub off and on, wait until its light is green, "
+                "then try again (rejoin the Hub's Wi-Fi first if the laptop left it). "
+                "Your code on the Hub is safe.")
         if not self.hub_reachable(0.8):
             raise HelperError(502, "hub_unreachable",
                               f"Cannot reach the Control Hub at {self.cfg['hub_host']}. "
@@ -947,6 +971,10 @@ class Helper:
         try:
             if auto_wifi and internet_ssid:
                 self.step("joining_internet_wifi")
+                # Close the adb link first. Leaving the Hub's Wi-Fi with it open can leave
+                # the Hub's side stuck "offline" until the Hub is turned off and on.
+                run_cmd([self.cfg["adb_path"], "disconnect", self.adb_target],
+                        timeout=self.cfg["command_timeout_s"])
                 ok, detail = self.switch_wifi(internet_ssid)
                 switched = True
                 if not ok:
@@ -1435,6 +1463,11 @@ class Setup:
             "hubSsid": str(merged.get("hub_ssid") or ""),
             "internetSsid": str(merged.get("internet_ssid") or ""),
             "autoWifi": bool(merged.get("auto_wifi")),
+            # Whether a password is saved for each name; the passwords never leave the helper.
+            "wifiPasswordSaved": {
+                field: bool(isinstance(pw, dict) and merged.get(key) and pw.get(merged.get(key)))
+                for field, key, pw in (("hub", "hub_ssid", merged.get("wifi_passwords")),
+                                       ("internet", "internet_ssid", merged.get("wifi_passwords")))},
             "autoPush": bool(merged.get("auto_push")),
             "cloneParent": str(self.tool_root.parent),
             "platform": sys.platform,
@@ -1498,6 +1531,20 @@ class Setup:
                 if not isinstance(v, str):
                     raise HelperError(400, "bad_request", f"{field} must be a string.")
                 raw[key] = v.strip()
+        passwords = raw.get("wifi_passwords")
+        passwords = dict(passwords) if isinstance(passwords, dict) else {}
+        for key, field in (("hub_ssid", "hubWifiPassword"), ("internet_ssid", "internetWifiPassword")):
+            v = body.get(field)
+            if v is None or v == "":
+                continue  # blank keeps the saved one
+            if not isinstance(v, str):
+                raise HelperError(400, "bad_request", f"{field} must be a string.")
+            ssid = raw.get(key)
+            if not ssid:
+                raise HelperError(400, "bad_request", "Type the Wi-Fi name before its password.")
+            passwords[ssid] = v
+        if passwords:
+            raw["wifi_passwords"] = passwords
         for key, field in (("auto_wifi", "autoWifi"), ("auto_push", "autoPush")):
             v = body.get(field)
             if v is not None:

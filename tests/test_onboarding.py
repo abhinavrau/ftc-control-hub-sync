@@ -195,3 +195,31 @@ def test_current_ssid_on_macos_15(hub):
     assert lh.current_ssid(raw, "darwin") is None
     hub.set(network="", mac_hides="networksetup")
     assert lh.current_ssid(raw, "darwin") is None
+
+
+def test_setup_keeps_mac_wifi_passwords_in_the_helper(setup_server, robot_repo):
+    c, _, path = setup_server()
+    body = {"codeRepoPath": str(robot_repo), "hubSsid": "17346-CH-G", "internetSsid": "School",
+            "hubWifiPassword": "robot-secret", "internetWifiPassword": "school-secret"}
+    status, out = c.post("/setup", body, token=None, headers=ext())
+    assert status == 200, out
+    saved = json.loads(path.read_text())
+    assert saved["wifi_passwords"] == {"17346-CH-G": "robot-secret", "School": "school-secret"}
+    token = out["token"]
+    status, info = c.get("/setup", token=token, headers=ext())
+    assert info["wifiPasswordSaved"] == {"hub": True, "internet": True}
+    assert "secret" not in json.dumps(info) and "secret" not in json.dumps(out)
+    # Blank keeps the saved password; a new network starts without one.
+    body = dict(body, internetSsid="Pit", hubWifiPassword="", internetWifiPassword="")
+    status, _ = c.post("/setup", body, token=token, headers=ext())
+    assert status == 200
+    assert json.loads(path.read_text())["wifi_passwords"]["17346-CH-G"] == "robot-secret"
+    _, info = c.get("/setup", token=token, headers=ext())
+    assert info["wifiPasswordSaved"] == {"hub": True, "internet": False}
+
+
+def test_wifi_password_needs_a_name(setup_server, robot_repo):
+    c, _, _ = setup_server()
+    status, body = c.post("/setup", {"codeRepoPath": str(robot_repo), "hubSsid": "", "hubWifiPassword": "x"},
+                          token=None, headers=ext())
+    assert status == 400 and "Wi-Fi name" in body["error"]

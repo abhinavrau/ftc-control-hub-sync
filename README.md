@@ -10,9 +10,10 @@ when something breaks.
 
 ### 💾 Back up in one click
 
-Type what you changed, pick how well it works, click **Back Up**.
+Type what you changed, pick how well it works, click **Back Up**. With Push to GitHub on,
+it hops to your internet Wi-Fi to send it to GitHub, then comes back.
 
-<img src="docs/videos/preview-backup.gif" alt="Clip: the popup knows MecanumTeleOp is open; typing a note, picking Works on robot, clicking Back Up, and a green Backed up box" width="100%">
+<img src="docs/videos/preview-backup.gif" alt="Clip: the popup knows MecanumTeleOp is open; typing a note, picking Works on robot, clicking Back Up, the live steps as the laptop hops to the internet Wi-Fi to send it to GitHub and back, and Ghost Pepper: backed up here and on GitHub" width="100%">
 
 <sub>In the [full tutorial](#-walkthroughs) at 0:14.</sub>
 
@@ -23,7 +24,7 @@ before you back up.
 
 <img src="docs/videos/preview-unsaved.gif" alt="Clip: changing the speed to 0.5 shows an orange Not saved tag, the popup warns that MecanumTeleOp is not saved, and clicking Save OpMode clears it" width="100%">
 
-<sub>In the [full tutorial](#-walkthroughs) at 0:58.</sub>
+<sub>In the [full tutorial](#-walkthroughs) at 1:13.</sub>
 
 ### ⏪ Get any old version back
 
@@ -32,7 +33,7 @@ program is never touched.
 
 <img src="docs/videos/preview-restore.gif" alt="Clip: picking an older backup by date and who made it, restoring MecanumTeleOp as a copy, and opening the dated copy in the Blocks editor with speed back to 0.8" width="100%">
 
-<sub>In the [full tutorial](#-walkthroughs) at 1:43.</sub>
+<sub>In the [full tutorial](#-walkthroughs) at 2:17.</sub>
 
 Tick one box and every backup also goes to your team's GitHub, so the whole
 team has it ([how](#-back-up-to-github-and-work-as-a-team)).
@@ -44,7 +45,7 @@ team has it ([how](#-back-up-to-github-and-work-as-a-team)).
 
 ## 📺 Walkthroughs 
 
-**▶️ How to use it** · 4 min · for students
+**▶️ How to use it** · 4½ min · for students
 
 
 
@@ -52,8 +53,8 @@ https://github.com/user-attachments/assets/9383652f-9586-402b-b7a0-956fe082e81c
 
 
 
-0:14 Your first backup · 0:58 Change something (and forget to save) ·
-1:43 Get an old version back · 2:28 OnBot Java · 2:53 Tips for power users
+0:14 Your first backup · 1:13 Change something (and forget to save) ·
+2:17 Get an old version back · 3:03 OnBot Java · 3:42 Tips for power users
 
 **▶️ Set it up** · 3 min · once per laptop and student (shown on a Mac)
 
@@ -275,7 +276,10 @@ first time, it also explains why the Wi-Fi switches.
 </p>
 
 Join both networks once by hand first, so the laptop remembers their
-passwords. Wi-Fi switching is off by default. With it off, **Get latest changes
+passwords. On a Mac, also type both Wi-Fi passwords on the setup page (More options,
+then **Change robot code folder or redo setup**): macOS joins a network from the
+helper only when it's given the password. They stay in the helper's settings file
+on the laptop. Wi-Fi switching is off by default. With it off, **Get latest changes
 from GitHub** first reminds you that the laptop needs internet.
 
 ---
@@ -574,7 +578,7 @@ Two folded sections hold the settings you rarely need. Click one to open it. The
 | **Pair this browser** | The helper was set up with a different copy of the extension (another browser, or the `extension` folder moved). Click **Start setup**: the page shows the command that pairs this one. |
 | **Wrong helper token** | The token under **More options** doesn't match `helper_token` in `config.local.json`. Click **Change robot code folder or redo setup** there. |
 | **Robot not connected** | Join the Hub's Wi-Fi, and make sure the Hub is powered on. |
-| **reports it as not ready** or **device offline** | The laptop's link to the Hub went stale (the Wi-Fi dropped or the Hub restarted). Turn the Hub off and on, rejoin its Wi-Fi, and sync again. |
+| **Robot stuck: restart the Hub** or **The Control Hub's connection is stuck** | The Hub answers on Wi-Fi, but its adb link is stuck, which can happen after the laptop's Wi-Fi switches away and back. The helper has already tried reconnecting and restarting adb on the laptop. Turn the Hub off and on, wait until its light is green, rejoin its Wi-Fi if the laptop left it, and back up again. Your code on the Hub is safe, and your note is kept. |
 | **Already backed up. Nothing changed since last time.** | Nothing changed since your last backup, so there's nothing new to save. That's fine. |
 | **Please tell me who you are** | Git doesn't know who you are yet. Run the [setup](#step-2-run-the-setup) again. |
 | The backup list says **by** the wrong person | Backups are labeled with whoever is logged in to the laptop. Log in as yourself and run the [setup](#step-2-run-the-setup) once. |

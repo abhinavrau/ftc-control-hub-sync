@@ -12,7 +12,7 @@ common ones:
   5. Tips for power users
 
 The video gets a title band on top and running commentary just under it. Run it on a Mac on
-the Hub's Wi-Fi, with nothing covering the browser window (about 5 minutes):
+the Hub's Wi-Fi, with nothing covering the browser window (about 6 minutes):
 
     python3 scripts/tutorial_video.py
 
@@ -22,7 +22,11 @@ frontLeft, frontRight, backLeft and backRight (or pass --check-hardware no to sk
 The Hub must not already have MecanumTeleOp. The script puts it there, plus the
 restored copy the tutorial makes, and deletes both at the end. Your other programs are
 only read. Backups go to a new, empty robot repo in a temporary folder, so the story
-starts from "never backed up" every time.
+starts from "never backed up" every time. Push to GitHub and Switch Wi-Fi are on, as after
+setup: each backup hops to INTERNET_SSID, pushes to GITHUB_REPO and comes back to HUB_SSID.
+GITHUB_REPO must be a THROWAWAY repo: each run force-pushes a fresh start over it.
+A Mac switches Wi-Fi only with the passwords: put them in demo-wifi.local.json (ignored by
+Git) as {"<HUB_SSID>": "...", "<INTERNET_SSID>": "..."}. They are never printed.
 
 Output, in hub-backups/tutorial-<time>/ (ignored by Git): tutorial.mp4, captions.ass,
 screen.mp4 (the raw recording) and helper.log.
@@ -51,6 +55,10 @@ TARGET = "192.168.43.1:5555"
 BLOCKS = "/sdcard/FIRST/blocks"
 PROGRAM = "MecanumTeleOp"
 HELPER_PORT = 47821
+HUB_SSID = "17346-CH-G"      # the Hub's Wi-Fi
+INTERNET_SSID = "Blownie Extra"      # the Wi-Fi backups hop to for GitHub
+GITHUB_REPO = "https://github.com/abhinavrau/zz-throwaway-robot.git"  # a throwaway, reset each run
+WIFI_PASSWORDS = TOOL_ROOT / "demo-wifi.local.json"
 WINDOW = {"left": 0, "top": 30, "width": 1440, "height": 860}
 BLOCKS_LIST = f"{HUB}/?page=FtcBlocksProjects.html&pop=true"
 STAND_IN_JS = "// Replaced by the Blocks editor on Save.\n"
@@ -185,12 +193,24 @@ def main() -> int:
     ap.add_argument("--adb", default="adb")
     ap.add_argument("--check-hardware", default="yes", choices=["yes", "no"])
     args = ap.parse_args()
+    import json
+    try:
+        passwords = json.loads(WIFI_PASSWORDS.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        passwords = {}
+    missing = [s for s in (HUB_SSID, INTERNET_SSID) if not passwords.get(s)]
+    if sys.platform == "darwin" and missing:
+        print(f"Put the Wi-Fi passwords for {', '.join(missing)} in {WIFI_PASSWORDS} first "
+              '(like {"' + HUB_SSID + '": "...", "' + INTERNET_SSID + '": "..."}).')
+        return 1
     # A new robot repo for each recording: the first backup is really the first.
     repo = Path(tempfile.mkdtemp(prefix="ftc-tutorial-")) / "team-robot-code"
     repo.mkdir()
     for cmd in (["init", "-q", "-b", "main"], ["config", "user.name", "Maya Lee"],
                 ["config", "user.email", "maya@example.com"],
-                ["commit", "-q", "--allow-empty", "-m", "Start of the season"]):
+                ["commit", "-q", "--allow-empty", "-m", "Start of the season"],
+                ["remote", "add", "origin", GITHUB_REPO],
+                ["push", "-q", "--force", "-u", "origin", "main"]):
         subprocess.run(["git", *cmd], cwd=repo, check=True)
 
     import imageio_ffmpeg
@@ -217,6 +237,11 @@ def main() -> int:
         "code_repo_path": str(repo),
         "backups_dir": tempfile.mkdtemp(prefix="ftc-tutorial-backups-"),
         "adb_path": args.adb,
+        "hub_ssid": HUB_SSID,
+        "internet_ssid": INTERNET_SSID,
+        "auto_wifi": True,
+        "auto_push": True,
+        "wifi_passwords": {s: passwords[s] for s in (HUB_SSID, INTERNET_SSID) if passwords.get(s)},
     })
     helper_log = open(out / "helper.log", "w", encoding="utf-8")
     helper = lh.Helper(cfg, log=lambda m: (helper_log.write(m + "\n"), helper_log.flush()))
@@ -252,8 +277,10 @@ def main() -> int:
         if not ext_id:
             raise RuntimeError("the extension did not load")
         driver.goto(f"chrome-extension://{ext_id}/manifest.json")
-        # The token is already set up: the setup video shows that part.
-        driver.evaluate("t => chrome.storage.local.set({helperToken: t})", token)
+        # Set up as the setup video leaves it: token, Wi-Fi names, push and switching on.
+        driver.evaluate("""s => chrome.storage.local.set({helperToken: s.token, hubSsid: s.hub,
+            internetSsid: s.net, autoWifi: true, pushChecked: true, setupOpened: true})""",
+                        {"token": token, "hub": HUB_SSID, "net": INTERNET_SSID})
         with ctx.expect_page() as new_page:
             hub_window = driver.evaluate(
                 """w => new Promise(r => chrome.windows.create(
@@ -379,14 +406,27 @@ def main() -> int:
             say("Click Back Up.", wait=False)
             pause(0.8)
             pop.click("#syncBtn")
-            pop.text_has("#resultMsg", "Backed up at", 90)
+            pop.visible("#syncSteps", True, 30)
+            pop.show("#syncSteps")
+            say("It saves a copy on this laptop, then sends it to your team's GitHub. "
+                "The robot's Wi-Fi has no internet, so the laptop hops to your internet Wi-Fi "
+                "and back. You can watch each step.", wait=False)
+            pop.text_has("#syncSteps", "Why does the Wi-Fi switch?", 30)
+            pause(studio_wait(studio))
+            say("The first time, it explains why. Click Got it.", wait=False)
+            pause(1.5)
+            pop.click("#syncSteps .steps-why button")
+            pop.text_has("#resultMsg", "Also sent to GitHub", 120)
             pop.text_has("#blocksStatus", f"{PROGRAM}: backed up", 30)
-            say("Done! The green box means a copy is safe on this laptop. The status line shows when.")
+            pop.show("#resultMsg")
+            say("Done, and back on the robot's Wi-Fi. The green box says the copy is on this laptop "
+                "and on GitHub.")
             pop.visible("#heatMeter", True, 10)
+            pop.text_has("#heatMeter", "Ghost Pepper", 30)
             pop.show("#heatMeter")
             pop._call("flash", "#heatMeter")
-            say("Two peppers: Hot. Your code is on the robot and this laptop. "
-                "Three, Ghost Pepper, means it's on GitHub too.", extra=0.3)
+            say("Three peppers: Ghost Pepper. Your code is on the robot, this laptop and GitHub. "
+                "The safest it gets.", extra=0.3)
 
             # 2 ---------------------------------------------------------------------
             title("Part 2 of 5 · Change something (and forget to save)")
@@ -438,8 +478,12 @@ def main() -> int:
             pop.check("#statusChips input[value='compiles only']")
             pause(1.4)
             pop.click("#syncBtn")
-            pop.text_has("#resultMsg", "Backed up at", 90)
+            pop.visible("#syncSteps", True, 30)
+            pop.show("#syncSteps")
+            say("Back Up. Off to GitHub again, through the internet Wi-Fi.", wait=False)
+            pop.text_has("#resultMsg", "Also sent to GitHub", 120)
             pop.text_has("#blocksStatus", f"{PROGRAM}: backed up", 30)
+            pop.show("#resultMsg")
             say("Backed up again. Now there are two versions saved.", extra=0.5)
 
             # 3 ---------------------------------------------------------------------
@@ -504,19 +548,25 @@ def main() -> int:
             pop.type("#noteInput", "Checked the Java files", delay=0.06)
             pause(0.5)
             pop.click("#syncBtn")
-            pop.text_has("#resultMsg", "Already backed up", 90)
             say("Nothing changed in Java since the last backup, so there is nothing new to save. That's fine.",
-                extra=0.5)
+                wait=False)
+            pop.text_has("#resultMsg", "Already backed up", 120)
+            pop.show("#resultMsg")
+            pause(studio_wait(studio))
 
             # 5 ---------------------------------------------------------------------
             title("Part 5 of 5 · Tips for power users")
-            say("More options holds the settings you rarely need.", wait=False)
+            say("More options holds the settings you picked during setup.", wait=False)
             pop.click("#settingsDrawer summary")
-            pop.show("#pushCheck")
+            pop.show("#internetSsidInput")
             pause(studio_wait(studio))
-            say("Tick Push to GitHub to also send each backup to your team's GitHub, "
-                "so it's safe even if this laptop is lost: Ghost Pepper.", wait=False)
+            say("At a competition with no internet Wi-Fi? Untick Push to GitHub. "
+                "Backups wait on this laptop and go up next time.", wait=False)
             pop._call("flash", "#pushCheck")
+            pause(studio_wait(studio) + 0.5)
+            say("New Wi-Fi at school? Change the names here.", wait=False)
+            pop._call("flash", "#hubSsidInput")
+            pop._call("flash", "#internetSsidInput")
             pause(studio_wait(studio) + 0.5)
             pop.click("#settingsDrawer summary")
             pop.top()
