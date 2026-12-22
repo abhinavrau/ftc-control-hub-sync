@@ -42,18 +42,15 @@ program is never touched.
 
 <sub>In the [full tutorial](#-walkthroughs) at 2:17.</sub>
 
-### 📖 Anyone can read your Blocks code
+### 📖 Documentation for your Block code
 
-Every backup makes a page for each Blocks program on GitHub: its picture, the
-motors it uses, your notes, and links to the Java it calls. Send a link to a
-mentor or a judge. No robot needed.
+Every backup of a Block program makes a markdown page with its picture, the
+motors it uses, the notes, and links to the Java it calls. With upload to GitHub  [checked](#-share-with-your-team-on-github) you can easily share your code with your teammates, mentors and judges. No robot needed.
 
 <img src="docs/images/blocks-docs-page.png" alt="A program's page on GitHub: Arm Auto, an Autonomous program in the Red side group. It lists the Java methods it calls (RobotParts.init, driveForward, raiseArm, openClaw), each linked to its code with its description, then the notes from the blocks, like 0.8, not 0.5: the arm stalls below 0.6 with a sample, then a picture of the blocks" width="640">
 
 <sub>[How the pages are made](#-read-blocks-code-without-the-robot)</sub>
 
-Tick one box and every backup also goes to your team's GitHub, so the whole
-team has it ([how](#-share-with-your-team-on-github)).
 
 ## 🚀 Quick start
 
