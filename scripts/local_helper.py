@@ -557,7 +557,6 @@ class Helper:
         self._log = log or (lambda msg: print(msg, file=sys.stderr, flush=True))
         self.editor = pictures.EditorFiles(cfg["cache_dir"] / "blocks-editor", log=self.log)
         self.drawer = pictures.Drawer(self.editor, log=self.log)
-        self.listen_port: int = cfg["helper_port"]  # the server sets the port it really got
 
     # ---- plumbing -------------------------------------------------------
 
@@ -921,6 +920,13 @@ class Helper:
     # ---- robot configurations ------------------------------------------
 
     def _pull_robot_config(self, dest: Path) -> list[str] | None:
+        try:
+            return self._pull_robot_config_files(dest)
+        except Exception as e:  # never cost the student their backup
+            self.log(f"Robot configuration: {e!r}")
+            return None
+
+    def _pull_robot_config_files(self, dest: Path) -> list[str] | None:
         """Copy the Hub's robot configurations (/sdcard/FIRST/*.xml with a <Robot> root) into dest/config.
 
         Returns the configuration file names, or None when they couldn't be
@@ -956,7 +962,7 @@ class Helper:
                           headers={"Content-Type": "application/x-www-form-urlencoded"})
             with urlopen(req, timeout=5) as r:
                 name = r.read(512).decode("utf-8", "replace").strip()
-        except (OSError, ValueError) as e:
+        except Exception as e:  # http.client errors aren't OSErrors
             self.log(f"Robot configuration: could not ask the Hub which configuration is active: {e}")
             return None
         return name if name and "\n" not in name and "<" not in name else None
@@ -996,18 +1002,20 @@ class Helper:
             return None
         try:
             self.editor.fetch(self.cfg["hub_host"], self.cfg["hub_http_port"])
-        except (OSError, ValueError) as e:
+        except Exception as e:  # a bad reply from the Hub too (http.client.IncompleteRead)
             note = "using the copy from last time" if self.editor.ready() else "no pictures this time"
             self.log(f"Pictures: could not copy the Blocks editor files from the Hub ({e}); {note}")
         return browser
 
     def _changed_blocks(self) -> set[str]:
         """Programs whose .blk differs from the last commit (new ones included)."""
-        rc, out, _ = self.git("status", "--porcelain", "-z", "--untracked-files=all", "--", "blocks")
+        # binary: the text form is stripped, which would cut the leading space of " M blocks/A.blk".
+        rc, out, _ = self.git("status", "--porcelain", "-z", "--untracked-files=all", "--", "blocks",
+                              binary=True)
         if rc != 0:
             return set()
         changed = set()
-        for entry in out.split("\0"):
+        for entry in out.decode("utf-8", "replace").split("\0"):
             path = entry[3:] if len(entry) > 3 else ""
             if path.startswith("blocks/") and path.endswith(".blk") and path.count("/") == 1:
                 changed.add(path[len("blocks/"):-len(".blk")])
@@ -1027,6 +1035,10 @@ class Helper:
             candidates = names if programs is None else [n for n in programs if n in names]
             changed = self._changed_blocks()
             todo = [n for n in candidates if n in changed or not (pics / f"{n}.png").is_file()]
+            if todo and (browser is None or not self.editor.ready()):
+                for name in todo:  # an old picture would show code that has changed
+                    with contextlib.suppress(FileNotFoundError):
+                        (pics / f"{name}.png").unlink()
             if todo and browser is None:
                 result["skipped"] = "No Chrome, Edge, Brave or Firefox was found to draw with."
             elif todo and not self.editor.ready():
@@ -1034,7 +1046,7 @@ class Helper:
                                      "Pictures are drawn at the next backup made on the Hub's Wi-Fi.")
             elif todo:
                 self.log(f"Pictures: drawing {len(todo)} program(s) with {browser[1]}")
-                job = self.drawer.draw(blocks, todo, self.listen_port, browser,
+                job = self.drawer.draw(blocks, todo, browser,
                                        self.cfg["cache_dir"], self.cfg["picture_timeout_s"])
                 pics.mkdir(exist_ok=True)
                 for name, png in job.pngs.items():
@@ -1042,6 +1054,9 @@ class Helper:
                     result["drawn"].append(name)
                 result["failed"] = {n: job.errors.get(n) or job.error or "not drawn"
                                     for n in todo if n not in job.pngs}
+                for name in result["failed"]:  # an old picture would show code that has changed
+                    with contextlib.suppress(FileNotFoundError):
+                        (pics / f"{name}.png").unlink()
                 if job.error:
                     result["skipped"] = f"Drawing stopped: {job.error}"
                 for name, why in result["failed"].items():
@@ -1049,6 +1064,9 @@ class Helper:
             index = pictures.blocks_index(self.repo)
             if index is not None:
                 (self.repo / pictures.INDEX_FILE).write_text(index, encoding="utf-8", newline="\n")
+            else:  # no Blocks programs left
+                with contextlib.suppress(FileNotFoundError):
+                    (self.repo / pictures.INDEX_FILE).unlink()
         except Exception as e:  # a picture problem must never cost the student their backup
             self.log(f"Pictures: {e!r}")
             result["skipped"] = f"Pictures failed: {e}"
@@ -1066,6 +1084,9 @@ class Helper:
             target = self.repo / name
             has_files = target.is_file() or any(p.is_file() for p in target.rglob("*"))
             was_tracked = any(t == name or t.startswith(name + "/") for t in tracked.split("\0") if t)
+            if not was_tracked and name not in ("blocks", "java") and has_files and \
+                    self.git("check-ignore", "-q", "--", name)[0] == 0:
+                continue  # the team's .gitignore leaves it out; git add would fail on it
             if has_files or was_tracked:
                 paths.append(name)
         if not paths:
@@ -1778,8 +1799,6 @@ class HelperServer(ThreadingHTTPServer):
         self.helper = helper    # None while in setup mode
         self.setup = setup
         super().__init__(addr, handler)
-        if helper is not None:
-            helper.listen_port = self.port
 
     def allowed_origins(self) -> list[str]:
         return self.helper.cfg["allowed_origins"] if self.helper else []
@@ -1892,41 +1911,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._send(204, None)
 
-    def _draw(self) -> None:
-        """The hidden drawing page (blocks_pictures.Drawer). Its own origin, a one-time job id, no token."""
-        port = self.server.port
-        host = (self.headers.get("Host") or "").strip().lower()
-        origin = self.headers.get("Origin")
-        if host not in (f"127.0.0.1:{port}", f"localhost:{port}") or (
-                origin is not None and origin.rstrip("/") != f"http://{host}"):
-            return self._fail(403, "bad_origin", "Not allowed.")
-        helper = self.server.helper
-        m = re.fullmatch(r"/draw/([^/]+)/(.*)", urlparse(self.path).path)
-        if helper is None or not m:
-            return self._fail(404, "not_found", "No such drawing job.")
-        job, rest = m.group(1), unquote(m.group(2))
-        if self.command == "GET":
-            status, ctype, body = helper.drawer.handle_get(job, rest)
-            self.send_response(status)
-            self.send_header("Content-Type", ctype)
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("X-Content-Type-Options", "nosniff")
-            self.end_headers()
-            self.wfile.write(body)
-            return
-        try:
-            n = int(self.headers.get("Content-Length") or 0)
-        except ValueError:
-            n = -1
-        if n < 0 or n > pictures.MAX_PNG:
-            return self._fail(400, "bad_request", "Bad Content-Length.")
-        status = helper.drawer.handle_post(job, rest, self.rfile.read(n) if n else b"")
-        self._send(status, None)
-
     def do_GET(self):
-        if self.path.startswith("/draw/"):
-            return self._draw()
         if not self._gate():
             return
         path = urlparse(self.path).path
@@ -1953,8 +1938,6 @@ class Handler(BaseHTTPRequestHandler):
         self._fail(404, "not_found", f"No endpoint GET {path}")
 
     def do_POST(self):
-        if self.path.startswith("/draw/"):
-            return self._draw()
         if not self._gate():
             return
         path = urlparse(self.path).path
@@ -2003,7 +1986,6 @@ class Handler(BaseHTTPRequestHandler):
                 if old is not None and cfg["helper_port"] != old.cfg["helper_port"]:
                     cfg["helper_port"] = old.cfg["helper_port"]  # takes effect on restart
                 new = Helper(cfg, log=old._log if old else setup._log)
-                new.listen_port = server.port
                 if old is not None:
                     new.editor.refreshed = old.editor.refreshed
                 if old is not None:

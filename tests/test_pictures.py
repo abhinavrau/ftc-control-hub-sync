@@ -146,6 +146,21 @@ def test_blocks_index_matches_devices_the_way_blocks_names_them(tmp_path):
                        "`ghost` (DcMotor) ⚠️ not in the active configuration")
 
 
+def test_blocks_index_links_repeated_names_and_escapes_config_names(tmp_path):
+    (tmp_path / "blocks").mkdir()
+    for name in ("Two spaces", "Blocks programs", "Two  spaces"):
+        (tmp_path / "blocks" / f"{name}.blk").write_text(blk(motor_block()))
+    (tmp_path / bp.CONFIG_DIR).mkdir()
+    (tmp_path / bp.CONFIG_DIR / "A<b>&.xml").write_text(
+        '<Robot><LynxModule name="Control Hub"><Servo name="a|b" port="0" /></LynxModule></Robot>')
+    page = bp.blocks_index(tmp_path)
+    links = re.findall(r"\]\(#([^)]+)\)", page)
+    # GitHub numbers repeated headings; the page title "Blocks programs" comes first.
+    assert links == ["blocks-programs-1", "two-spaces", "two-spaces-1"]
+    assert "<summary>A&lt;b&gt;&amp; (not active)</summary>" in page
+    assert "| `a\\|b` |" in page
+
+
 def test_read_program_refuses_entities():
     info = bp.read_program("X", '<!DOCTYPE x [<!ENTITY a "b">]><xml>&a;</xml>')
     assert info.readable is False
@@ -246,6 +261,18 @@ def test_one_program_failing_to_draw_keeps_the_others(pictures_on, hub, robot_re
 
 
 @needs_chrome
+def test_a_changed_program_that_fails_to_draw_loses_its_old_picture(pictures_on, hub, robot_repo):
+    client, _ = pictures_on
+    hub.put("/sdcard/FIRST/blocks/A.blk", blk(motor_block()))
+    assert client.sync()[1]["pictures"]["drawn"] == ["A"]
+    hub.put("/sdcard/FIRST/blocks/A.blk", blk(motor_block("liftAsDcMotor"), fail=True))
+    status, payload = client.sync()
+    assert status == 200 and payload["committed"] is True and "A" in payload["pictures"]["failed"], payload["pictures"]
+    assert "blocks-pictures/A.png" not in tracked(robot_repo)  # not a picture of the old code
+    assert "No picture yet" in (robot_repo / "BLOCKS.md").read_text()
+
+
+@needs_chrome
 def test_one_program_backup_draws_only_that_program(pictures_on, hub, robot_repo):
     client, _ = pictures_on
     hub.put("/sdcard/FIRST/blocks/A.blk", blk(motor_block()))
@@ -272,6 +299,56 @@ def test_backup_without_a_browser_still_succeeds(start_helper, hub, robot_repo):
     status, payload = client.sync()
     assert status == 200 and payload["committed"] is True
     assert "No Chrome" in payload["pictures"]["skipped"]
+
+
+def test_a_bad_reply_from_the_hub_web_server_doesnt_fail_the_backup(start_helper, hub, robot_repo):
+    client, helper = start_helper(blocks_pictures=True, picture_browser=shutil.which("git"))
+
+    def broken(*args, **kwargs):
+        raise http.client.IncompleteRead(b"partial")  # not an OSError
+
+    helper.editor.fetch = broken
+    hub.put("/sdcard/FIRST/blocks/A.blk", blk(motor_block()))
+    status, payload = client.sync()
+    assert status == 200 and payload["committed"] is True, payload
+
+
+def test_a_partial_editor_copy_keeps_the_old_one(start_helper, hub):
+    _, helper = start_helper(blocks_pictures=True)
+    shutil.copytree(FAKE_EDITOR, hub.web)
+    helper.editor.fetch("127.0.0.1", hub.port)
+    good = helper.editor.manifest()
+    helper.editor.refreshed = False
+
+    real_urlopen = bp.urlopen
+
+    def flaky(req, timeout=None):
+        if req.full_url.endswith("blockly_compressed.js"):
+            raise http.client.IncompleteRead(b"partial")
+        return real_urlopen(req, timeout=timeout)
+
+    bp.urlopen = flaky
+    try:
+        with pytest.raises(http.client.IncompleteRead):
+            helper.editor.fetch("127.0.0.1", hub.port)
+    finally:
+        bp.urlopen = real_urlopen
+    assert helper.editor.manifest() == good
+    assert helper.editor.file("blockly/blockly_compressed.js") is not None
+
+
+def test_outputs_the_team_ignores_dont_fail_the_backup(start_helper, hub, robot_repo):
+    (robot_repo / ".gitignore").write_text("BLOCKS.md\nrobot-config/\n")
+    git(robot_repo, "add", ".gitignore")
+    git(robot_repo, "commit", "-q", "-m", "ignore")
+    client, _ = start_helper(blocks_pictures=True, robot_config=True, picture_browser="/nowhere/chrome")
+    hub.put("/sdcard/FIRST/MyBot.xml", ROBOT_XML)
+    hub.put("/sdcard/FIRST/blocks/A.blk", blk(motor_block()))
+    status, payload = client.sync()
+    assert status == 200 and payload["committed"] is True, payload
+    files = tracked(robot_repo)
+    assert "blocks/A.blk" in files and "BLOCKS.md" not in files
+    assert not any(f.startswith("robot-config/") for f in files)
 
 
 def test_pictures_off_leaves_the_repo_alone(client, hub, robot_repo):
@@ -341,6 +418,17 @@ def test_backup_keeps_robot_configurations(start_helper, hub, robot_repo):
     assert "robot-config/OldBot.xml" not in tracked(robot_repo)
 
 
+def test_an_odd_xml_file_on_the_hub_doesnt_fail_the_backup(start_helper, hub, robot_repo):
+    client, _ = start_helper(robot_config=True)
+    hub.put("/sdcard/FIRST/MyBot.xml", ROBOT_XML)
+    hub.put("/sdcard/FIRST/Odd.xml", '<?xml version="1.0" encoding="bogus"?><Robot/>')  # LookupError
+    hub.put("/sdcard/FIRST/blocks/A.blk", blk(motor_block()))
+    status, payload = client.sync()
+    assert status == 200 and payload["committed"] is True, payload
+    files = tracked(robot_repo)
+    assert "robot-config/MyBot.xml" in files and "robot-config/Odd.xml" not in files
+
+
 def test_robot_config_off(start_helper, hub, robot_repo):
     client, _ = start_helper(robot_config=False)
     hub.put("/sdcard/FIRST/MyBot.xml", ROBOT_XML)
@@ -364,24 +452,33 @@ def raw(port: int, method: str, path: str, body: bytes = b"", headers: dict | No
 
 def test_draw_routes_need_a_live_job_and_their_own_origin(start_helper, tmp_path):
     client, helper = start_helper(blocks_pictures=True)
-    port = client.port
-    assert raw(port, "GET", "/draw/nosuchjobnosuchjobnosuch/")[0] == 404
-    job = bp.DrawJob(blocks_dir=tmp_path, names=["A"])
-    helper.drawer.jobs["j" * 30] = job
-    (tmp_path / "A.blk").write_text("<xml/>")
-    assert raw(port, "GET", f"/draw/{'j' * 30}/list.json")[1] == b'["A"]'
-    assert raw(port, "GET", f"/draw/{'j' * 30}/blk/A")[1] == b"<xml/>"
-    assert raw(port, "GET", f"/draw/{'j' * 30}/blk/B")[0] == 404
-    assert raw(port, "GET", f"/draw/{'j' * 30}/hub/../../config.local.json")[0] == 404
-    evil = {"Origin": "http://evil.example"}
-    assert raw(port, "POST", f"/draw/{'j' * 30}/png/A", PNG_MAGIC, evil)[0] == 403
-    assert raw(port, "POST", f"/draw/{'j' * 30}/png/A", b"not a png")[0] == 400
-    own = {"Origin": f"http://127.0.0.1:{port}"}
-    assert raw(port, "POST", f"/draw/{'j' * 30}/png/A", PNG_MAGIC, own)[0] == 204
-    assert job.pngs == {"A": PNG_MAGIC}
-    # The drawing page's origin can't use the helper's real endpoints.
-    status, _ = raw(port, "POST", "/sync", b"{}", {**own, "X-FTC-Token": "t" * 32})
-    assert status == 403
+    port = helper.drawer.start()
+    try:
+        assert port != client.port
+        assert raw(port, "GET", "/draw/nosuchjobnosuchjobnosuch/")[0] == 404
+        job = bp.DrawJob(blocks_dir=tmp_path, names=["A"])
+        helper.drawer.jobs["j" * 30] = job
+        (tmp_path / "A.blk").write_text("<xml/>")
+        assert raw(port, "GET", f"/draw/{'j' * 30}/list.json")[1] == b'["A"]'
+        assert raw(port, "GET", f"/draw/{'j' * 30}/blk/A")[1] == b"<xml/>"
+        assert raw(port, "GET", f"/draw/{'j' * 30}/blk/B")[0] == 404
+        assert raw(port, "GET", f"/draw/{'j' * 30}/hub/../../config.local.json")[0] == 404
+        assert raw(port, "GET", f"/draw/{'j' * 30}/hub/%2e%2e/%2e%2e/config.local.json")[0] == 404
+        evil = {"Origin": "http://evil.example"}
+        assert raw(port, "POST", f"/draw/{'j' * 30}/png/A", PNG_MAGIC, evil)[0] == 403
+        assert raw(port, "GET", f"/draw/{'j' * 30}/list.json", headers={"Host": f"evil.example:{port}"})[0] == 403
+        assert raw(port, "POST", f"/draw/{'j' * 30}/png/A", b"not a png")[0] == 400
+        own = {"Origin": f"http://127.0.0.1:{port}"}
+        assert raw(port, "POST", f"/draw/{'j' * 30}/png/A", PNG_MAGIC, own)[0] == 204
+        assert job.pngs == {"A": PNG_MAGIC}
+        # The helper's own server has no drawing routes, and the drawing page's origin
+        # (code copied from the Hub runs there) can't read or use the helper's endpoints.
+        assert raw(client.port, "GET", f"/draw/{'j' * 30}/list.json")[0] == 404
+        assert raw(client.port, "GET", "/commits", headers=own)[0] == 403
+        assert raw(client.port, "GET", "/status", headers=own)[0] == 403
+        assert raw(client.port, "POST", "/sync", b"{}", {**own, "X-FTC-Token": "t" * 32})[0] == 403
+    finally:
+        helper.drawer.stop()
 
 
 def test_drawing_page_shows_saved_names_for_missing_devices(start_helper, hub, tmp_path):
@@ -398,10 +495,11 @@ def test_drawing_page_shows_saved_names_for_missing_devices(start_helper, hub, t
     with sync_playwright() as p:
         browser = p.chromium.launch(**kwargs)
         page = browser.new_page()
-        page.goto(f"http://127.0.0.1:{client.port}/draw/{'k' * 30}/")
+        page.goto(f"http://127.0.0.1:{helper.drawer.start()}/draw/{'k' * 30}/")
         assert job.done.wait(30)
         drawn = page.evaluate("window.FAKE_DRAWN")
         browser.close()
+    helper.drawer.stop()
     # "arm" is in the configuration; "lift" isn't, so its saved name shows, not "arm".
     # No servo is configured at all, so the editor's text field would show "clawAsServo".
     assert drawn == ["dcMotor_setProperty_Number arm Power", "dcMotor_setProperty_Number lift Power",

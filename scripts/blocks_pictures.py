@@ -16,6 +16,7 @@ Python standard library only, like the helper.
 """
 from __future__ import annotations
 
+import html
 import json
 import os
 import re
@@ -28,8 +29,10 @@ import threading
 import time
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import quote
+from urllib.error import HTTPError
+from urllib.parse import quote, unquote, urlparse
 from urllib.request import Request, urlopen
 
 PICTURES_DIR = "blocks-pictures"
@@ -122,7 +125,7 @@ class EditorFiles:
                 for path in scripts + styles:
                     try:
                         data = get(path)
-                    except OSError as e:
+                    except HTTPError as e:  # the Hub doesn't have it; anything else keeps the old copy
                         self._log(f"Pictures: skipped editor file {path}: {e}")
                         continue
                     dest = fresh / "hub" / path
@@ -258,19 +261,40 @@ class Drawer:
         self._log = log or (lambda m: None)
         self.jobs: dict[str, DrawJob] = {}
         self._lock = threading.Lock()
+        self._server: DrawServer | None = None
 
-    def draw(self, blocks_dir: Path, names: list[str], helper_port: int, browser: tuple[str, str],
+    def start(self) -> int:
+        """Start the drawing page's own little server on a free port, and return the port.
+
+        It is separate from the helper's server on purpose: a different port is a
+        different origin, so the editor's JavaScript (copied from the Hub) can't
+        read the helper's API from the drawing page.
+        """
+        if self._server is None:
+            self._server = DrawServer(self)
+            threading.Thread(target=self._server.serve_forever, daemon=True).start()
+        return self._server.port
+
+    def stop(self) -> None:
+        server, self._server = self._server, None
+        if server is not None:
+            server.shutdown()
+            server.server_close()
+
+    def draw(self, blocks_dir: Path, names: list[str], browser: tuple[str, str],
              profile_parent: Path, timeout: float) -> DrawJob:
         job = DrawJob(blocks_dir=blocks_dir, names=list(names))
         job_id = secrets.token_urlsafe(24)
         with self._lock:
             self.jobs[job_id] = job
         profile_parent.mkdir(parents=True, exist_ok=True)
+        for old in profile_parent.glob("browser-*"):  # left by a helper that was closed mid-drawing
+            shutil.rmtree(old, ignore_errors=True)
         profile = Path(tempfile.mkdtemp(prefix="browser-", dir=profile_parent))
-        url = f"http://127.0.0.1:{helper_port}/draw/{job_id}/"
         kind, path = browser
         proc = None
         try:
+            url = f"http://127.0.0.1:{self.start()}/draw/{job_id}/"
             flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
             proc = subprocess.Popen(browser_command(kind, path, url, profile),
                                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
@@ -288,6 +312,7 @@ class Drawer:
         finally:
             with self._lock:
                 self.jobs.pop(job_id, None)
+            self.stop()
             if proc is not None and proc.poll() is None:
                 proc.terminate()
                 try:
@@ -359,6 +384,63 @@ class Drawer:
             job.done.set()
             return 204
         return 404
+
+
+class DrawServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, drawer: Drawer):
+        self.drawer = drawer
+        super().__init__(("127.0.0.1", 0), DrawHandler)
+        self.port = self.server_address[1]
+
+
+class DrawHandler(BaseHTTPRequestHandler):
+    """Serves /draw/<job>/... to the hidden browser, and nothing else."""
+
+    server: DrawServer
+
+    def log_message(self, fmt, *args):  # quiet
+        pass
+
+    def _route(self) -> tuple[str, str] | None:
+        own = f"127.0.0.1:{self.server.port}"
+        origin = self.headers.get("Origin")
+        if (self.headers.get("Host") or "").strip().lower() != own or (
+                origin is not None and origin.rstrip("/") != f"http://{own}"):
+            self._reply(403, "text/plain", b"not allowed")
+            return None
+        m = re.fullmatch(r"/draw/([^/]+)/(.*)", urlparse(self.path).path)
+        if not m:
+            self._reply(404, "text/plain", b"not found")
+            return None
+        return m.group(1), unquote(m.group(2))
+
+    def _reply(self, status: int, ctype: str, body: bytes) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        route = self._route()
+        if route:
+            self._reply(*self.server.drawer.handle_get(*route))
+
+    def do_POST(self):
+        route = self._route()
+        if not route:
+            return
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = -1
+        if n < 0 or n > MAX_PNG:
+            return self._reply(400, "text/plain", b"bad Content-Length")
+        self._reply(self.server.drawer.handle_post(*route, self.rfile.read(n) if n else b""), "text/plain", b"")
 
 
 # --------------------------------------------------------------------------
@@ -444,7 +526,7 @@ def is_robot_config(data: bytes) -> bool:
         return False
     try:
         return _local(ET.fromstring(data).tag) == "Robot"
-    except ET.ParseError:
+    except Exception:  # ParseError, or LookupError for an unknown encoding
         return False
 
 
@@ -503,13 +585,21 @@ def _md(text: str) -> str:
     return re.sub(r"([\\`*_\[\]<>|~])", r"\\\1", text)
 
 
-def _code(text: str) -> str:
-    return "`" + text.replace("`", "'") + "`"
+def _code(text: str, table: bool = False) -> str:
+    text = text.replace("`", "'")
+    return "`" + (text.replace("|", "\\|") if table else text) + "`"  # GitHub splits cells on | even in code
 
 
-def _anchor(name: str) -> str:
-    slug = re.sub(r"[^\w\- ]", "", name.lower()).strip().replace(" ", "-")
-    return slug
+def _anchors(names: list[str]) -> dict[str, str]:
+    """The link GitHub gives each program's heading: like its own, with -1, -2... for repeats."""
+    used = {"blocks-programs": 1}  # the page title comes first
+    out = {}
+    for name in names:
+        slug = re.sub(r"[^\w\- ]", "", " ".join(name.split()).lower()).replace(" ", "-")
+        n = used.get(slug, 0)
+        used[slug] = n + 1
+        out[name] = f"{slug}-{n}" if n else slug
+    return out
 
 
 def blocks_index(repo: Path) -> str | None:
@@ -530,8 +620,9 @@ def blocks_index(repo: Path) -> str | None:
            "without a Control Hub. Salsanator remakes this page at each backup, so edit your "
            "programs in the Blocks editor, not here.", "",
            "| Program | Type | Group | On the Driver Station? |", "|---|---|---|---|"]
+    anchors = _anchors([info.name for info in programs])
     for info in programs:
-        out.append(f"| [{_md(info.name)}](#{_anchor(info.name)}) | {FLAVORS.get(info.flavor, _md(info.flavor) or '-')} "
+        out.append(f"| [{_md(info.name)}](#{anchors[info.name]}) | {FLAVORS.get(info.flavor, _md(info.flavor) or '-')} "
                    f"| {_md(info.group) or '-'} | {'Yes' if info.enabled else 'No (disabled)'} |")
     out.append("")
     for info in programs:
@@ -568,11 +659,11 @@ def blocks_index(repo: Path) -> str | None:
                     "programs above must match these names.", ""]
         for c in sorted(configs, key=lambda c: (c is not active, c.name.lower())):
             if c is not active:
-                out += [f"<details><summary>{_md(c.name)} (not active)</summary>", ""]
+                out += [f"<details><summary>{html.escape(c.name)} (not active)</summary>", ""]
             else:
                 out += [f"### {_md(c.name)}", ""]
             out += ["| Device | Type | Hub | Port |", "|---|---|---|---|"]
-            out += [f"| {_code(n)} | {_md(t)} | {_md(h) or '-'} | {_md(p) or '-'} |" for n, t, h, p in c.devices]
+            out += [f"| {_code(n, table=True)} | {_md(t)} | {_md(h) or '-'} | {_md(p) or '-'} |" for n, t, h, p in c.devices]
             out.append("")
             if c is not active:
                 out += ["</details>", ""]
