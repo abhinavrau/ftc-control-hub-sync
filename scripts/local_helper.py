@@ -97,7 +97,7 @@ DEFAULTS: dict[str, Any] = {
     "hub_poll_interval_s": 1.0,
     "push_wait_s": 5.0,
     "command_timeout_s": 120.0,
-    # Pictures of Blocks programs (blocks-pictures/ and BLOCKS.md in the robot repo).
+    # Pages and pictures of Blocks programs (blocks-docs/ and robot-config/README.md in the robot repo).
     "blocks_pictures": True,
     "robot_config": True,        # back up the Hub's robot configurations into robot-config/
     "picture_browser": "",       # a browser to draw with; empty finds Chrome, Edge, Brave or Firefox
@@ -1025,11 +1025,11 @@ class Helper:
         return changed
 
     def _update_pictures(self, programs: list[str] | None, browser: tuple[str, str] | None) -> dict:
-        """Draw pictures for new or changed Blocks programs and rewrite BLOCKS.md. Never fails the backup."""
+        """Draw pictures for new or changed Blocks programs and rewrite blocks-docs/. Never fails the backup."""
         result: dict[str, Any] = {"drawn": [], "failed": {}, "skipped": None}
         try:
             blocks = self.repo / "blocks"
-            pics = self.repo / pictures.PICTURES_DIR
+            pics = self.repo / pictures.DOCS_DIR
             ext = pictures.PICTURE_FORMATS[self.cfg["picture_format"]]
             names = sorted(p.stem for p in blocks.glob("*.blk")) if blocks.is_dir() else []
 
@@ -1071,15 +1071,13 @@ class Helper:
                     result["skipped"] = f"Drawing stopped: {job.error}"
                 for name, why in result["failed"].items():
                     self.log(f"Pictures: {name} not drawn: {why}")
-            index = pictures.blocks_index(self.repo)
-            if index is not None:
-                (self.repo / pictures.INDEX_FILE).write_text(index, encoding="utf-8", newline="\n")
-            else:  # no Blocks programs left
-                with contextlib.suppress(FileNotFoundError):
-                    (self.repo / pictures.INDEX_FILE).unlink()
         except Exception as e:  # a picture problem must never cost the student their backup
             self.log(f"Pictures: {e!r}")
             result["skipped"] = f"Pictures failed: {e}"
+        try:  # the pages still show everything else when pictures fail
+            pictures.update_docs(self.repo)
+        except Exception as e:
+            self.log(f"Pages of Blocks programs: {e!r}")
         return result
 
     def _commit(self, message: str) -> tuple[bool, str | None, str | None]:
@@ -1087,7 +1085,7 @@ class Helper:
         if self.cfg["robot_config"]:
             names.append(pictures.CONFIG_DIR)
         if self.cfg["blocks_pictures"]:
-            names += [pictures.PICTURES_DIR, pictures.INDEX_FILE]
+            names.append(pictures.DOCS_DIR)
         tracked = self.git_ok("ls-files", "-z", "--", *names, what="git ls-files")
         paths = []
         for name in names:

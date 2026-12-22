@@ -1,4 +1,4 @@
-"""Pictures of Blocks programs, and the BLOCKS.md page that shows them on GitHub.
+"""Pictures of Blocks programs, and the pages in blocks-docs/ that show them on GitHub.
 
 Used by local_helper.py during a backup:
 
@@ -9,8 +9,10 @@ Used by local_helper.py during a backup:
    browser that is already on the laptop (Chrome, Edge, Chromium, Brave or
    Firefox). That page draws each program with those editor files and posts
    the picture back (SVG by default, or WebP or PNG). No Hub is needed for this part.
-3. blocks_index() writes BLOCKS.md from the .blk files: each program's type,
-   devices, functions, the notes written in its blocks, and its picture.
+3. update_docs() writes blocks-docs/: one page per program (its type, devices,
+   functions, the Java methods it calls with links to their code, the notes
+   written in its blocks, and its picture), a README.md list of programs, and
+   robot-config/README.md with the robot configurations' devices.
 
 Python standard library only, like the helper.
 """
@@ -35,11 +37,11 @@ from urllib.error import HTTPError
 from urllib.parse import quote, unquote, urlparse
 from urllib.request import Request, urlopen
 
-PICTURES_DIR = "blocks-pictures"
+DOCS_DIR = "blocks-docs"        # one page and one picture per Blocks program, and README.md
 CONFIG_DIR = "robot-config"
 ACTIVE_CONFIG_FILE = "active-config.txt"
 CONTAINER_TAGS = {"Robot", "LynxUsbDevice", "LynxModule"}
-INDEX_FILE = "BLOCKS.md"
+INDEX_FILE = "README.md"        # GitHub shows a folder's README.md when the folder is opened
 DRAW_SCRIPT = Path(__file__).resolve().parent / "blocks_draw.js"
 
 # FtcBlocks.html files the drawing page doesn't need: they talk to the Hub.
@@ -464,7 +466,7 @@ class DrawHandler(BaseHTTPRequestHandler):
 
 
 # --------------------------------------------------------------------------
-# BLOCKS.md
+# blocks-docs/ and robot-config/README.md
 # --------------------------------------------------------------------------
 
 @dataclass
@@ -477,7 +479,38 @@ class ProgramInfo:
     devices: list[tuple[str, str]] = field(default_factory=list)
     functions: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    java: list[JavaCall] = field(default_factory=list)
     readable: bool = True
+
+
+@dataclass
+class JavaCall:
+    """A Java method (or field) a "call Java method" block uses: the team's @ExportToBlocks code."""
+    full_class: str       # org.firstinspires.ftc.teamcode.MecanumFilter
+    member: str           # start
+    args: list[str]       # the labels the block shows: ["encoders"]
+    comment: str = ""     # the method's description from @ExportToBlocks
+
+    @property
+    def simple_class(self) -> str:
+        return self.full_class.rsplit(".", 1)[-1].replace("$", ".")
+
+    def label(self) -> str:
+        return f"{self.simple_class}.{self.member}({', '.join(self.args)})"
+
+
+def java_call(mutation: dict[str, str]) -> JavaCall | None:
+    """The Java a misc_callJava_* block calls, from its <mutation> attributes."""
+    full_class = mutation.get("fullClassName", "")
+    m = re.match(r"\S+\s+([A-Za-z_$][\w$]*)", mutation.get("methodLookupString", ""))
+    if not re.fullmatch(r"[A-Za-z_$][\w$.]*", full_class) or not m:
+        return None
+    try:
+        count = int(mutation.get("parameterCount", "0"))
+    except ValueError:
+        count = 0
+    args = [mutation.get(f"argLabel{i}") or f"arg{i}" for i in range(min(count, 20))]
+    return JavaCall(full_class, m.group(1), args, " ".join(mutation.get("comment", "").split()))
 
 
 def _local(tag: str) -> str:
@@ -507,13 +540,27 @@ def read_program(name: str, blk: str) -> ProgramInfo:
         info.readable = False
         return info
     seen_devices: set[str] = set()
+    notes: list[str] = []
     for el in root.iter():
         tag = _local(el.tag)
         if tag in ("block", "shadow"):  # shadows hold device names too (the webcam block)
             btype = el.get("type", "")
             fields = {f.get("name"): (f.text or "") for f in el if _local(f.tag) == "field"}
             if btype == "comment" and fields.get("COMMENT", "").strip():
-                info.notes.append(fields["COMMENT"].strip())
+                notes.append(fields["COMMENT"].strip())
+            call = None
+            if btype.startswith("misc_callJava"):
+                mutation = next((c for c in el if _local(c.tag) == "mutation"), None)
+                call = java_call(dict(mutation.attrib)) if mutation is not None else None
+                if call and all((c.full_class, c.member) != (call.full_class, call.member) for c in info.java):
+                    info.java.append(call)
+            # A note added with right-click Add Comment. A "call Java method" block starts out
+            # with the method's own description as its note: that is under "Java it calls".
+            own = next((c for c in el if _local(c.tag) == "comment"), None)
+            note = " ".join((own.text or "").split()) if own is not None else ""
+            if note and not (call and call.comment and (note.startswith(call.comment[:60])
+                                                       or call.comment.startswith(note[:60]))):
+                notes.append(note)
             if btype.startswith("procedures_def") and fields.get("NAME"):
                 if fields["NAME"] not in info.functions:
                     info.functions.append(fields["NAME"])
@@ -528,8 +575,7 @@ def read_program(name: str, blk: str) -> ProgramInfo:
                 if device and device[0] not in seen_devices:
                     seen_devices.add(device[0])
                     info.devices.append(device)
-        elif tag == "comment" and (el.text or "").strip():
-            info.notes.append((el.text or "").strip())
+    info.notes = list(dict.fromkeys(notes))  # each note once
     info.devices.sort(key=lambda d: d[0].lower())
     return info
 
@@ -610,33 +656,170 @@ def _code(text: str, table: bool = False) -> str:
     return "`" + (text.replace("|", "\\|") if table else text) + "`"  # GitHub splits cells on | even in code
 
 
-def _anchors(names: list[str]) -> dict[str, str]:
-    """The link GitHub gives each program's heading: like its own, with -1, -2... for repeats."""
-    used = {"blocks-programs": 1}  # the page title comes first
-    out = {}
-    for name in names:
-        slug = re.sub(r"[^\w\- ]", "", " ".join(name.split()).lower()).replace(" ", "-")
-        n = used.get(slug, 0)
-        used[slug] = n + 1
-        out[name] = f"{slug}-{n}" if n else slug
-    return out
+def _link(path: str) -> str:
+    """A relative link target: each folder and file name escaped, the slashes kept."""
+    return "/".join(quote(part) for part in path.split("/"))
+
+
+def page_name(program: str) -> str:
+    """The page's file name in blocks-docs/. A program named README must not replace the list."""
+    return f"{program} (program).md" if program.lower() == "readme" else f"{program}.md"
 
 
 def picture_of(repo: Path, name: str) -> Path | None:
-    """The program's picture in blocks-pictures/, in whichever format it was saved."""
+    """The program's picture in blocks-docs/, in whichever format it was saved."""
     for ext in PICTURE_EXTS:
-        p = repo / PICTURES_DIR / f"{name}.{ext}"
+        p = repo / DOCS_DIR / f"{name}.{ext}"
         if p.is_file():
             return p
     return None
 
 
-def blocks_index(repo: Path) -> str | None:
-    """BLOCKS.md for the robot repo, or None when it has no Blocks programs."""
+class JavaSources:
+    """Finds the team's Java files in the robot repo (java/src/...) and the lines of their methods."""
+
+    def __init__(self, repo: Path):
+        self.repo = repo
+        self.src = repo / "java" / "src"
+        self._text: dict[str, str | None] = {}
+
+    def path(self, full_class: str) -> str | None:
+        """java/src/... path of the file that holds this class, or None when it isn't in the backup."""
+        outer = full_class.split("$", 1)[0]
+        rel = "java/src/" + outer.replace(".", "/") + ".java"
+        if (self.repo / rel).is_file():
+            return rel
+        simple = outer.rsplit(".", 1)[-1] + ".java"  # a file whose folders don't match its package
+        if self.src.is_dir():
+            for p in sorted(self.src.rglob(simple)):
+                if p.is_file():
+                    return p.relative_to(self.repo).as_posix()
+        return None
+
+    def line(self, rel: str, member: str) -> int | None:
+        """The line where a static method or field (what @ExportToBlocks exports) is declared."""
+        if rel not in self._text:
+            try:
+                self._text[rel] = (self.repo / rel).read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                self._text[rel] = None
+        text = self._text[rel]
+        if not text:
+            return None
+        decl = re.compile(r"\bstatic\b[^;=(){}]*\b" + re.escape(member) + r"\s*[(=;]")
+        for n, line in enumerate(text.splitlines(), 1):
+            if decl.search(line):
+                return n
+        return None
+
+    def link(self, call: JavaCall, from_folder: str) -> str | None:
+        """A link from a page in from_folder to the method's line, or None."""
+        rel = self.path(call.full_class)
+        if rel is None:
+            return None
+        up = "../" * (from_folder.count("/") + 1)
+        n = self.line(rel, call.member)
+        return up + _link(rel) + (f"#L{n}" if n else "")
+
+
+def program_page(repo: Path, info: ProgramInfo, configured: set[str] | None, java: JavaSources) -> str:
+    """blocks-docs/<program>.md."""
+    out = [f"# {_md(info.name)}", "",
+           f"{FLAVORS.get(info.flavor, _md(info.flavor) or 'Not an OpMode')}"
+           + (f" · group {_md(info.group)}" if info.group else "")
+           + (" · on the Driver Station" if info.enabled else " · disabled (not on the Driver Station)")
+           + f" · [`blocks/{_md(info.name)}.blk`](../blocks/{_link(info.name)}.blk)", "",
+           "_Salsanator remakes this page at each backup, so edit the program in the Blocks editor, "
+           f"not here. [All programs]({INDEX_FILE})_", ""]
+    if not info.readable:
+        out += ["_Salsanator couldn't read this program's file._", ""]
+    if info.description:
+        out += [_md(info.description), ""]
+    if info.devices:
+        out.append("**Devices:** " + ", ".join(
+            f"{_code(n)} ({_md(t)})" + (" ⚠️ not in the active configuration"
+                                       if configured is not None and identifier(n) not in configured
+                                       else "")
+            for n, t in info.devices))
+        out.append("")
+    if info.functions:
+        out.append("**Functions:** " + ", ".join(_code(f) for f in info.functions))
+        out.append("")
+    if info.java:
+        out += ["**Java it calls:**", ""]
+        for call in info.java:
+            target = java.link(call, DOCS_DIR)
+            name = f"[{_code(call.label())}]({target})" if target else _code(call.label())
+            why = f": {_md(call.comment)}" if call.comment else ""
+            missing = "" if target else " _(not in this backup: built in Android Studio or a library)_"
+            out.append(f"- {name}{why}{missing}")
+        out.append("")
+    if info.notes:
+        out += ["**Notes in the blocks:**", ""]
+        out += [f"- {_md(n)}" for n in info.notes]
+        out.append("")
+    pic = picture_of(repo, info.name)
+    if pic is not None:
+        out += [f"![Blocks for {_md(info.name)}]({_link(pic.name)})", ""]
+    else:
+        out += ["_No picture yet. It is drawn at the next backup on a laptop with Chrome, "
+                "Edge or Firefox installed._", ""]
+    return "\n".join(out).rstrip() + "\n"
+
+
+def docs_index(programs: list[ProgramInfo], has_configs: bool) -> str:
+    """blocks-docs/README.md: the list of programs."""
+    out = ["# Blocks programs", "",
+           "Pictures and notes for every Blocks program on the robot, so anyone can read the code "
+           "without a Control Hub. Salsanator remakes these pages at each backup, so edit your "
+           "programs in the Blocks editor, not here.", "",
+           "| Program | Type | Group | On the Driver Station? |", "|---|---|---|---|"]
+    for info in programs:
+        out.append(f"| [{_md(info.name)}]({_link(page_name(info.name))}) "
+                   f"| {FLAVORS.get(info.flavor, _md(info.flavor) or '-')} "
+                   f"| {_md(info.group) or '-'} | {'Yes' if info.enabled else 'No (disabled)'} |")
+    if has_configs:
+        out += ["", f"The robot's devices are listed in [robot-config](../{CONFIG_DIR}/{INDEX_FILE})."]
+    return "\n".join(out).rstrip() + "\n"
+
+
+def config_readme(configs: list[RobotConfig], active: RobotConfig | None) -> str:
+    """robot-config/README.md: the devices in each robot configuration, the active one first."""
+    out = ["# Robot configurations", ""]
+    if active:
+        out += [f"The Hub's active configuration is **{_md(active.name)}**. Device names in the "
+                "Blocks programs must match these names.", ""]
+    for c in sorted(configs, key=lambda c: (c is not active, c.name.lower())):
+        if c is not active:
+            out += [f"<details><summary>{html.escape(c.name)} (not active)</summary>", ""]
+        else:
+            out += [f"## {_md(c.name)}", ""]
+        out += ["| Device | Type | Hub | Port |", "|---|---|---|---|"]
+        out += [f"| {_code(n, table=True)} | {_md(t)} | {_md(h) or '-'} | {_md(p) or '-'} |" for n, t, h, p in c.devices]
+        out.append("")
+        if c is not active:
+            out += ["</details>", ""]
+    return "\n".join(out).rstrip() + "\n"
+
+
+def _write(path: Path, text: str | None) -> None:
+    """Write text to path, or remove path when text is None."""
+    if text is None:
+        if path.is_file():
+            path.unlink()
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
+def update_docs(repo: Path) -> None:
+    """Rewrite blocks-docs/*.md and robot-config/README.md from the repo's .blk, Java and config files.
+
+    Cheap, so it runs at every backup: pages whose program, Java or configuration
+    didn't change come out the same, so git sees no change in them.
+    """
     blocks = repo / "blocks"
     files = sorted(blocks.glob("*.blk"), key=lambda p: p.stem.lower()) if blocks.is_dir() else []
-    if not files:
-        return None
     programs = [read_program(p.stem, p.read_text(encoding="utf-8", errors="replace")) for p in files]
     configs, active_name = robot_configs(repo)
     active = next((c for c in configs if c.name == active_name), None)
@@ -644,56 +827,14 @@ def blocks_index(repo: Path) -> str | None:
     # the hubs themselves are devices too (ControlHubAsVoltageSensor).
     configured = ({identifier(d[0]) for d in active.devices} | {identifier(d[2]) for d in active.devices if d[2]}
                   if active else None)
-    out = ["# Blocks programs", "",
-           "Pictures and notes for every Blocks program on the robot, so anyone can read the code "
-           "without a Control Hub. Salsanator remakes this page at each backup, so edit your "
-           "programs in the Blocks editor, not here.", "",
-           "| Program | Type | Group | On the Driver Station? |", "|---|---|---|---|"]
-    anchors = _anchors([info.name for info in programs])
+    docs = repo / DOCS_DIR
+    java = JavaSources(repo)
+    pages = {page_name(info.name) for info in programs}
+    if docs.is_dir():
+        for old in docs.glob("*.md"):
+            if old.name != INDEX_FILE and old.name not in pages:
+                old.unlink()
     for info in programs:
-        out.append(f"| [{_md(info.name)}](#{anchors[info.name]}) | {FLAVORS.get(info.flavor, _md(info.flavor) or '-')} "
-                   f"| {_md(info.group) or '-'} | {'Yes' if info.enabled else 'No (disabled)'} |")
-    out.append("")
-    for info in programs:
-        out += [f"## {_md(info.name)}", ""]
-        if not info.readable:
-            out += ["_Salsanator couldn't read this program's file._", ""]
-        if info.description:
-            out += [_md(info.description), ""]
-        if info.devices:
-            out.append("**Devices:** " + ", ".join(
-                f"{_code(n)} ({_md(t)})" + (" ⚠️ not in the active configuration"
-                                           if configured is not None and identifier(n) not in configured
-                                           else "")
-                for n, t in info.devices))
-            out.append("")
-        if info.functions:
-            out.append("**Functions:** " + ", ".join(_code(f) for f in info.functions))
-            out.append("")
-        if info.notes:
-            out.append("**Notes in the blocks:**")
-            out.append("")
-            out += [f"- {_md(n)}" for n in info.notes]
-            out.append("")
-        pic = picture_of(repo, info.name)
-        if pic is not None:
-            out += [f"![Blocks for {_md(info.name)}]({PICTURES_DIR}/{quote(pic.name)})", ""]
-        else:
-            out += ["_No picture yet. It is drawn at the next backup on a laptop with Chrome, "
-                    "Edge or Firefox installed._", ""]
-    if configs:
-        out += ["## Robot configuration", ""]
-        if active:
-            out += [f"The Hub's active configuration is **{_md(active.name)}**. Device names in the "
-                    "programs above must match these names.", ""]
-        for c in sorted(configs, key=lambda c: (c is not active, c.name.lower())):
-            if c is not active:
-                out += [f"<details><summary>{html.escape(c.name)} (not active)</summary>", ""]
-            else:
-                out += [f"### {_md(c.name)}", ""]
-            out += ["| Device | Type | Hub | Port |", "|---|---|---|---|"]
-            out += [f"| {_code(n, table=True)} | {_md(t)} | {_md(h) or '-'} | {_md(p) or '-'} |" for n, t, h, p in c.devices]
-            out.append("")
-            if c is not active:
-                out += ["</details>", ""]
-    return "\n".join(out).rstrip() + "\n"
+        _write(docs / page_name(info.name), program_page(repo, info, configured, java))
+    _write(docs / INDEX_FILE, docs_index(programs, bool(configs)) if programs else None)
+    _write(repo / CONFIG_DIR / INDEX_FILE, config_readme(configs, active) if configs else None)

@@ -362,11 +362,11 @@ function showSyncResult(d) {
   showMessage(el.resultMsg, text, kind, quip);
 }
 
-// Pictures of Blocks code (blocks-pictures/ and BLOCKS.md). They never stop a
+// Pictures of Blocks code (blocks-docs/ in the robot repo). They never stop a
 // backup, so a problem only goes in the log.
 function logPictures(p) {
   if (!p) return;
-  if (p.drawn && p.drawn.length) log(`Drew pictures of ${p.drawn.join(", ")} for BLOCKS.md.`);
+  if (p.drawn && p.drawn.length) log(`Drew pictures of ${p.drawn.join(", ")} for blocks-docs.`);
   for (const [name, why] of Object.entries(p.failed || {})) log(`No picture for ${name}: ${why}`);
   if (p.skipped) log(`Pictures: ${p.skipped}`);
 }

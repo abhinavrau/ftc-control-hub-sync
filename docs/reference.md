@@ -16,7 +16,7 @@ use the tool; it's for mentors, curious students and anyone changing the code.
 | `auto_push` | `false` | Default for "Push to GitHub" when a request leaves it out. |
 | `backup_keep` | `20` | How many `backups/` folders to keep. |
 | `allowed_origins` | `[]` | Extension origins allowed to use the helper. Setup pins the one that ran it; empty allows any extension that has the token. |
-| `blocks_pictures` | `true` | Draw a picture of each Blocks program and keep `blocks-pictures/` and `BLOCKS.md` in the robot repo. See [Pictures of Blocks code](#pictures-of-blocks-code). |
+| `blocks_pictures` | `true` | Keep a page and a picture of each Blocks program in `blocks-docs/` in the robot repo (and `robot-config/README.md`). See [Pictures of Blocks code](#pictures-of-blocks-code). |
 | `robot_config` | `true` | Back up the Hub's robot configurations (`/sdcard/FIRST/*.xml` files whose root is `<Robot>`) into `robot-config/`, with the active one's name in `robot-config/active-config.txt`. |
 | `picture_browser` | `""` | The browser to draw with. Empty finds Chrome, Edge, Chromium or Brave, then Firefox. |
 | `picture_format` | `"svg"` | `svg`, `webp` or `png`. See [Picture formats](#picture-formats). Changing it redraws every picture at the next backup. |
@@ -90,8 +90,8 @@ message.
   the commit; every other Blocks program stays as last committed. A named
   program that is not on the Hub stops the sync (404 `program_not_found`).
 * Files deleted on the Hub are deleted in the commit.
-* Only programs (plus, with the options on, `robot-config/`, `blocks-pictures/`
-  and `BLOCKS.md`) are committed: the `.blk` and `.js` files at the top of
+* Only programs (plus, with the options on, `robot-config/` and
+  `blocks-docs/`) are committed: the `.blk` and `.js` files at the top of
   `blocks/`, and `java/src/` minus `*.tmp` files. The Hub's other files are
   skipped: `clipboard.xml` and `projectslock/` in `blocks/`, and `build/`,
   `lib/`, `srcBackups/` and the rest of `java/`, which are never pulled.
@@ -121,13 +121,32 @@ message.
 With `blocks_pictures` on (the default), every backup also keeps these in the
 robot repo, so anyone can read Blocks code on GitHub without a Control Hub:
 
-* `blocks-pictures/<program>.svg`: the program's blocks, drawn like the
+* `blocks-docs/<program>.svg`: the program's blocks, drawn like the
   editor's **Download Image of Blocks** button draws them (`.webp` or `.png`
   with `picture_format`).
-* `BLOCKS.md`: one section per program with its type (TeleOp, Autonomous),
-  group, whether it shows on the Driver Station, the devices it uses, its
-  functions, the notes written in its blocks (comment blocks and right-click
-  **Add Comment** notes), and its picture. It is rewritten at every backup.
+* `blocks-docs/<program>.md`: the program's page. Its type (TeleOp,
+  Autonomous), group, whether it shows on the Driver Station, a link to its
+  `.blk`, the devices it uses, its functions, the Java it calls, the notes
+  written in its blocks (comment blocks and right-click **Add Comment** notes),
+  and its picture. A program named `README` gets `README (program).md`.
+* `blocks-docs/README.md`: the list of programs, which GitHub shows when the
+  folder is opened.
+
+One page per program matches how backups work: a backup changes only the
+pages of programs that changed, each page has its own history on GitHub, and
+two laptops backing up different programs don't edit the same file.
+
+**Java it calls.** Each **call Java method** block (the team's `@ExportToBlocks`
+methods) saves the class's full name, the method and its description. The page
+lists each method once, with that description, linked to the line that declares
+it: `java/src/<package folders>/<Class>.java`, which every backup includes. A
+class that isn't there (built in Android Studio, or from a library) is listed
+without a link. The `@ExportToBlocks` description the block starts with as its
+own note is shown with the method, not again under the notes.
+
+The pages are cheap text, so they are rewritten at every backup. A page whose
+program, Java and configuration didn't change comes out the same, so git sees
+no change. Line links stay right when the Java file changes.
 
 How the pictures are made (`scripts/blocks_pictures.py`,
 `scripts/blocks_draw.js`):
@@ -150,12 +169,12 @@ How the pictures are made (`scripts/blocks_pictures.py`,
    never shows older code.
 3. A device that isn't in the Hub's active configuration shows the name saved
    in the program (the editor would show the first configured device instead).
-4. A program deleted from the Hub loses its picture in the same commit.
+4. A program deleted from the Hub loses its page and picture in the same commit.
 
-With `robot_config` on, `BLOCKS.md` also ends with a **Robot configuration**
-section: the active configuration's devices (name, type, hub, port), the other
-configurations folded away, and a ⚠️ next to any device a program uses that the
-active configuration doesn't have. The helper copies each configuration with
+With `robot_config` on, `robot-config/README.md` lists the active
+configuration's devices (name, type, hub, port), with the other configurations
+folded away, and program pages put a ⚠️ next to any device the active
+configuration doesn't have. The helper copies each configuration with
 `adb pull` and asks the Hub for the active name the way the Blocks editor does
 (`POST /get_config_name`). If either step fails, the backup goes on and the
 repo's copies stay as they were. Configurations are backed up only; restore

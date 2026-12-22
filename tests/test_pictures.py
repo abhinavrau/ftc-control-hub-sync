@@ -1,4 +1,4 @@
-"""Pictures of Blocks programs (blocks-pictures/*.svg, or .webp/.png) and BLOCKS.md.
+"""Pages and pictures of Blocks programs (blocks-docs/) and robot-config/README.md.
 
 Most tests draw with a fake Blockly (tests/fake_editor) served by FakeHub's
 port 8080, in a real headless Chrome or Chromium. One test draws with the
@@ -132,7 +132,87 @@ def test_read_program_finds_webcams_in_shadow_blocks():
     assert bp.read_program("Tags", text).devices == [("Webcam 1", "WebcamName")]
 
 
-def test_blocks_index_matches_devices_the_way_blocks_names_them(tmp_path):
+def test_read_program_refuses_entities():
+    info = bp.read_program("X", '<!DOCTYPE x [<!ENTITY a "b">]><xml>&a;</xml>')
+    assert info.readable is False
+
+
+def docs(repo: Path) -> Path:
+    bp.update_docs(repo)
+    return repo / bp.DOCS_DIR
+
+
+def java_block(method: str = "start", labels: tuple[str, ...] = ("encoders",), cls: str = "MecanumFilter",
+               comment: str = "Starts the drive.") -> str:
+    args = " ".join(f'argLabel{i}="{label}"' for i, label in enumerate(labels))
+    return ('<block type="misc_callJava_noReturn"><mutation methodLookupString='
+            f'"org.firstinspires.ftc.teamcode.{cls} {method}(boolean) void" '
+            f'fullClassName="org.firstinspires.ftc.teamcode.{cls}" simpleName="{cls}" '
+            f'parameterCount="{len(labels)}" comment="{comment}" {args}/></block>')
+
+
+def test_one_page_per_program_and_a_list(tmp_path):
+    (tmp_path / "blocks").mkdir()
+    (tmp_path / "blocks" / "Tele Op#1.blk").write_text(
+        blk(comment_block("Use *gamepad* &lt;b&gt;1&lt;/b&gt; [x](http://evil)"), motor_block(), group="Main"))
+    (tmp_path / "blocks" / "Broken.blk").write_text("<xml><block")
+    (tmp_path / "blocks" / "README.blk").write_text(blk(motor_block()))
+    (tmp_path / bp.DOCS_DIR).mkdir()
+    (tmp_path / bp.DOCS_DIR / "Tele Op#1.svg").write_text("<svg/>")
+    (tmp_path / bp.DOCS_DIR / "Gone.md").write_text("old page")
+    folder = docs(tmp_path)
+    assert sorted(p.name for p in folder.glob("*.md")) == [
+        "Broken.md", "README (program).md", "README.md", "Tele Op#1.md"]  # Gone.md: program deleted
+    index = (folder / "README.md").read_text()
+    assert index.startswith("# Blocks programs\n")
+    assert "| [Tele Op#1](Tele%20Op%231.md) | TeleOp | Main | Yes |" in index
+    assert "| [README](README%20%28program%29.md) |" in index
+    page = (folder / "Tele Op#1.md").read_text()
+    assert page.startswith("# Tele Op#1\n")
+    assert "[`blocks/Tele Op#1.blk`](../blocks/Tele%20Op%231.blk)" in page
+    assert "![Blocks for Tele Op#1](Tele%20Op%231.svg)" in page
+    assert "**Devices:** `arm` (DcMotor)" in page
+    assert "- Use \\*gamepad\\* \\<b\\>1\\</b\\> \\[x\\](http://evil)" in page
+    broken = (folder / "Broken.md").read_text()
+    assert "couldn't read" in broken and "No picture yet" in broken
+    # Nothing left: the pages go.
+    for f in (tmp_path / "blocks").iterdir():
+        f.unlink()
+    assert list(docs(tmp_path).glob("*.md")) == []
+
+
+def test_pages_link_the_java_methods_the_blocks_call(tmp_path):
+    (tmp_path / "blocks").mkdir()
+    (tmp_path / "blocks" / "A.blk").write_text(blk(
+        java_block(), java_block(), java_block("nextSpeed", ("jerk", "accel"), comment=""),
+        java_block("go", (), cls="FromALibrary", comment="")))
+    src = tmp_path / "java" / "src" / "org" / "firstinspires" / "ftc" / "teamcode"
+    src.mkdir(parents=True)
+    (src / "MecanumFilter.java").write_text(
+        "package org.firstinspires.ftc.teamcode;\n\npublic class MecanumFilter {\n"
+        "    // start(true) is called by the Blocks\n"
+        "    @ExportToBlocks(comment = \"Starts the drive.\")\n"
+        "    public static void start(boolean encoders) {}\n"
+        "    public static double nextSpeed(double jerk, double accel) { return 0; }\n}\n")
+    page = (docs(tmp_path) / "A.md").read_text()
+    java = page.split("**Java it calls:**\n\n", 1)[1].split("\n\n", 1)[0]
+    base = "../java/src/org/firstinspires/ftc/teamcode/MecanumFilter.java"
+    assert java.strip().splitlines() == [  # each method once, linked to its line
+        f"- [`MecanumFilter.start(encoders)`]({base}#L6): Starts the drive.",
+        f"- [`MecanumFilter.nextSpeed(jerk, accel)`]({base}#L7)",
+        "- `FromALibrary.go()` _(not in this backup: built in Android Studio or a library)_"]
+
+
+def test_notes_skip_java_descriptions_and_repeats():
+    java = java_block(comment="Starts the drive.").replace(
+        "/></block>", '/><comment pinned="false">Starts the drive.</comment></block>')
+    info = bp.read_program("A", blk(java, comment_block("Put loop blocks here."),
+                                    comment_block("Put loop blocks here."), comment_block("Arm up first")))
+    assert info.notes == ["Put loop blocks here.", "Arm up first"]
+    assert [c.comment for c in info.java] == ["Starts the drive."]
+
+
+def test_pages_match_devices_the_way_blocks_names_them(tmp_path):
     """Blocks drops spaces from configured names, and the hubs are devices too."""
     (tmp_path / "blocks").mkdir()
     (tmp_path / "blocks" / "A.blk").write_text(blk(
@@ -143,47 +223,22 @@ def test_blocks_index_matches_devices_the_way_blocks_names_them(tmp_path):
         '<Robot type="FirstInspires-FTC"><LynxUsbDevice name="Portal"><LynxModule name="Control Hub" port="173">'
         '<goBILDA5202SeriesMotor name="front left" port="0" /></LynxModule></LynxUsbDevice></Robot>')
     (tmp_path / bp.CONFIG_DIR / bp.ACTIVE_CONFIG_FILE).write_text("Bot\n")
-    devices = next(line for line in bp.blocks_index(tmp_path).splitlines() if line.startswith("**Devices:**"))
+    page = (docs(tmp_path) / "A.md").read_text()
+    devices = next(line for line in page.splitlines() if line.startswith("**Devices:**"))
     assert devices == ("**Devices:** `ControlHub` (VoltageSensor), `frontleft` (DcMotor), "
                        "`ghost` (DcMotor) ⚠️ not in the active configuration")
+    assert "[robot-config](../robot-config/README.md)" in (tmp_path / bp.DOCS_DIR / "README.md").read_text()
 
 
-def test_blocks_index_links_repeated_names_and_escapes_config_names(tmp_path):
-    (tmp_path / "blocks").mkdir()
-    for name in ("Two spaces", "Blocks programs", "Two  spaces"):
-        (tmp_path / "blocks" / f"{name}.blk").write_text(blk(motor_block()))
+def test_config_readme_escapes_names(tmp_path):
     (tmp_path / bp.CONFIG_DIR).mkdir()
     (tmp_path / bp.CONFIG_DIR / "A<b>&.xml").write_text(
         '<Robot><LynxModule name="Control Hub"><Servo name="a|b" port="0" /></LynxModule></Robot>')
-    page = bp.blocks_index(tmp_path)
-    links = re.findall(r"\]\(#([^)]+)\)", page)
-    # GitHub numbers repeated headings; the page title "Blocks programs" comes first.
-    assert links == ["blocks-programs-1", "two-spaces", "two-spaces-1"]
-    assert "<summary>A&lt;b&gt;&amp; (not active)</summary>" in page
-    assert "| `a\\|b` |" in page
-
-
-def test_read_program_refuses_entities():
-    info = bp.read_program("X", '<!DOCTYPE x [<!ENTITY a "b">]><xml>&a;</xml>')
-    assert info.readable is False
-
-
-def test_blocks_index(tmp_path):
-    (tmp_path / "blocks").mkdir()
-    (tmp_path / "blocks" / "Tele Op#1.blk").write_text(
-        blk(comment_block("Use *gamepad* &lt;b&gt;1&lt;/b&gt; [x](http://evil)"), motor_block()))
-    (tmp_path / "blocks" / "Broken.blk").write_text("<xml><block")
-    (tmp_path / bp.PICTURES_DIR).mkdir()
-    (tmp_path / bp.PICTURES_DIR / "Tele Op#1.png").write_bytes(PNG_MAGIC)
-    page = bp.blocks_index(tmp_path)
-    assert page.startswith("# Blocks programs\n")
-    assert "| [Tele Op#1](#tele-op1) | TeleOp | - | Yes |" in page
-    assert "![Blocks for Tele Op#1](blocks-pictures/Tele%20Op%231.png)" in page
-    assert "**Devices:** `arm` (DcMotor)" in page
-    assert "- Use \\*gamepad\\* \\<b\\>1\\</b\\> \\[x\\](http://evil)" in page
-    broken = page.split("## Broken", 1)[1].split("## ", 1)[0]
-    assert "couldn't read" in broken and "No picture yet" in broken
-    assert bp.blocks_index(tmp_path / "nothing") is None
+    bp.update_docs(tmp_path)
+    readme = (tmp_path / bp.CONFIG_DIR / "README.md").read_text()
+    assert "<summary>A&lt;b&gt;&amp; (not active)</summary>" in readme
+    assert "| `a\\|b` |" in readme
+    assert not (tmp_path / bp.DOCS_DIR / "README.md").exists()  # no programs, no list
 
 
 def test_config_checks_picture_keys(make_config):
@@ -217,11 +272,12 @@ def test_backup_draws_pictures_and_writes_blocks_md(pictures_on, hub, robot_repo
     assert sorted(payload["pictures"]["drawn"]) == ["Arm Test", "Drive"], payload["pictures"]
     assert payload["pictures"]["failed"] == {} and payload["pictures"]["skipped"] is None
     files = tracked(robot_repo)
-    assert {"BLOCKS.md", "blocks-pictures/Arm Test.svg", "blocks-pictures/Drive.svg"} <= set(files)
-    svg = (robot_repo / "blocks-pictures" / "Arm Test.svg").read_text()
+    assert {"blocks-docs/README.md", "blocks-docs/Arm Test.md", "blocks-docs/Arm Test.svg",
+            "blocks-docs/Drive.md", "blocks-docs/Drive.svg"} <= set(files)
+    svg = (robot_repo / "blocks-docs" / "Arm Test.svg").read_text()
     assert svg.startswith("<svg") and "Hold A to raise" in svg
-    page = (robot_repo / "BLOCKS.md").read_text()
-    assert "![Blocks for Arm Test](blocks-pictures/Arm%20Test.svg)" in page
+    page = (robot_repo / "blocks-docs" / "Arm Test.md").read_text()
+    assert "![Blocks for Arm Test](Arm%20Test.svg)" in page
     assert "- Hold A to raise" in page
     assert "hardware" in hub.http_log and "FtcBlocks.html" in hub.http_log
     assert "blockly/blockly_compressed.js" in hub.http_log
@@ -244,8 +300,9 @@ def test_backup_draws_pictures_and_writes_blocks_md(pictures_on, hub, robot_repo
     status, payload = client.sync()
     assert status == 200 and payload["pictures"]["drawn"] == ["Drive"]
     files = tracked(robot_repo)
-    assert "blocks-pictures/Arm Test.svg" not in files and "blocks-pictures/Drive.svg" in files
-    assert "Arm Test" not in (robot_repo / "BLOCKS.md").read_text()
+    assert "blocks-docs/Arm Test.svg" not in files and "blocks-docs/Drive.svg" in files
+    assert "blocks-docs/Arm Test.md" not in files
+    assert "Arm Test" not in (robot_repo / "blocks-docs" / "README.md").read_text()
 
 
 @needs_chrome
@@ -254,16 +311,16 @@ def test_other_picture_formats_and_switching_between_them(pictures_on, hub, robo
     helper.cfg["picture_format"] = "png"
     hub.put("/sdcard/FIRST/blocks/A.blk", blk(motor_block()))
     assert client.sync()[1]["pictures"]["drawn"] == ["A"]
-    assert (robot_repo / "blocks-pictures" / "A.png").read_bytes().startswith(PNG_MAGIC)
+    assert (robot_repo / "blocks-docs" / "A.png").read_bytes().startswith(PNG_MAGIC)
     # The team changes picture_format: the old picture is replaced, though A didn't change.
     helper.cfg["picture_format"] = "webp"
     status, payload = client.sync()
     assert status == 200 and payload["pictures"]["drawn"] == ["A"], payload["pictures"]
-    webp = (robot_repo / "blocks-pictures" / "A.webp").read_bytes()
+    webp = (robot_repo / "blocks-docs" / "A.webp").read_bytes()
     assert webp[:4] == b"RIFF" and webp[8:12] == b"WEBP"
     files = tracked(robot_repo)
-    assert "blocks-pictures/A.webp" in files and "blocks-pictures/A.png" not in files
-    assert "(blocks-pictures/A.webp)" in (robot_repo / "BLOCKS.md").read_text()
+    assert "blocks-docs/A.webp" in files and "blocks-docs/A.png" not in files
+    assert "(A.webp)" in (robot_repo / "blocks-docs" / "A.md").read_text()
 
 
 @needs_chrome
@@ -275,7 +332,7 @@ def test_one_program_failing_to_draw_keeps_the_others(pictures_on, hub, robot_re
     assert status == 200 and payload["committed"] is True
     assert payload["pictures"]["drawn"] == ["Good"]
     assert "fake load failure" in payload["pictures"]["failed"]["Bad"]
-    assert "No picture yet" in (robot_repo / "BLOCKS.md").read_text().split("## Bad", 1)[1]
+    assert "No picture yet" in (robot_repo / "blocks-docs" / "Bad.md").read_text()
     # The missing picture is tried again next time.
     hub.put("/sdcard/FIRST/blocks/Bad.blk", blk(motor_block()))
     status, payload = client.sync()
@@ -290,8 +347,8 @@ def test_a_changed_program_that_fails_to_draw_loses_its_old_picture(pictures_on,
     hub.put("/sdcard/FIRST/blocks/A.blk", blk(motor_block("liftAsDcMotor"), fail=True))
     status, payload = client.sync()
     assert status == 200 and payload["committed"] is True and "A" in payload["pictures"]["failed"], payload["pictures"]
-    assert "blocks-pictures/A.svg" not in tracked(robot_repo)  # not a picture of the old code
-    assert "No picture yet" in (robot_repo / "BLOCKS.md").read_text()
+    assert "blocks-docs/A.svg" not in tracked(robot_repo)  # not a picture of the old code
+    assert "No picture yet" in (robot_repo / "blocks-docs" / "A.md").read_text()
 
 
 @needs_chrome
@@ -301,7 +358,7 @@ def test_one_program_backup_draws_only_that_program(pictures_on, hub, robot_repo
     hub.put("/sdcard/FIRST/blocks/B.blk", blk(motor_block()))
     status, payload = client.sync(blocksPrograms=["A"])
     assert status == 200 and payload["pictures"]["drawn"] == ["A"], payload["pictures"]
-    assert "blocks-pictures/B.svg" not in tracked(robot_repo)
+    assert "blocks-docs/B.svg" not in tracked(robot_repo)
 
 
 def test_backup_without_editor_files_still_succeeds(start_helper, hub, robot_repo):
@@ -311,8 +368,9 @@ def test_backup_without_editor_files_still_succeeds(start_helper, hub, robot_rep
     status, payload = client.sync()
     assert status == 200 and payload["committed"] is True
     assert "haven't been copied" in payload["pictures"]["skipped"]
-    assert "BLOCKS.md" in tracked(robot_repo)
-    assert not any(f.startswith("blocks-pictures/") for f in tracked(robot_repo))
+    files = tracked(robot_repo)
+    assert "blocks-docs/A.md" in files  # the page, without a picture
+    assert not any(f.startswith("blocks-docs/") and not f.endswith(".md") for f in files)
 
 
 def test_backup_without_a_browser_still_succeeds(start_helper, hub, robot_repo):
@@ -360,7 +418,7 @@ def test_a_partial_editor_copy_keeps_the_old_one(start_helper, hub):
 
 
 def test_outputs_the_team_ignores_dont_fail_the_backup(start_helper, hub, robot_repo):
-    (robot_repo / ".gitignore").write_text("BLOCKS.md\nrobot-config/\n")
+    (robot_repo / ".gitignore").write_text("blocks-docs/\nrobot-config/\n")
     git(robot_repo, "add", ".gitignore")
     git(robot_repo, "commit", "-q", "-m", "ignore")
     client, _ = start_helper(blocks_pictures=True, robot_config=True, picture_browser="/nowhere/chrome")
@@ -369,7 +427,7 @@ def test_outputs_the_team_ignores_dont_fail_the_backup(start_helper, hub, robot_
     status, payload = client.sync()
     assert status == 200 and payload["committed"] is True, payload
     files = tracked(robot_repo)
-    assert "blocks/A.blk" in files and "BLOCKS.md" not in files
+    assert "blocks/A.blk" in files and not any(f.startswith("blocks-docs/") for f in files)
     assert not any(f.startswith("robot-config/") for f in files)
 
 
@@ -377,7 +435,7 @@ def test_pictures_off_leaves_the_repo_alone(client, hub, robot_repo):
     hub.put("/sdcard/FIRST/blocks/A.blk", blk(motor_block()))
     status, payload = client.sync()
     assert status == 200 and payload["pictures"] is None
-    assert "BLOCKS.md" not in tracked(robot_repo)
+    assert not any(f.startswith("blocks-docs/") for f in tracked(robot_repo))
 
 
 # --------------------------------------------------------------------------
@@ -427,10 +485,12 @@ def test_backup_keeps_robot_configurations(start_helper, hub, robot_repo):
     files = tracked(robot_repo)
     assert {"robot-config/MyBot.xml", "robot-config/OldBot.xml", "robot-config/active-config.txt"} <= set(files)
     assert "robot-config/webcamcalibrations.xml" not in files
-    page = (robot_repo / "BLOCKS.md").read_text()
-    assert "The Hub's active configuration is **MyBot**" in page
-    assert "| `lift` | goBILDA5202SeriesMotor | Expansion Hub 2 | 1 |" in page
-    assert "<details><summary>OldBot (not active)</summary>" in page
+    assert "robot-config/README.md" in files
+    readme = (robot_repo / "robot-config" / "README.md").read_text()
+    assert "The Hub's active configuration is **MyBot**" in readme
+    assert "| `lift` | goBILDA5202SeriesMotor | Expansion Hub 2 | 1 |" in readme
+    assert "<details><summary>OldBot (not active)</summary>" in readme
+    page = (robot_repo / "blocks-docs" / "A.md").read_text()
     assert "`arm` (DcMotor), `wrist` (Servo) ⚠️ not in the active configuration" in page
 
     # A configuration deleted on the Hub is deleted in the next backup.
@@ -563,9 +623,8 @@ def test_real_blocks_editor_draws_sdk_samples(start_helper, hub, robot_repo, tmp
     status, payload = client.sync()
     assert status == 200, payload
     assert sorted(payload["pictures"]["drawn"]) == ["BasicOmniOpMode", "ConceptAprilTag"], payload["pictures"]
-    svg = (robot_repo / "blocks-pictures" / "BasicOmniOpMode.svg").read_bytes()
+    svg = (robot_repo / "blocks-docs" / "BasicOmniOpMode.svg").read_bytes()
     assert svg.startswith(SVG_START) and len(svg) > 20_000
     out = os.environ.get("FTC_PICTURES_OUT")
     if out:  # keep the pictures to look at
-        shutil.copytree(robot_repo / "blocks-pictures", out, dirs_exist_ok=True)
-        shutil.copy(robot_repo / "BLOCKS.md", out)
+        shutil.copytree(robot_repo / "blocks-docs", out, dirs_exist_ok=True)
