@@ -767,7 +767,7 @@ def program_page(repo: Path, info: ProgramInfo, configured: set[str] | None, jav
     return "\n".join(out).rstrip() + "\n"
 
 
-def docs_index(programs: list[ProgramInfo], has_configs: bool) -> str:
+def docs_index(programs: list[ProgramInfo], has_configs: bool, java: JavaSources) -> str:
     """blocks-docs/README.md: the list of programs."""
     out = ["# Blocks programs", "",
            "Pictures and notes for every Blocks program on the robot, so anyone can read the code "
@@ -778,6 +778,26 @@ def docs_index(programs: list[ProgramInfo], has_configs: bool) -> str:
         out.append(f"| [{_md(info.name)}]({_link(page_name(info.name))}) "
                    f"| {FLAVORS.get(info.flavor, _md(info.flavor) or '-')} "
                    f"| {_md(info.group) or '-'} | {'Yes' if info.enabled else 'No (disabled)'} |")
+    # Which programs use each Java class: what to check before changing that class.
+    classes: dict[str, tuple[list[str], list[ProgramInfo]]] = {}
+    for info in programs:
+        for call in info.java:
+            methods, users = classes.setdefault(call.full_class, ([], []))
+            if call.member not in methods:
+                methods.append(call.member)
+            if info not in users:
+                users.append(info)
+    if classes:
+        out += ["", "## Java used by Blocks programs", "",
+                "Changing one of these Java classes can change how these programs work.", "",
+                "| Java class | Methods called | Used by |", "|---|---|---|"]
+        for full_class in sorted(classes, key=lambda c: c.rsplit(".", 1)[-1].lower()):
+            methods, users = classes[full_class]
+            simple = full_class.rsplit(".", 1)[-1].replace("$", ".")
+            rel = java.path(full_class)
+            name = f"[{_code(simple, table=True)}](../{_link(rel)})" if rel else _code(simple, table=True)
+            out.append(f"| {name} | {', '.join(_code(m, table=True) for m in methods)} | "
+                       + ", ".join(f"[{_md(u.name)}]({_link(page_name(u.name))})" for u in users) + " |")
     if has_configs:
         out += ["", f"The robot's devices are listed in [robot-config](../{CONFIG_DIR}/{INDEX_FILE})."]
     return "\n".join(out).rstrip() + "\n"
@@ -836,5 +856,5 @@ def update_docs(repo: Path) -> None:
                 old.unlink()
     for info in programs:
         _write(docs / page_name(info.name), program_page(repo, info, configured, java))
-    _write(docs / INDEX_FILE, docs_index(programs, bool(configs)) if programs else None)
+    _write(docs / INDEX_FILE, docs_index(programs, bool(configs), java) if programs else None)
     _write(repo / CONFIG_DIR / INDEX_FILE, config_readme(configs, active) if configs else None)

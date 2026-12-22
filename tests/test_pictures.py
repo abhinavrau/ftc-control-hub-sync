@@ -167,6 +167,7 @@ def test_one_page_per_program_and_a_list(tmp_path):
     assert index.startswith("# Blocks programs\n")
     assert "| [Tele Op#1](Tele%20Op%231.md) | TeleOp | Main | Yes |" in index
     assert "| [README](README%20%28program%29.md) |" in index
+    assert "Java used by" not in index  # no program calls Java
     page = (folder / "Tele Op#1.md").read_text()
     assert page.startswith("# Tele Op#1\n")
     assert "[`blocks/Tele Op#1.blk`](../blocks/Tele%20Op%231.blk)" in page
@@ -201,6 +202,12 @@ def test_pages_link_the_java_methods_the_blocks_call(tmp_path):
         f"- [`MecanumFilter.start(encoders)`]({base}#L6): Starts the drive.",
         f"- [`MecanumFilter.nextSpeed(jerk, accel)`]({base}#L7)",
         "- `FromALibrary.go()` _(not in this backup: built in Android Studio or a library)_"]
+    # The list of programs says which programs use each class.
+    (tmp_path / "blocks" / "B.blk").write_text(blk(java_block("nextSpeed", ("jerk", "accel"))))
+    index = (docs(tmp_path) / "README.md").read_text()
+    assert "## Java used by Blocks programs" in index
+    assert "| `FromALibrary` | `go` | [A](A.md) |" in index
+    assert f"| [`MecanumFilter`]({base}) | `start`, `nextSpeed` | [A](A.md), [B](B.md) |" in index
 
 
 def test_notes_skip_java_descriptions_and_repeats():

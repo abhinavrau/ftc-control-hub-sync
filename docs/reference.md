@@ -130,7 +130,9 @@ robot repo, so anyone can read Blocks code on GitHub without a Control Hub:
   written in its blocks (comment blocks and right-click **Add Comment** notes),
   and its picture. A program named `README` gets `README (program).md`.
 * `blocks-docs/README.md`: the list of programs, which GitHub shows when the
-  folder is opened.
+  folder is opened. When programs call Java, it ends with **Java used by
+  Blocks programs**: each class, the methods called, and the programs that call
+  them, so a student changing a class knows which programs to test.
 
 One page per program matches how backups work: a backup changes only the
 pages of programs that changed, each page has its own history on GitHub, and
