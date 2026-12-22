@@ -19,6 +19,7 @@ use the tool; it's for mentors, curious students and anyone changing the code.
 | `blocks_pictures` | `true` | Draw a picture of each Blocks program and keep `blocks-pictures/` and `BLOCKS.md` in the robot repo. See [Pictures of Blocks code](#pictures-of-blocks-code). |
 | `robot_config` | `true` | Back up the Hub's robot configurations (`/sdcard/FIRST/*.xml` files whose root is `<Robot>`) into `robot-config/`, with the active one's name in `robot-config/active-config.txt`. |
 | `picture_browser` | `""` | The browser to draw with. Empty finds Chrome, Edge, Chromium or Brave, then Firefox. |
+| `picture_format` | `"svg"` | `svg`, `webp` or `png`. See [Picture formats](#picture-formats). Changing it redraws every picture at the next backup. |
 | `picture_timeout_s` | `180` | How long one backup may spend drawing before it gives up on pictures. |
 | `cache_dir` | `cache` | Where the copies of the Hub's Blocks editor files live (relative paths are inside the tool folder). Must be outside the robot repo. |
 
@@ -120,8 +121,9 @@ message.
 With `blocks_pictures` on (the default), every backup also keeps these in the
 robot repo, so anyone can read Blocks code on GitHub without a Control Hub:
 
-* `blocks-pictures/<program>.png`: the program's blocks, drawn like the
-  editor's **Download Image of Blocks** button draws them.
+* `blocks-pictures/<program>.svg`: the program's blocks, drawn like the
+  editor's **Download Image of Blocks** button draws them (`.webp` or `.png`
+  with `picture_format`).
 * `BLOCKS.md`: one section per program with its type (TeleOp, Autonomous),
   group, whether it shows on the Driver Station, the devices it uses, its
   functions, the notes written in its blocks (comment blocks and right-click
@@ -141,7 +143,7 @@ How the pictures are made (`scripts/blocks_pictures.py`,
    (`http://127.0.0.1:<random port>/draw/<job>/`) that serves only a page
    loading those editor files and `blocks_draw.js`, and opens it in a hidden
    (headless) browser with a throwaway profile. The page draws each `.blk` file
-   read-only and posts the PNG back. The job id is random, and the server
+   read-only and posts the picture back. The job id is random, and the server
    closes when the drawing is done. Because it is a different origin from the
    helper, the editor's JavaScript can't read or use the helper's endpoints.
    A changed program that can't be drawn loses its old picture, so a picture
@@ -162,8 +164,23 @@ doesn't put them back on the Hub.
 The `POST /sync` result has `pictures`: `{"drawn": [names], "failed": {name:
 reason}, "skipped": reason or null}`, or `null` when pictures are off.
 
-Big programs make big pictures (a 150-block sample is about 0.5 MB), and each
-changed program adds a new one to the repo's history.
+### Picture formats
+
+Every edited program adds a new picture to the repo's history, so the format
+decides how fast the repo grows. Measured with one team's 19 programs (git's
+compressed size):
+
+| `picture_format` | First backup | Editing 4 programs adds | Notes |
+|---|---|---|---|
+| `svg` (default) | 0.12 MB | 1 KB | Text, so git stores only what changed. Sharp at any zoom. |
+| `webp` | 2.6 MB | 0.3 MB | Lossy (quality 80): very slightly soft up close. |
+| `png` | 8.2 MB | 1 MB | |
+
+An SVG's words are drawn with the viewer's fonts. Pictures ask for Arial, then
+fonts with Arial's exact letter widths (Arimo, Liberation Sans), which Windows,
+macOS, most Linux computers and Chromebooks have. On a device with none of them,
+such as some Android phones, text can run slightly past the edge of its block.
+Pick `webp` if that matters to the team.
 
 ## What restore guarantees
 

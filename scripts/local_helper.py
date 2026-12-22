@@ -102,6 +102,7 @@ DEFAULTS: dict[str, Any] = {
     "robot_config": True,        # back up the Hub's robot configurations into robot-config/
     "picture_browser": "",       # a browser to draw with; empty finds Chrome, Edge, Brave or Firefox
     "picture_timeout_s": 180.0,
+    "picture_format": "svg",     # svg (small in git, even after edits), webp or png
     "cache_dir": "",             # copies of the Hub's Blocks editor files; default cache/ in the tool folder
 }
 
@@ -380,6 +381,8 @@ def build_config(raw: dict, tool_root: Path = TOOL_ROOT) -> dict:
                 "picture_timeout_s"):
         if not isinstance(cfg[key], (int, float)) or isinstance(cfg[key], bool) or cfg[key] < 0:
             raise ConfigError(f"{key} must be a number of seconds.")
+    if cfg["picture_format"] not in pictures.PICTURE_FORMATS:
+        raise ConfigError("picture_format must be " + ", ".join(pictures.PICTURE_FORMATS) + ".")
     pw = cfg["wifi_passwords"]
     if not isinstance(pw, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in pw.items()):
         raise ConfigError("wifi_passwords must map Wi-Fi names to passwords.")
@@ -1027,18 +1030,26 @@ class Helper:
         try:
             blocks = self.repo / "blocks"
             pics = self.repo / pictures.PICTURES_DIR
+            ext = pictures.PICTURE_FORMATS[self.cfg["picture_format"]]
             names = sorted(p.stem for p in blocks.glob("*.blk")) if blocks.is_dir() else []
+
+            def drop(name: str) -> None:  # an old picture would show code that has changed
+                for old in pictures.PICTURE_EXTS:
+                    with contextlib.suppress(FileNotFoundError):
+                        (pics / f"{name}.{old}").unlink()
+
             if pics.is_dir():
-                for png in pics.glob("*.png"):
-                    if png.stem not in names:
-                        png.unlink()
+                # Deleted programs lose their picture; pictures in another format are
+                # redrawn in this one (after picture_format changes).
+                for pic in pics.iterdir():
+                    if pic.suffix[1:] in pictures.PICTURE_EXTS and (pic.stem not in names or pic.suffix != f".{ext}"):
+                        pic.unlink()
             candidates = names if programs is None else [n for n in programs if n in names]
             changed = self._changed_blocks()
-            todo = [n for n in candidates if n in changed or not (pics / f"{n}.png").is_file()]
+            todo = [n for n in candidates if n in changed or not (pics / f"{n}.{ext}").is_file()]
             if todo and (browser is None or not self.editor.ready()):
-                for name in todo:  # an old picture would show code that has changed
-                    with contextlib.suppress(FileNotFoundError):
-                        (pics / f"{name}.png").unlink()
+                for name in todo:
+                    drop(name)
             if todo and browser is None:
                 result["skipped"] = "No Chrome, Edge, Brave or Firefox was found to draw with."
             elif todo and not self.editor.ready():
@@ -1046,17 +1057,16 @@ class Helper:
                                      "Pictures are drawn at the next backup made on the Hub's Wi-Fi.")
             elif todo:
                 self.log(f"Pictures: drawing {len(todo)} program(s) with {browser[1]}")
-                job = self.drawer.draw(blocks, todo, browser,
-                                       self.cfg["cache_dir"], self.cfg["picture_timeout_s"])
+                job = self.drawer.draw(blocks, todo, browser, self.cfg["cache_dir"],
+                                       self.cfg["picture_timeout_s"], self.cfg["picture_format"])
                 pics.mkdir(exist_ok=True)
-                for name, png in job.pngs.items():
-                    (pics / f"{name}.png").write_bytes(png)
+                for name, data in job.pictures.items():
+                    (pics / f"{name}.{ext}").write_bytes(data)
                     result["drawn"].append(name)
                 result["failed"] = {n: job.errors.get(n) or job.error or "not drawn"
-                                    for n in todo if n not in job.pngs}
-                for name in result["failed"]:  # an old picture would show code that has changed
-                    with contextlib.suppress(FileNotFoundError):
-                        (pics / f"{name}.png").unlink()
+                                    for n in todo if n not in job.pictures}
+                for name in result["failed"]:
+                    drop(name)
                 if job.error:
                     result["skipped"] = f"Drawing stopped: {job.error}"
                 for name, why in result["failed"].items():

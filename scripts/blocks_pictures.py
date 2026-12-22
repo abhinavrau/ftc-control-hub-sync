@@ -8,7 +8,7 @@ Used by local_helper.py during a backup:
 2. Drawer opens a page the helper serves (blocks_draw.js) in a hidden
    browser that is already on the laptop (Chrome, Edge, Chromium, Brave or
    Firefox). That page draws each program with those editor files and posts
-   a PNG back. No Hub is needed for this part.
+   the picture back (SVG by default, or WebP or PNG). No Hub is needed for this part.
 3. blocks_index() writes BLOCKS.md from the .blk files: each program's type,
    devices, functions, the notes written in its blocks, and its picture.
 
@@ -48,7 +48,26 @@ EDITOR_FILE_RE = re.compile(r"""["']([A-Za-z0-9_./\-]+\.(?:js|css))["']""")
 SAFE_PATH_RE = re.compile(r"^[A-Za-z0-9_\-][A-Za-z0-9_./\-]*$")
 JOB_RE = re.compile(r"^[A-Za-z0-9_\-]{20,64}$")
 DEVICE_RE = re.compile(r"^(.+?)As([A-Z][A-Za-z0-9]*)$")
-MAX_PNG = 40 * 1024 * 1024
+MAX_PICTURE = 40 * 1024 * 1024
+
+# picture_format -> file extension. SVG is text, so git stores it small and keeps
+# only the changes when a program is edited; WebP and PNG are whole images each time.
+PICTURE_FORMATS = {"svg": "svg", "webp": "webp", "png": "png"}
+PICTURE_EXTS = tuple(PICTURE_FORMATS.values())
+
+
+def picture_ok(fmt: str, body: bytes) -> bool:
+    """Whether body looks like a picture in this format (what the drawing page sends)."""
+    if fmt == "png":
+        return body.startswith(b"\x89PNG\r\n\x1a\n")
+    if fmt == "webp":
+        return body[:4] == b"RIFF" and body[8:12] == b"WEBP"
+    if fmt == "svg":
+        try:
+            return body.decode("utf-8").startswith("<svg")
+        except UnicodeDecodeError:
+            return False
+    return False
 
 FLAVORS = {"TELEOP": "TeleOp", "AUTONOMOUS": "Autonomous", "UTILITY": "Utility", "NONE": "Not an OpMode"}
 
@@ -247,7 +266,8 @@ def browser_command(kind: str, path: str, url: str, profile: Path) -> list[str]:
 class DrawJob:
     blocks_dir: Path
     names: list[str]
-    pngs: dict[str, bytes] = field(default_factory=dict)
+    format: str = "svg"
+    pictures: dict[str, bytes] = field(default_factory=dict)
     errors: dict[str, str] = field(default_factory=dict)
     error: str | None = None
     done: threading.Event = field(default_factory=threading.Event)
@@ -282,8 +302,8 @@ class Drawer:
             server.server_close()
 
     def draw(self, blocks_dir: Path, names: list[str], browser: tuple[str, str],
-             profile_parent: Path, timeout: float) -> DrawJob:
-        job = DrawJob(blocks_dir=blocks_dir, names=list(names))
+             profile_parent: Path, timeout: float, fmt: str = "svg") -> DrawJob:
+        job = DrawJob(blocks_dir=blocks_dir, names=list(names), format=fmt)
         job_id = secrets.token_urlsafe(24)
         with self._lock:
             self.jobs[job_id] = job
@@ -343,7 +363,7 @@ class Drawer:
         if rest == "draw.js":
             return 200, "text/javascript; charset=utf-8", DRAW_SCRIPT.read_bytes()
         if rest == "list.json":
-            return 200, "application/json", json.dumps(job.names).encode("utf-8")
+            return 200, "application/json", json.dumps({"names": job.names, "format": job.format}).encode("utf-8")
         if rest.startswith("blk/"):
             name = rest[4:]
             if name not in job.names:
@@ -362,11 +382,11 @@ class Drawer:
         job = self._job(job_id)
         if job is None:
             return 404
-        if rest.startswith("png/"):
-            name = rest[4:]
-            if name not in job.names or not body.startswith(b"\x89PNG\r\n\x1a\n"):
+        if rest.startswith("picture/"):
+            name = rest[len("picture/"):]
+            if name not in job.names or not picture_ok(job.format, body):
                 return 400
-            job.pngs[name] = body
+            job.pictures[name] = body
             return 204
         if rest.startswith("error/"):
             name = rest[6:]
@@ -438,7 +458,7 @@ class DrawHandler(BaseHTTPRequestHandler):
             n = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             n = -1
-        if n < 0 or n > MAX_PNG:
+        if n < 0 or n > MAX_PICTURE:
             return self._reply(400, "text/plain", b"bad Content-Length")
         self._reply(self.server.drawer.handle_post(*route, self.rfile.read(n) if n else b""), "text/plain", b"")
 
@@ -602,6 +622,15 @@ def _anchors(names: list[str]) -> dict[str, str]:
     return out
 
 
+def picture_of(repo: Path, name: str) -> Path | None:
+    """The program's picture in blocks-pictures/, in whichever format it was saved."""
+    for ext in PICTURE_EXTS:
+        p = repo / PICTURES_DIR / f"{name}.{ext}"
+        if p.is_file():
+            return p
+    return None
+
+
 def blocks_index(repo: Path) -> str | None:
     """BLOCKS.md for the robot repo, or None when it has no Blocks programs."""
     blocks = repo / "blocks"
@@ -646,9 +675,9 @@ def blocks_index(repo: Path) -> str | None:
             out.append("")
             out += [f"- {_md(n)}" for n in info.notes]
             out.append("")
-        pic = repo / PICTURES_DIR / f"{info.name}.png"
-        if pic.is_file():
-            out += [f"![Blocks for {_md(info.name)}]({PICTURES_DIR}/{quote(info.name)}.png)", ""]
+        pic = picture_of(repo, info.name)
+        if pic is not None:
+            out += [f"![Blocks for {_md(info.name)}]({PICTURES_DIR}/{quote(pic.name)})", ""]
         else:
             out += ["_No picture yet. It is drawn at the next backup on a laptop with Chrome, "
                     "Edge or Firefox installed._", ""]

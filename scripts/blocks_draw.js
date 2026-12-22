@@ -4,8 +4,9 @@
 // script on a page that first loads the Blocks editor's own files, copied from
 // the team's Control Hub, then opens that page in a hidden (headless) browser.
 // For each program the helper names, it loads the .blk file into a read-only
-// Blockly workspace, turns the drawing into a PNG the same way the editor's
-// "Download Image of Blocks" button does, and posts the PNG back to the helper.
+// Blockly workspace, turns the drawing into a picture the same way the editor's
+// "Download Image of Blocks" button does, and posts it back to the helper. The
+// picture is the SVG itself (the default: small in git), or a WebP or PNG of it.
 // It never talks to the Hub and never changes any .blk file.
 (() => {
   const base = location.pathname.replace(/[^/]*$/, "");  // /draw/<job>/
@@ -134,9 +135,11 @@
     clone.setAttribute("height", Math.ceil(box.height));
     clone.setAttribute("style", "background-color: #FFFFFF");
     const style = document.createElementNS("http://www.w3.org/2000/svg", "style");
-    // Same font swap as the editor, but only in the CSS, where the quotes can't break an attribute.
+    // Like the editor's font swap, but only in the CSS, where the quotes can't break an
+    // attribute. An SVG's text is drawn with the viewer's fonts, so Arial comes first,
+    // then fonts with Arial's exact letter widths (Linux, ChromeOS), so text fits its blocks.
     style.textContent = styleFor(svgCanvas)
-      .replace(/sans-serif/g, "Arial, Verdana, 'Nimbus Sans L', Helvetica, sans-serif");
+      .replace(/sans-serif/g, "Arial, Arimo, 'Liberation Sans', Helvetica, 'Nimbus Sans L', sans-serif");
     clone.insertBefore(style, clone.firstChild);
     let text = new XMLSerializer().serializeToString(clone);
     // Icons use xlink:href; a standalone SVG must declare that prefix.
@@ -146,7 +149,7 @@
     return text;
   }
 
-  function pngFrom(svg) {
+  function imageFrom(svg, type) {
     return new Promise((resolve, reject) => {
       const image = new Image();
       image.onload = () => {
@@ -158,14 +161,16 @@
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(image, 0, 0);
         canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("canvas.toBlob gave nothing"))),
-          "image/png");
+          type, 0.8);  // 0.8: WebP quality (PNG ignores it)
       };
       image.onerror = () => reject(new Error("the browser could not read the drawing"));
       image.src = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svg)));
     });
   }
 
-  async function draw(name, area) {
+  const TYPES = { svg: "image/svg+xml", webp: "image/webp", png: "image/png" };
+
+  async function draw(name, area, format) {
     const blk = await (await fetch(base + "blk/" + encodeURIComponent(name))).text();
     area.textContent = "";
     const ws = Blockly.inject(area, { readOnly: true, media: base + "hub/blockly/media/" });
@@ -173,14 +178,18 @@
     try {
       Blockly.Xml.domToWorkspace(Blockly.Xml.textToDom(blocksXml(blk)), ws);
       if (!ws.getAllBlocks().length) throw new Error("the program has no blocks");
-      return await pngFrom(svgText(ws));
+      const svg = svgText(ws);
+      if (format === "svg") return new Blob([svg], { type: TYPES.svg });
+      const image = await imageFrom(svg, TYPES[format]);
+      if (image.type !== TYPES[format]) throw new Error("this browser can't save " + format + " pictures");
+      return image;
     } finally {
       ws.dispose();
     }
   }
 
   async function run() {
-    const names = await (await fetch(base + "list.json")).json();
+    const { names, format } = await (await fetch(base + "list.json")).json();
     if (typeof Blockly === "undefined") {
       await post("done", JSON.stringify({ error: "The Blocks editor files did not load." }), "application/json");
       return;
@@ -190,7 +199,7 @@
     const area = document.getElementById("area");
     for (const name of names) {
       try {
-        await post("png/" + encodeURIComponent(name), await draw(name, area), "image/png");
+        await post("picture/" + encodeURIComponent(name), await draw(name, area, format), TYPES[format]);
       } catch (e) {
         await post("error/" + encodeURIComponent(name), String((e && e.message) || e));
       }

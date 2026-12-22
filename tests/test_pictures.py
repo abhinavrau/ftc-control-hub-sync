@@ -1,4 +1,4 @@
-"""Pictures of Blocks programs (blocks-pictures/*.png) and BLOCKS.md.
+"""Pictures of Blocks programs (blocks-pictures/*.svg, or .webp/.png) and BLOCKS.md.
 
 Most tests draw with a fake Blockly (tests/fake_editor) served by FakeHub's
 port 8080, in a real headless Chrome or Chromium. One test draws with the
@@ -8,6 +8,7 @@ Blocks-<version>.aar (from Maven Central, org.firstinspires.ftc:Blocks).
 from __future__ import annotations
 
 import http.client
+import json
 import os
 import re
 import shutil
@@ -22,6 +23,7 @@ import blocks_pictures as bp
 
 FAKE_EDITOR = Path(__file__).resolve().parent / "fake_editor"
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+SVG_START = b"<svg"
 
 
 def chrome_path() -> str | None:
@@ -188,7 +190,9 @@ def test_config_checks_picture_keys(make_config):
     import local_helper as lh
     cfg = lh.build_config(make_config())
     assert cfg["cache_dir"].name == "cache"
-    for key, bad in (("blocks_pictures", "yes"), ("picture_timeout_s", -1), ("picture_browser", 3)):
+    assert cfg["picture_format"] == "svg"
+    for key, bad in (("blocks_pictures", "yes"), ("picture_timeout_s", -1), ("picture_browser", 3),
+                     ("picture_format", "gif")):
         with pytest.raises(lh.ConfigError):
             lh.build_config(make_config(**{key: bad}))
     robot = Path(make_config()["code_repo_path"])
@@ -213,11 +217,11 @@ def test_backup_draws_pictures_and_writes_blocks_md(pictures_on, hub, robot_repo
     assert sorted(payload["pictures"]["drawn"]) == ["Arm Test", "Drive"], payload["pictures"]
     assert payload["pictures"]["failed"] == {} and payload["pictures"]["skipped"] is None
     files = tracked(robot_repo)
-    assert {"BLOCKS.md", "blocks-pictures/Arm Test.png", "blocks-pictures/Drive.png"} <= set(files)
-    png = (robot_repo / "blocks-pictures" / "Arm Test.png").read_bytes()
-    assert png.startswith(PNG_MAGIC) and len(png) > 500
+    assert {"BLOCKS.md", "blocks-pictures/Arm Test.svg", "blocks-pictures/Drive.svg"} <= set(files)
+    svg = (robot_repo / "blocks-pictures" / "Arm Test.svg").read_text()
+    assert svg.startswith("<svg") and "Hold A to raise" in svg
     page = (robot_repo / "BLOCKS.md").read_text()
-    assert "![Blocks for Arm Test](blocks-pictures/Arm%20Test.png)" in page
+    assert "![Blocks for Arm Test](blocks-pictures/Arm%20Test.svg)" in page
     assert "- Hold A to raise" in page
     assert "hardware" in hub.http_log and "FtcBlocks.html" in hub.http_log
     assert "blockly/blockly_compressed.js" in hub.http_log
@@ -240,8 +244,26 @@ def test_backup_draws_pictures_and_writes_blocks_md(pictures_on, hub, robot_repo
     status, payload = client.sync()
     assert status == 200 and payload["pictures"]["drawn"] == ["Drive"]
     files = tracked(robot_repo)
-    assert "blocks-pictures/Arm Test.png" not in files and "blocks-pictures/Drive.png" in files
+    assert "blocks-pictures/Arm Test.svg" not in files and "blocks-pictures/Drive.svg" in files
     assert "Arm Test" not in (robot_repo / "BLOCKS.md").read_text()
+
+
+@needs_chrome
+def test_other_picture_formats_and_switching_between_them(pictures_on, hub, robot_repo):
+    client, helper = pictures_on
+    helper.cfg["picture_format"] = "png"
+    hub.put("/sdcard/FIRST/blocks/A.blk", blk(motor_block()))
+    assert client.sync()[1]["pictures"]["drawn"] == ["A"]
+    assert (robot_repo / "blocks-pictures" / "A.png").read_bytes().startswith(PNG_MAGIC)
+    # The team changes picture_format: the old picture is replaced, though A didn't change.
+    helper.cfg["picture_format"] = "webp"
+    status, payload = client.sync()
+    assert status == 200 and payload["pictures"]["drawn"] == ["A"], payload["pictures"]
+    webp = (robot_repo / "blocks-pictures" / "A.webp").read_bytes()
+    assert webp[:4] == b"RIFF" and webp[8:12] == b"WEBP"
+    files = tracked(robot_repo)
+    assert "blocks-pictures/A.webp" in files and "blocks-pictures/A.png" not in files
+    assert "(blocks-pictures/A.webp)" in (robot_repo / "BLOCKS.md").read_text()
 
 
 @needs_chrome
@@ -268,7 +290,7 @@ def test_a_changed_program_that_fails_to_draw_loses_its_old_picture(pictures_on,
     hub.put("/sdcard/FIRST/blocks/A.blk", blk(motor_block("liftAsDcMotor"), fail=True))
     status, payload = client.sync()
     assert status == 200 and payload["committed"] is True and "A" in payload["pictures"]["failed"], payload["pictures"]
-    assert "blocks-pictures/A.png" not in tracked(robot_repo)  # not a picture of the old code
+    assert "blocks-pictures/A.svg" not in tracked(robot_repo)  # not a picture of the old code
     assert "No picture yet" in (robot_repo / "BLOCKS.md").read_text()
 
 
@@ -279,7 +301,7 @@ def test_one_program_backup_draws_only_that_program(pictures_on, hub, robot_repo
     hub.put("/sdcard/FIRST/blocks/B.blk", blk(motor_block()))
     status, payload = client.sync(blocksPrograms=["A"])
     assert status == 200 and payload["pictures"]["drawn"] == ["A"], payload["pictures"]
-    assert "blocks-pictures/B.png" not in tracked(robot_repo)
+    assert "blocks-pictures/B.svg" not in tracked(robot_repo)
 
 
 def test_backup_without_editor_files_still_succeeds(start_helper, hub, robot_repo):
@@ -459,18 +481,18 @@ def test_draw_routes_need_a_live_job_and_their_own_origin(start_helper, tmp_path
         job = bp.DrawJob(blocks_dir=tmp_path, names=["A"])
         helper.drawer.jobs["j" * 30] = job
         (tmp_path / "A.blk").write_text("<xml/>")
-        assert raw(port, "GET", f"/draw/{'j' * 30}/list.json")[1] == b'["A"]'
+        assert json.loads(raw(port, "GET", f"/draw/{'j' * 30}/list.json")[1]) == {"names": ["A"], "format": "svg"}
         assert raw(port, "GET", f"/draw/{'j' * 30}/blk/A")[1] == b"<xml/>"
         assert raw(port, "GET", f"/draw/{'j' * 30}/blk/B")[0] == 404
         assert raw(port, "GET", f"/draw/{'j' * 30}/hub/../../config.local.json")[0] == 404
         assert raw(port, "GET", f"/draw/{'j' * 30}/hub/%2e%2e/%2e%2e/config.local.json")[0] == 404
         evil = {"Origin": "http://evil.example"}
-        assert raw(port, "POST", f"/draw/{'j' * 30}/png/A", PNG_MAGIC, evil)[0] == 403
+        assert raw(port, "POST", f"/draw/{'j' * 30}/picture/A", b"<svg/>", evil)[0] == 403
         assert raw(port, "GET", f"/draw/{'j' * 30}/list.json", headers={"Host": f"evil.example:{port}"})[0] == 403
-        assert raw(port, "POST", f"/draw/{'j' * 30}/png/A", b"not a png")[0] == 400
+        assert raw(port, "POST", f"/draw/{'j' * 30}/picture/A", PNG_MAGIC)[0] == 400  # not the job's format
         own = {"Origin": f"http://127.0.0.1:{port}"}
-        assert raw(port, "POST", f"/draw/{'j' * 30}/png/A", PNG_MAGIC, own)[0] == 204
-        assert job.pngs == {"A": PNG_MAGIC}
+        assert raw(port, "POST", f"/draw/{'j' * 30}/picture/A", b"<svg/>", own)[0] == 204
+        assert job.pictures == {"A": b"<svg/>"}
         # The helper's own server has no drawing routes, and the drawing page's origin
         # (code copied from the Hub runs there) can't read or use the helper's endpoints.
         assert raw(client.port, "GET", f"/draw/{'j' * 30}/list.json")[0] == 404
@@ -504,7 +526,7 @@ def test_drawing_page_shows_saved_names_for_missing_devices(start_helper, hub, t
     # No servo is configured at all, so the editor's text field would show "clawAsServo".
     assert drawn == ["dcMotor_setProperty_Number arm Power", "dcMotor_setProperty_Number lift Power",
                      "dcMotor_setProperty_Number claw Power"]
-    assert job.pngs["A"].startswith(PNG_MAGIC)
+    assert job.pictures["A"].startswith(SVG_START)
 
 
 # --------------------------------------------------------------------------
@@ -541,8 +563,8 @@ def test_real_blocks_editor_draws_sdk_samples(start_helper, hub, robot_repo, tmp
     status, payload = client.sync()
     assert status == 200, payload
     assert sorted(payload["pictures"]["drawn"]) == ["BasicOmniOpMode", "ConceptAprilTag"], payload["pictures"]
-    png = (robot_repo / "blocks-pictures" / "BasicOmniOpMode.png").read_bytes()
-    assert png.startswith(PNG_MAGIC) and len(png) > 50_000
+    svg = (robot_repo / "blocks-pictures" / "BasicOmniOpMode.svg").read_bytes()
+    assert svg.startswith(SVG_START) and len(svg) > 20_000
     out = os.environ.get("FTC_PICTURES_OUT")
     if out:  # keep the pictures to look at
         shutil.copytree(robot_repo / "blocks-pictures", out, dirs_exist_ok=True)
