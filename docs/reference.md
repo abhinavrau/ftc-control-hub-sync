@@ -137,11 +137,15 @@ How the pictures are made (`scripts/blocks_pictures.py`,
    `cache/blocks-editor/`, so drawing works off the Hub too, and they always
    match the team's SDK version.
 2. Only new or changed programs (and programs with no picture yet) are drawn.
-   The helper serves a page at `http://127.0.0.1:47821/draw/<job>/` that loads
-   those editor files and `blocks_draw.js`, and opens it in a hidden (headless)
-   browser with a throwaway profile. The page draws each `.blk` file read-only
-   and posts the PNG back. The job id is random and lasts only for that backup;
-   the page's own origin can't use any other helper endpoint.
+   For each drawing the helper starts a small separate server on a free port
+   (`http://127.0.0.1:<random port>/draw/<job>/`) that serves only a page
+   loading those editor files and `blocks_draw.js`, and opens it in a hidden
+   (headless) browser with a throwaway profile. The page draws each `.blk` file
+   read-only and posts the PNG back. The job id is random, and the server
+   closes when the drawing is done. Because it is a different origin from the
+   helper, the editor's JavaScript can't read or use the helper's endpoints.
+   A changed program that can't be drawn loses its old picture, so a picture
+   never shows older code.
 3. A device that isn't in the Hub's active configuration shows the name saved
    in the program (the editor would show the first configured device instead).
 4. A program deleted from the Hub loses its picture in the same commit.
