@@ -2,11 +2,17 @@
   <img src="docs/diagrams/banner.svg" alt="Salsanator: I'll be back(ed up) The logo is a taco, half tortilla and half chrome robot, wearing dark sunglasses with its red eye glowing through." width="720">
 </p>
 
-<p align="center">FTC Control Hub Sync &amp; Backup, made by the Taco Terminators</p>
+<p align="center">Back up, restore and share your FTC Block and OnBot Java code. Made by the Taco Terminators.</p>
 
-**Never lose working robot code again.** Back up your Blocks and OnBot Java
-programs from the Control Hub in one click, and get any old version back
-when something breaks.
+**Never lose working Block and OnBot Java code again. And it generates awesome docs too!**
+
+* **Back up in one click:** your Blocks and OnBot Java programs, straight from
+  the Control Hub.
+* **Get any old version back** when something breaks, without touching what's
+  on the robot now.
+* **Share with your team** on GitHub, so everyone has the latest code.
+* **A readable page for every Blocks program**, so mentors, judges and
+  teammates can read your code without the robot.
 
 ### 💾 Back up in one click
 
@@ -35,6 +41,16 @@ program is never touched.
 <img src="docs/videos/preview-restore.gif" alt="Clip: picking an older backup by date and who made it, restoring MecanumTeleOp as a copy, and opening the dated copy in the Blocks editor with speed back to 0.8" width="100%">
 
 <sub>In the [full tutorial](#-walkthroughs) at 2:17.</sub>
+
+### 📖 Anyone can read your Blocks code
+
+Every backup makes a page for each Blocks program on GitHub: its picture, the
+motors it uses, your notes, and links to the Java it calls. Send a link to a
+mentor or a judge. No robot needed.
+
+<img src="docs/images/blocks-docs-page.png" alt="A program's page on GitHub: Arm Auto, an Autonomous program in the Red side group. It lists the Java methods it calls (RobotParts.init, driveForward, raiseArm, openClaw), each linked to its code with its description, then the notes from the blocks, like 0.8, not 0.5: the arm stalls below 0.6 with a sample, then a picture of the blocks" width="640">
+
+<sub>[How the pages are made](#-read-blocks-code-without-the-robot)</sub>
 
 Tick one box and every backup also goes to your team's GitHub, so the whole
 team has it ([how](#-share-with-your-team-on-github)).
@@ -303,6 +319,9 @@ before you back up. Click **Save OpMode** first, then back up.
 * **Java:** all of your OnBot Java code, every time, because Java files use
   each other.
 * In OnBot Java with no Blocks program open? Then it saves Java only.
+* **Pages:** every backup also updates `blocks-docs/` (a page and picture for
+  each Blocks program) and `robot-config/` (your robot configurations). See
+  [Read Blocks code without the robot](#-read-blocks-code-without-the-robot).
 
 The popup shows what it will save and whether it changed since last time:
 
@@ -314,8 +333,8 @@ Backing up: LogGamepad + all Java
 
 ### 🖼️ Read Blocks code without the robot
 
-Every backup also saves a picture of each Blocks program, so a mentor, a
-judge or a teammate at home can read your code on GitHub with no Control Hub.
+Every backup also makes a page for each Blocks program, so a mentor, a judge
+or a teammate at home can read your code on GitHub with no Control Hub.
 Open the **`blocks-docs`** folder in your robot code repo on GitHub: it lists
 every program, and each program has its own page with its picture, the motors
 and sensors it uses, its functions, the notes you wrote in the blocks, and
@@ -324,10 +343,19 @@ blocks). A page warns if the program uses a device the active configuration
 doesn't have. The **`robot-config`** folder lists your robot configurations:
 every motor, servo and sensor name, and which port it's plugged into.
 
-The pictures are drawn on your laptop with Chrome, Edge or Firefox (it runs
-hidden; you won't see a window). Only programs that changed are drawn again.
-If a picture can't be drawn, your backup is still saved, and it tries again
-next time.
+**The pages are made from your own files by fixed rules. Nothing is written
+by AI**, and the notes are exactly what you typed in your blocks. So the
+better your notes, the better the page: see the tips below.
+
+The pictures are drawn on your laptop by the Hub's own Blocks editor, in
+Chrome, Edge or Firefox (it runs hidden; you won't see a window). Only programs
+that changed are drawn again. If a picture can't be drawn, your backup is still
+saved, and it tries again next time. More in
+[How the Blocks pages are made](#how-the-blocks-pages-are-made).
+
+Don't want the pages? Set `"blocks_pictures": false` in the helper's settings
+file. Pictures are saved as SVG, which keeps your repo small; see
+[`picture_format`](docs/reference.md#picture-formats) for other choices.
 
 <details>
 <summary><b>Make your Blocks code easy for others to read</b></summary>
@@ -348,6 +376,10 @@ long way:
   `armPower`, not `x`; `left_drive`, not `motor0`.
 * **Group your OpModes.** Set **Group** in the editor (like `Red side`) so the
   Driver Station list and the list of programs stay tidy.
+* **Writing Java for your Blocks?** The `comment` in `@ExportToBlocks(comment =
+  "...")` is shown next to the method on every page that calls it, with a link
+  to its code. The list of programs also shows which programs use each Java
+  class, so you know what to test after changing it.
 
 </details>
 
@@ -547,7 +579,8 @@ If setup starts the helper at login, look here:
   **Keep original names** nothing is copied if a name is already there.
 * ❌ Commit a half-copied backup. If any copy fails, nothing is committed.
 * ❌ Touch other files in your robot repo. It only commits your programs in
-  `blocks/` and `java/src/`.
+  `blocks/` and `java/src/`, plus the pages it makes in `blocks-docs/` and your
+  robot configurations in `robot-config/`.
 * ❌ Save or change your blocks. It only reads whether they're saved.
 * ❌ Listen to other computers. The helper only accepts connections from your
   own laptop, and it only does anything when the extension sends the right token.
@@ -591,6 +624,21 @@ Each Blocks program is two files: `LogGamepad.blk` (your blocks) and
 Both are backed up and restored together.
 
 </details>
+
+### How the Blocks pages are made
+
+<p align="center">
+  <img src="docs/diagrams/blocks-pages.svg" alt="How the Blocks pages are made, in 3 steps. 1: Your files: your Blocks programs, Java and robot configuration, fresh from this backup. 2: Made on your laptop: fixed rules write the words, and the Hub's own Blocks editor draws the picture in a hidden browser. Only programs that changed are drawn again, and the page links the Java each one calls. 3: On GitHub: one page per program in blocks-docs, pushed with your code, so no robot is needed to read it. No AI: the notes on the page are exactly what you typed in your blocks." width="100%">
+</p>
+
+* **The words** come from your files: the program's type and group from its
+  settings, devices and functions from its blocks, notes from your comment
+  blocks and **Add Comment** notes, and Java descriptions from
+  `@ExportToBlocks`. The same files always make the same page.
+* **The picture** is drawn by the Blocks editor copied from your own Hub, so it
+  matches your SDK version. The helper copies the editor while you're on the
+  robot's Wi-Fi, and keeps it on the laptop for later.
+* **Nothing leaves your laptop** except your own push to your team's GitHub.
 
 ### What happens when you restore
 
