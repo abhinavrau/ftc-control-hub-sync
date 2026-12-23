@@ -328,6 +328,10 @@ before you back up. Click **Save OpMode** first, then back up.
   Blocks program that has been backed up, with its picture in
   `blocks-docs/pictures/`) and `robot-config/` (your robot configurations). See
   [Read Blocks code without the robot](#-read-blocks-code-without-the-robot).
+* **Where:** each robot's code has its own folder in your robot repo,
+  `robots/<robot name>/`, named after its Control Hub to start (like
+  `robots/17346-RC/`). Teams with more than one robot: see
+  [More than one robot](#-more-than-one-robot).
 
 The popup shows what it will save and whether it changed since last time:
 
@@ -337,16 +341,40 @@ Backing up: LogGamepad + all Java
 ● All Java: changed since the backup on Tue, Dec 16, 7:43 PM
 ```
 
+### 🤖 More than one robot
+
+Each robot's code lives in its own folder, `robots/<robot name>/`, so two
+robots never mix their programs, Java or pages. Salsanator tells Hubs apart by
+their serial number, which never changes, and keeps the list in `robots.json`
+in your robot repo, so every laptop on the team agrees.
+
+* **The first Hub** you back up becomes a robot named after the Hub (its Wi-Fi
+  name, like `17346-RC`). Nothing to answer.
+* **Another Hub** shows a **New Control Hub** card in the popup before you can
+  back it up. Pick **Add robot** for a new robot and give it a name, or
+  **Same robot, new Hub** if it replaced a broken Hub, so the robot keeps its
+  history.
+* **Rename a robot** under **More options** → **Robot name**. Its folder moves
+  in one backup, and its older backups stay in its list. A new name must differ
+  by more than capital letters, because Windows and Mac folders can't tell
+  `Dumbo` from `dumbo`.
+* **Two laptops** that each added a robot before getting the other's changes
+  are fine: Salsanator combines both robot lists when it gets teammates'
+  changes.
+* **Get old code back** lists only the backups of the robot you're connected
+  to, and won't put one robot's code on another robot's Hub.
+
 ### 🖼️ Read Blocks code without the robot
 
 Every backup also makes a page for each Blocks program, so a mentor, a judge
 or a teammate at home can read your code on GitHub with no Control Hub.
-Open the **`blocks-docs`** folder in your robot code repo on GitHub: it lists
+Open your robot's **`blocks-docs`** folder in your robot code repo on GitHub
+(`robots/<robot name>/blocks-docs`): it lists
 every program, and each program has its own page with its picture, the motors
 and sensors it uses, its functions, the notes you wrote in the blocks, and
 links to the exact lines of any Java methods it calls (the **call Java method**
 blocks). A page warns if the program uses a device the active configuration
-doesn't have. The **`robot-config`** folder lists your robot configurations:
+doesn't have. The robot's **`robot-config`** folder lists its robot configurations:
 every motor, servo and sensor name, and which port it's plugged into.
 
 **The pages are made from your own files by fixed rules. Nothing is written
@@ -542,6 +570,8 @@ Find the message you see in the popup. Settings named here are explained in
 | You see | Try this |
 | --- | --- |
 | **Robot not connected** | Join the Hub's Wi-Fi, and make sure the Hub is powered on. |
+| **Connected to** the wrong robot | The laptop joined another robot's Hub Wi-Fi (this happens when Hubs are switched on and off). Join the right Hub's Wi-Fi; the light at the top changes within a few seconds. If you clicked Back Up just as it switched, nothing was backed up: check your note and click again. |
+| **New Control Hub** | Salsanator hasn't backed up this Hub before. Pick **Add robot** or **Same robot, new Hub** ([More than one robot](#-more-than-one-robot)). |
 | **Robot stuck: restart the Hub** or **The Control Hub's connection is stuck** | The Hub answers on Wi-Fi, but its adb link is stuck, which can happen after the laptop's Wi-Fi switches away and back. The helper has already tried reconnecting and restarting adb on the laptop. Turn the Hub off and on, wait until its light is green, rejoin its Wi-Fi if the laptop left it, and back up again. Your code on the Hub is safe, and your note is kept. |
 | **Already backed up. Nothing changed since last time.** | Nothing changed since your last backup, so there's nothing new to save. That's fine. |
 | The backup list says **by** the wrong person | Backups are labeled with whoever is logged in to the laptop. Log in as yourself and run the [setup](#step-2-run-the-setup) once. |
@@ -584,9 +614,10 @@ If setup starts the helper at login, look here:
 * ❌ Overwrite a program on the Hub. Restores use a new name, and even with
   **Keep original names** nothing is copied if a name is already there.
 * ❌ Commit a half-copied backup. If any copy fails, nothing is committed.
-* ❌ Touch other files in your robot repo. It only commits your programs in
-  `blocks/` and `java/src/`, plus the pages it makes in `blocks-docs/` and your
-  robot configurations in `robot-config/`.
+* ❌ Touch other files in your robot repo. It only commits inside `robots/`
+  (each robot's programs in `blocks/` and `java/src/`, the pages it makes in
+  `blocks-docs/` and its robot configurations in `robot-config/`), plus
+  `robots.json`, which says which Hub is which robot.
 * ❌ Save or change your blocks. It only reads whether they're saved.
 * ❌ Listen to other computers. The helper only accepts connections from your
   own laptop, and it only does anything when the extension sends the right token.

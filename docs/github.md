@@ -40,7 +40,8 @@ Open your robot code repo on github.com.
 | --- | --- |
 | Every backup, newest first | **Commits** (the clock icon above the file list). Each line is one backup: `MecanumTeleOp: Slowed arm near the top - tested on bot`. |
 | What changed in one backup | Click that backup in **Commits**. Removed lines are red, added lines are green. |
-| The history of one program | Open its file (like `java/src/.../AutoBlue.java` or `blocks/MecanumTeleOp.blk`) and click **History**. |
+| The history of one program | Open its file (like `robots/17346-RC/java/src/.../AutoBlue.java` or `robots/17346-RC/blocks/MecanumTeleOp.blk`) and click **History**. |
+| One robot's backups | Open its folder in `robots/` and click **History**. With more than one robot, each backup's line starts with the robot's name. |
 | Who made a backup | Each line in **Commits** shows the student's GitHub username and picture, because each student signs in as themselves. |
 | Everything one student backed up | In **Commits**, open the **All users** menu and pick their name. |
 | The last backup that worked on the robot | In **Commits**, use your browser's find (Ctrl+F or ⌘F) and search for `tested on bot`. |

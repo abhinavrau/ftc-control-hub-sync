@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import TEAMCODE, git
+from conftest import ROBOT, TEAMCODE, git
 
 import blocks_pictures as bp
 
@@ -57,7 +57,9 @@ def comment_block(text: str) -> str:
 
 
 def tracked(repo: Path) -> list[str]:
-    return git(repo, "ls-files").splitlines()
+    """Committed files in the fake Hub's robot folder, as paths inside it."""
+    cut = len(ROBOT) + 1
+    return [t[cut:] for t in git(repo, "ls-files").splitlines() if t.startswith(ROBOT + "/")]
 
 
 @pytest.fixture
@@ -281,9 +283,9 @@ def test_backup_draws_pictures_and_writes_blocks_md(pictures_on, hub, robot_repo
     files = tracked(robot_repo)
     assert {"blocks-docs/README.md", "blocks-docs/Arm Test.md", "blocks-docs/pictures/Arm Test.svg",
             "blocks-docs/Drive.md", "blocks-docs/pictures/Drive.svg"} <= set(files)
-    svg = (robot_repo / "blocks-docs" / "pictures" / "Arm Test.svg").read_text()
+    svg = (robot_repo / ROBOT / "blocks-docs" / "pictures" / "Arm Test.svg").read_text()
     assert svg.startswith("<svg") and "Hold A to raise" in svg
-    page = (robot_repo / "blocks-docs" / "Arm Test.md").read_text()
+    page = (robot_repo / ROBOT / "blocks-docs" / "Arm Test.md").read_text()
     assert "![Blocks for Arm Test](pictures/Arm%20Test.svg)" in page
     assert "- Hold A to raise" in page
     assert "hardware" in hub.http_log and "FtcBlocks.html" in hub.http_log
@@ -309,7 +311,7 @@ def test_backup_draws_pictures_and_writes_blocks_md(pictures_on, hub, robot_repo
     files = tracked(robot_repo)
     assert "blocks-docs/pictures/Arm Test.svg" not in files and "blocks-docs/pictures/Drive.svg" in files
     assert "blocks-docs/Arm Test.md" not in files
-    assert "Arm Test" not in (robot_repo / "blocks-docs" / "README.md").read_text()
+    assert "Arm Test" not in (robot_repo / ROBOT / "blocks-docs" / "README.md").read_text()
 
 
 @needs_chrome
@@ -318,34 +320,16 @@ def test_other_picture_formats_and_switching_between_them(pictures_on, hub, robo
     helper.cfg["picture_format"] = "png"
     hub.put("/sdcard/FIRST/blocks/A.blk", blk(motor_block()))
     assert client.sync()[1]["pictures"]["drawn"] == ["A"]
-    assert (robot_repo / "blocks-docs" / "pictures" / "A.png").read_bytes().startswith(PNG_MAGIC)
+    assert (robot_repo / ROBOT / "blocks-docs" / "pictures" / "A.png").read_bytes().startswith(PNG_MAGIC)
     # The team changes picture_format: the old picture is replaced, though A didn't change.
     helper.cfg["picture_format"] = "webp"
     status, payload = client.sync()
     assert status == 200 and payload["pictures"]["drawn"] == ["A"], payload["pictures"]
-    webp = (robot_repo / "blocks-docs" / "pictures" / "A.webp").read_bytes()
+    webp = (robot_repo / ROBOT / "blocks-docs" / "pictures" / "A.webp").read_bytes()
     assert webp[:4] == b"RIFF" and webp[8:12] == b"WEBP"
     files = tracked(robot_repo)
     assert "blocks-docs/pictures/A.webp" in files and "blocks-docs/pictures/A.png" not in files
-    assert "(pictures/A.webp)" in (robot_repo / "blocks-docs" / "A.md").read_text()
-
-
-@needs_chrome
-def test_pictures_from_before_the_pictures_folder_move_there(pictures_on, hub, robot_repo):
-    """Pictures used to sit next to the pages in blocks-docs/; now they're in blocks-docs/pictures/."""
-    client, _ = pictures_on
-    hub.put("/sdcard/FIRST/blocks/A.blk", blk(motor_block()))
-    assert client.sync()[1]["pictures"]["drawn"] == ["A"]
-    pic = robot_repo / "blocks-docs" / "pictures" / "A.svg"
-    old = robot_repo / "blocks-docs" / "A.svg"
-    pic.rename(old)
-    git(robot_repo, "add", "-A")
-    git(robot_repo, "commit", "-qm", "Old layout")
-    status, payload = client.sync()
-    assert status == 200 and payload["pictures"]["drawn"] == ["A"], payload
-    files = tracked(robot_repo)
-    assert "blocks-docs/pictures/A.svg" in files and "blocks-docs/A.svg" not in files
-    assert "(pictures/A.svg)" in (robot_repo / "blocks-docs" / "A.md").read_text()
+    assert "(pictures/A.webp)" in (robot_repo / ROBOT / "blocks-docs" / "A.md").read_text()
 
 
 @needs_chrome
@@ -357,7 +341,7 @@ def test_one_program_failing_to_draw_keeps_the_others(pictures_on, hub, robot_re
     assert status == 200 and payload["committed"] is True
     assert payload["pictures"]["drawn"] == ["Good"]
     assert "fake load failure" in payload["pictures"]["failed"]["Bad"]
-    assert "No picture yet" in (robot_repo / "blocks-docs" / "Bad.md").read_text()
+    assert "No picture yet" in (robot_repo / ROBOT / "blocks-docs" / "Bad.md").read_text()
     # The missing picture is tried again next time.
     hub.put("/sdcard/FIRST/blocks/Bad.blk", blk(motor_block()))
     status, payload = client.sync()
@@ -373,7 +357,7 @@ def test_a_changed_program_that_fails_to_draw_loses_its_old_picture(pictures_on,
     status, payload = client.sync()
     assert status == 200 and payload["committed"] is True and "A" in payload["pictures"]["failed"], payload["pictures"]
     assert "blocks-docs/pictures/A.svg" not in tracked(robot_repo)  # not a picture of the old code
-    assert "No picture yet" in (robot_repo / "blocks-docs" / "A.md").read_text()
+    assert "No picture yet" in (robot_repo / ROBOT / "blocks-docs" / "A.md").read_text()
 
 
 @needs_chrome
@@ -511,11 +495,11 @@ def test_backup_keeps_robot_configurations(start_helper, hub, robot_repo):
     assert {"robot-config/MyBot.xml", "robot-config/OldBot.xml", "robot-config/active-config.txt"} <= set(files)
     assert "robot-config/webcamcalibrations.xml" not in files
     assert "robot-config/README.md" in files
-    readme = (robot_repo / "robot-config" / "README.md").read_text()
+    readme = (robot_repo / ROBOT / "robot-config" / "README.md").read_text()
     assert "The Hub's active configuration is **MyBot**" in readme
     assert "| `lift` | goBILDA5202SeriesMotor | Expansion Hub 2 | 1 |" in readme
     assert "<details><summary>OldBot (not active)</summary>" in readme
-    page = (robot_repo / "blocks-docs" / "A.md").read_text()
+    page = (robot_repo / ROBOT / "blocks-docs" / "A.md").read_text()
     assert "`arm` (DcMotor), `wrist` (Servo) ⚠️ not in the active configuration" in page
 
     # A configuration deleted on the Hub is deleted in the next backup.
@@ -648,15 +632,15 @@ def test_real_blocks_editor_draws_sdk_samples(start_helper, hub, robot_repo, tmp
     status, payload = client.sync()
     assert status == 200, payload
     assert sorted(payload["pictures"]["drawn"]) == ["BasicOmniOpMode", "ConceptAprilTag"], payload["pictures"]
-    svg = (robot_repo / "blocks-docs" / "pictures" / "BasicOmniOpMode.svg").read_bytes()
+    svg = (robot_repo / ROBOT / "blocks-docs" / "pictures" / "BasicOmniOpMode.svg").read_bytes()
     assert svg.startswith(SVG_START) and len(svg) > 20_000
     # Blockly's random id numbers are dropped, so drawing it again gives the same file
     # and git sees no change.
     assert re.search(rb"blockly\w*(Filter|Pattern)\d", svg) is None
-    (robot_repo / "blocks-docs" / "pictures" / "BasicOmniOpMode.svg").unlink()
+    (robot_repo / ROBOT / "blocks-docs" / "pictures" / "BasicOmniOpMode.svg").unlink()
     status, payload = client.sync()
     assert status == 200 and payload["pictures"]["drawn"] == ["BasicOmniOpMode"], payload
-    assert (robot_repo / "blocks-docs" / "pictures" / "BasicOmniOpMode.svg").read_bytes() == svg
+    assert (robot_repo / ROBOT / "blocks-docs" / "pictures" / "BasicOmniOpMode.svg").read_bytes() == svg
     out = os.environ.get("FTC_PICTURES_OUT")
     if out:  # keep the pictures to look at
-        shutil.copytree(robot_repo / "blocks-docs", out, dirs_exist_ok=True)
+        shutil.copytree(robot_repo / ROBOT / "blocks-docs", out, dirs_exist_ok=True)

@@ -242,6 +242,13 @@ class Session:
         return subprocess.run(["git", *args], cwd=self.args.robot_repo,
                               capture_output=True, text=True).stdout.strip()
 
+    def robot_git(self, robot: str | None, *args) -> str:
+        """git in the Hub's robot folder (robots/<name>/), so paths are inside it."""
+        folder = Path(self.args.robot_repo) / "robots" / (robot or "")
+        if not robot or not folder.is_dir():
+            return ""
+        return subprocess.run(["git", *args], cwd=folder, capture_output=True, text=True).stdout.strip()
+
     def sync_round_trip(self, srv, token) -> None:
         self.step("4. Sync round trip")
         probe = "/sdcard/FIRST/blocks/ZZTest_Probe.blk"
@@ -251,7 +258,8 @@ class Session:
         status, payload = self.call(srv, token, "POST", "/sync",
                                     {"note": "ZZTest probe added", "status": "untested draft", "push": False, "autoWifi": False})
         self.result("sync with probe", status == 200 and payload.get("committed"), json.dumps(payload))
-        tracked = self.git("ls-files", "blocks", "java").splitlines()
+        robot = payload.get("robot")
+        tracked = self.robot_git(robot, "ls-files", "blocks", "java").splitlines()
         self.result("probe .blk and .js in commit",
                     "blocks/ZZTest_Probe.blk" in tracked and "blocks/ZZTest_Probe.js" in tracked)
         extras = [t for t in tracked if not lh.keep_in_repo(t)]
@@ -261,7 +269,7 @@ class Session:
         status, payload = self.call(srv, token, "POST", "/sync",
                                     {"note": "ZZTest probe removed", "status": "untested draft", "push": False, "autoWifi": False})
         self.result("sync after delete", status == 200 and payload.get("committed"), json.dumps(payload))
-        tracked = self.git("ls-files", "blocks").splitlines()
+        tracked = self.robot_git(robot, "ls-files", "blocks").splitlines()
         self.result("probe deleted in commit",
                     "blocks/ZZTest_Probe.blk" not in tracked and "blocks/ZZTest_Probe.js" not in tracked)
 
@@ -279,7 +287,8 @@ class Session:
                            json.dumps(payload)):
             return
         commit = payload["commitHash"]
-        changed = self.git("show", "--name-only", "--format=", "HEAD").splitlines()
+        changed = self.robot_git(payload.get("robot"), "show", "--name-only", "--relative", "--format=",
+                                 "HEAD").splitlines()
         self.result("commit touched only that program in blocks/",
                     {c for c in changed if c.startswith("blocks/")}
                     <= {"blocks/ZZTest_ProbeBlocks.blk", "blocks/ZZTest_ProbeBlocks.js"}, ", ".join(changed[:10]))

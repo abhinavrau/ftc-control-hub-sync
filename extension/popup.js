@@ -48,6 +48,19 @@ const el = {
   pullConfirm: $("pullConfirm"),
   pullConfirmText: $("pullConfirmText"),
   pullGoBtn: $("pullGoBtn"),
+  newHubCard: $("newHubCard"),
+  newHubText: $("newHubText"),
+  newRobotName: $("newRobotName"),
+  newRobotBtn: $("newRobotBtn"),
+  sameRobotGroup: $("sameRobotGroup"),
+  sameRobotSelect: $("sameRobotSelect"),
+  sameRobotBtn: $("sameRobotBtn"),
+  newHubMsg: $("newHubMsg"),
+  robotNameGroup: $("robotNameGroup"),
+  robotFolderName: $("robotFolderName"),
+  robotNameInput: $("robotNameInput"),
+  renameRobotBtn: $("renameRobotBtn"),
+  renameMsg: $("renameMsg"),
   syncAllBtn: $("syncAllBtn"),
   syncAllConfirm: $("syncAllConfirm"),
   syncAllConfirmText: $("syncAllConfirmText"),
@@ -107,6 +120,10 @@ const state = {
   commits: [],          // [{hash, time, message}] in the restore list
   editor: undefined,    // {program, dirty} for the open Blocks program; null if none; undefined until checked
   hubStatus: null,      // POST /hub-status answer for state.editor's program
+  robot: null,          // the connected Hub's robot: {name, known} or, for a new Hub, {known: false, suggestedName, robots}
+  robotBusy: false,     // adding or renaming a robot
+  lastSeenRobot: null,  // /status's robot at the last poll, to notice a switch once
+  commitsRobot: null,   // whose backups the list shows: a restore is of that robot's backup
   hubStatusKey: null,   // which program hubStatus is for
   hubStatusSeq: 0,
   filesLoadSeq: 0,
@@ -200,6 +217,10 @@ function renderConnection() {
   else if (state.helperBusy || state.running) { text = "Working..."; kind = "wait"; }
   else if (!state.hubReachable) { text = "Robot not connected"; kind = "bad"; }
   else if (state.hubStuck) { text = "Robot stuck: restart the Hub"; kind = "bad"; }
+  else if (robotName()) { text = `Connected to ${robotName()}`; kind = "ok"; }
+  else if (newHubNeeded()) { text = "Connected to a new Hub"; kind = "ok"; }
+  // The first Hub: its first backup names the robot after it.
+  else if (state.robot && state.robot.suggestedName) { text = `Connected to ${state.robot.suggestedName}`; kind = "ok"; }
   else { text = "Connected to robot"; kind = "ok"; }
   el.connText.textContent = text;
   el.connStatus.className = `conn conn-${kind}`;
@@ -610,7 +631,96 @@ async function refreshHubStatus() {
   }
   state.hubStatus = res && res.ok ? res.data : null;
   state.hubStatusKey = program;
+  if (res && res.ok && res.data.robot) setRobot(res.data.robot);
   renderScope();
+}
+
+// ---------------------------------------------------------------- robots
+
+// Teams with more than one robot: each Hub's code goes in robots/<robot name>/.
+function setRobot(robot) {
+  const before = state.robot && state.robot.known ? state.robot.name : null;
+  state.robot = robot;
+  renderRobot();
+  const now = robot && robot.known ? robot.name : null;
+  if (before !== now && restoreTabOpen()) loadCommits();  // another robot: its own backups
+}
+
+// A Hub Salsanator hasn't seen, in a repo that already has robots: ask which robot it is.
+function newHubNeeded() {
+  return !!(state.robot && !state.robot.known && (state.robot.robots || []).length);
+}
+
+function robotName() {
+  return state.robot && state.robot.known ? state.robot.name : null;
+}
+
+function renderRobot() {
+  const r = state.robot;
+  renderConnection();
+  el.connStatus.title = r && r.known ? `This laptop is on ${r.name}'s Control Hub` : "";
+  const ask = newHubNeeded();
+  if (ask && el.newHubCard.hidden) {
+    el.newHubText.textContent = "Salsanator hasn't backed up this Hub before. Is it on a new robot, " +
+      "or did it replace the Hub on a robot you already have?";
+    el.newRobotName.value = r.suggestedName || "";
+    el.sameRobotSelect.textContent = "";
+    for (const name of r.robots) {
+      const opt = document.createElement("option");
+      opt.value = opt.textContent = name;
+      el.sameRobotSelect.appendChild(opt);
+    }
+    el.newHubMsg.hidden = true;
+  }
+  el.newHubCard.hidden = !ask;
+  el.robotNameGroup.hidden = !(r && r.known);
+  if (r && r.known) {
+    el.robotFolderName.textContent = r.name;
+    if (document.activeElement !== el.robotNameInput) el.robotNameInput.value = r.name;
+  }
+  updateControls();
+}
+
+async function assignHub(body) {
+  state.robotBusy = true;
+  updateControls();
+  el.newHubMsg.hidden = true;
+  let res = null;
+  try {
+    res = await api("POST", "/robots/assign", body, 30000);
+  } catch (_) { /* below */ }
+  state.robotBusy = false;
+  if (res && res.ok) {
+    log(body.newRobot ? `Added the robot ${res.data.robot}.` : `This Hub is now ${res.data.robot}'s.`);
+    setRobot({ name: res.data.robot, known: true });
+    refreshHubStatus();
+  } else {
+    showMessage(el.newHubMsg, res ? describeError(res.status, res.data) : "The helper is not reachable.", "error");
+  }
+  updateControls();
+}
+
+async function renameRobot() {
+  const from = robotName();
+  const to = el.robotNameInput.value.trim();
+  if (!from || !to || to === from) return;
+  state.robotBusy = true;
+  updateControls();
+  let res = null;
+  try {
+    res = await api("POST", "/robots/rename", { from, to }, 30000);
+  } catch (_) { /* below */ }
+  state.robotBusy = false;
+  if (res && res.ok) {
+    el.renameMsg.className = "saved-msg";
+    el.renameMsg.textContent = `Renamed to ${res.data.robot}`;
+    log(`Renamed the robot ${from} to ${res.data.robot}.`);
+    setRobot({ name: res.data.robot, known: true });
+  } else {
+    el.renameMsg.className = "saved-msg rename-error";
+    el.renameMsg.textContent = res ? describeError(res.status, res.data) : "The helper is not reachable.";
+  }
+  updateControls();
 }
 
 // The Hub's adb link got stuck (seen after the laptop's Wi-Fi switched away and back):
@@ -724,6 +834,20 @@ async function refreshStatus() {
     state.hubReachable ? "online" : "offline");
   renderConnection();
   if (state.hubReachable && !hubWas) log("Target acquired: Control Hub.");
+  // The laptop can join another robot's Hub Wi-Fi when Hubs are switched on and off.
+  const seen = s && s.robot;
+  const seenKey = seen ? JSON.stringify(seen) : null;
+  const canAct = state.editor !== undefined && !!state.token;
+  const seenChanged = seenKey !== state.lastSeenRobot;  // act once per change, not on every poll
+  if (seen && canAct) state.lastSeenRobot = seenKey;
+  if (seen && canAct && seenChanged &&
+      (seen.known ? seen.name !== robotName() : robotName() !== null || !state.robot)) {
+    if (seen.known) {
+      if (robotName()) log(`Now connected to ${seen.name}'s Hub (was ${robotName()}).`);
+      setRobot(seen);
+    }
+    refreshHubStatus();  // that robot's backup state, or new-Hub details
+  }
 
   if (needsSetup() && !state.autoOpened) {
     // The very first time, go straight to the setup page instead of making them find the button.
@@ -796,8 +920,14 @@ function updateControls() {
   const opBusy = !!(state.running || state.recovering || state.helperBusy);
   const noteOk = el.noteInput.value.trim().length > 0;
 
-  el.syncBtn.disabled = !noteOk || opBusy || !tokenSet || !online || state.setupNeeded;
-  el.syncAllBtn.disabled = opBusy || !tokenSet || !online || state.setupNeeded;
+  el.syncBtn.disabled = !noteOk || opBusy || !tokenSet || !online || state.setupNeeded || newHubNeeded();
+  el.syncAllBtn.disabled = opBusy || !tokenSet || !online || state.setupNeeded || newHubNeeded();
+  const robotOpBusy = opBusy || state.robotBusy || !tokenSet || !online;
+  el.newRobotBtn.disabled = robotOpBusy || !el.newRobotName.value.trim();
+  el.sameRobotBtn.disabled = robotOpBusy;
+  el.sameRobotGroup.hidden = !(state.robot && (state.robot.robots || []).length);
+  el.renameRobotBtn.disabled = robotOpBusy || !robotName() ||
+    !el.robotNameInput.value.trim() || el.robotNameInput.value.trim() === robotName();
   el.syncAllGoBtn.disabled = el.syncBtn.disabled;
   let hint = "";
   if (state.helperOnline === false) hint = "Start the helper on this laptop: double-click start-helper in the tool's folder.";
@@ -805,6 +935,7 @@ function updateControls() {
   else if (state.running === "sync" || state.recovering?.kind === "sync") hint = "Backing up...";
   else if (opBusy) hint = "Waiting for the helper to finish.";
   else if (!state.hubReachable && state.helperOnline) hint = "Connect this laptop to the robot's Wi-Fi.";
+  else if (newHubNeeded()) hint = "First tell Salsanator which robot this Hub is, above.";
   else if (!noteOk) hint = "Type what you changed, then click Back Up.";
   el.syncHint.textContent = hint;
 
@@ -924,6 +1055,7 @@ async function doSync(all = false) {
   }
   const res = await runOperation("sync", "/sync", {
     note,
+    robot: robotName() || undefined,  // the helper stops if the laptop is on another robot's Hub now
     // Left out, the helper backs up every Blocks program.
     blocksPrograms: all ? undefined : program ? [program] : [],
     status: getStatus(),
@@ -934,18 +1066,30 @@ async function doSync(all = false) {
   });
   if (res && res.ok) {
     await clearNoteDraft();
+    if (res.data.robot) setRobot({ name: res.data.robot, known: true });
     if (restoreTabOpen()) loadCommits();
     refreshHubStatus();
+  } else if (res && res.data && res.data.code === "wrong_robot") {
+    setRobot({ name: res.data.robot, known: true });
+    refreshHubStatus();
+  } else if (res && res.data && res.data.code === "new_hub") {
+    setRobot({ name: null, known: false, suggestedName: res.data.suggestedName, robots: res.data.robots || [] });
   }
 }
 
 // ---------------------------------------------------------------- restore
 
+// The backup list and its files are the connected robot's, once the popup knows it.
+function robotQuery(name = robotName()) {
+  return name ? `?robot=${encodeURIComponent(name)}` : "";
+}
+
 async function loadCommits() {
   const previous = el.commitSelect.value;
   let res;
   try {
-    res = await api("GET", "/commits", undefined, 10000);
+    state.commitsRobot = robotName();
+    res = await api("GET", "/commits" + robotQuery(), undefined, 10000);
   } catch (_) {
     log("Failed to load commits: the helper is not reachable.");
     return;
@@ -1103,7 +1247,7 @@ async function onCommitPicked() {
   updateControls();
   let res;
   try {
-    res = await api("GET", `/commits/${encodeURIComponent(hash)}/files`, undefined, 10000);
+    res = await api("GET", `/commits/${encodeURIComponent(hash)}/files${robotQuery(state.commitsRobot)}`, undefined, 10000);
   } catch (_) {
     res = null;
   }
@@ -1132,10 +1276,11 @@ function askRestoreConfirm() {
   const names = files.slice(0, 4).map((p) => join(p.split("/").pop()));
   const more = files.length > 4 ? `, and ${files.length - 4} more` : "";
   const when = commitLabel(el.commitSelect.value);
+  const hub = robotName() ? `${robotName()}'s Hub` : "the Hub";
   el.restoreConfirmText.textContent = prefix.prefix
-    ? `Put ${names.join(", ")}${more} from ${when} on the Hub? ` +
+    ? `Put ${names.join(", ")}${more} from ${when} on ${hub}? ` +
       "Your current programs stay as they are."
-    : `Put ${names.join(", ")}${more} from ${when} on the Hub with the original names? ` +
+    : `Put ${names.join(", ")}${more} from ${when} on ${hub} with the original names? ` +
       "Nothing on the Hub is replaced: if a name is already there, nothing is copied.";
   el.restoreConfirm.hidden = false;
   updateControls();
@@ -1151,13 +1296,15 @@ async function doRestore() {
   const newName = el.keepNamesCheck.checked ? "" : el.restorePrefixInput.value.trim();
   log(`Restoring ${plural(files.length, "file")} from ${commitLabel(commitHash)} ` +
     (newName ? `with prefix ${prefix.prefix}...` : "with their original names..."));
-  await runOperation("restore", "/restore", {
+  const res = await runOperation("restore", "/restore", {
     commitHash,
     newName,
     files,
+    robot: state.commitsRobot || undefined,  // the robot whose backup was picked
     hubSsid: el.hubSsidInput.value.trim(),
     autoWifi: el.autoWifiCheck.checked,
   });
+  if (res && res.data && res.data.code === "wrong_robot") setRobot({ name: res.data.robot, known: true });
 }
 
 // ---------------------------------------------------------------- wiring
@@ -1189,6 +1336,12 @@ el.statusChips.addEventListener("change", saveDraft);
 el.pushCheck.addEventListener("change", async () => { await saveDraft(); flashSaved(); });
 el.syncBtn.addEventListener("click", () => doSync());
 el.syncAllBtn.addEventListener("click", askSyncAll);
+el.newRobotName.addEventListener("input", updateControls);
+el.newRobotBtn.addEventListener("click", () => assignHub({ newRobot: el.newRobotName.value.trim() }));
+el.sameRobotBtn.addEventListener("click", () => assignHub({ robot: el.sameRobotSelect.value }));
+el.robotNameInput.addEventListener("input", () => { el.renameMsg.textContent = ""; updateControls(); });
+el.robotNameInput.addEventListener("keydown", (e) => { if (e.key === "Enter") renameRobot(); });
+el.renameRobotBtn.addEventListener("click", renameRobot);
 el.syncAllGoBtn.addEventListener("click", doSyncAll);
 el.syncAllCancelBtn.addEventListener("click", hideSyncAll);
 

@@ -35,6 +35,9 @@ SDCARD = STATE / "sdcard"
 CONTROL = STATE / "control.json"
 
 
+FAKE_SERIAL = "fakehub00000001"
+
+
 def load() -> dict:
     for _ in range(100):  # retry while another process is replacing the file
         try:
@@ -164,6 +167,10 @@ def cmd_shell(args, ctrl) -> int:
             else:
                 out(p)
         return rc
+    if prog == "getprop":
+        if rest == ["ro.serialno"]:
+            out(ctrl.get("serial", FAKE_SERIAL))
+        return 0
     if prog == "cat":
         rc = 0
         for p in rest:

@@ -19,6 +19,8 @@ from pathlib import Path
 
 FAKES = Path(__file__).resolve().parent / "fakes"
 WIFI_TOOLS = ("netsh", "networksetup", "nmcli", "ipconfig")
+FAKE_SERIAL = "fakehub00000001"  # the fake adb answers getprop ro.serialno with this too
+HUB_WIFI_PASSWORD = "hub-wifi-secret-1234"  # in rcInfo.json, like the real Hub; must never be saved
 
 
 def _free_port() -> int:
@@ -152,10 +154,7 @@ class FakeHub:
                 r, _, _ = select.select([s], [], [], 0.05)
                 if r:
                     conn, _ = s.accept()
-                    if self.web.is_dir():
-                        threading.Thread(target=self._serve_http, args=(conn,), daemon=True).start()
-                    else:
-                        conn.close()
+                    threading.Thread(target=self._serve_http, args=(conn,), daemon=True).start()
             except OSError:
                 return
 
@@ -173,7 +172,15 @@ class FakeHub:
             path = parts[1].split("?", 1)[0].lstrip("/") if len(parts) > 1 else ""
             self.http_log.append(path)
             target = (self.web / path).resolve()
-            if path and target.is_file() and self.web.resolve() in target.parents:
+            if path == "js/rcInfo.json":  # like the real Hub's, Wi-Fi password and all
+                ctrl = self._read()
+                body, status = json.dumps({
+                    "deviceName": ctrl.get("device_name", self.hub_ssid),
+                    "networkName": ctrl.get("device_name", self.hub_ssid),
+                    "serialNumber": ctrl.get("serial", FAKE_SERIAL),
+                    "passphrase": HUB_WIFI_PASSWORD,
+                }).encode(), "200 OK"
+            elif path and target.is_file() and self.web.resolve() in target.parents:
                 body, status = target.read_bytes(), "200 OK"
             else:
                 body, status = b"not found", "404 Not Found"

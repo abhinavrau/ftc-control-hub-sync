@@ -18,6 +18,8 @@ from fakehub import FakeHub  # noqa: E402
 
 TOKEN = "t" * 32
 TEAMCODE = "/sdcard/FIRST/java/src/org/firstinspires/ftc/teamcode"
+# Where the fake Hub's backups go: robots/<robot name>/, named after the Hub (its Wi-Fi name).
+ROBOT = "robots/FTC-TEST-RC"
 
 
 def git(cwd: Path, *args: str) -> str:
