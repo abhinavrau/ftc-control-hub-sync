@@ -9,7 +9,7 @@ common ones:
   2. Change something (and forget to save)
   3. Get an old version back
   4. OnBot Java
-  5. Tips for power users
+  5. Tips for power users (including more than one robot)
 
 The video gets a title band on top and running commentary just under it. Run it on a Mac on
 the Hub's Wi-Fi, with nothing covering the browser window (about 6 minutes):
@@ -397,6 +397,10 @@ def main() -> int:
             pop.text_has("#blocksStatus", "never backed up", 30)
             say(f"It already knows which program is open: {PROGRAM}, plus all your Java files. "
                 "It has never been backed up.")
+            pop.text_has("#connText", f"Connected to {HUB_SSID}", 15)
+            say("The top says which robot you're on. It's named after its Control Hub.", wait=False)
+            pop._call("flash", "#connStatus")
+            pause(studio_wait(studio))
             say("Type what you changed, in a few words.", wait=False)
             pop.type("#noteInput", "Mecanum drive with gamepad 1", delay=0.06)
             pause(1.0)
@@ -567,6 +571,11 @@ def main() -> int:
             say("New Wi-Fi at school? Change the names here.", wait=False)
             pop._call("flash", "#hubSsidInput")
             pop._call("flash", "#internetSsidInput")
+            pause(studio_wait(studio) + 0.5)
+            pop.show("#robotNameInput")
+            say("More than one robot? Each one's code gets its own folder, and the top always says "
+                "which robot you're on. Give this one a better name here.", wait=False)
+            pop._call("flash", "#robotNameInput")
             pause(studio_wait(studio) + 0.5)
             pop.click("#settingsDrawer summary")
             pop.top()

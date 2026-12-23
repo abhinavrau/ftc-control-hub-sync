@@ -689,10 +689,10 @@ def main() -> int:
             say("Back on the Hub's page, click Salsanator's button again.", wait=False)
             pause(1.5)
             pop.open()
-            pop.text_is("#connText", "Connected to robot", 20)
+            pop.text_is("#connText", f"Connected to {HUB_SSID}", 20)
             pause(studio_wait(studio) - 2.5)
-            say("The light at the top is green: Connected to robot. The helper is running and the "
-                "Hub is reachable.", extra=0.3)
+            say(f"The light at the top is green, and it names the robot: {HUB_SSID}, after its Control Hub. "
+                "The helper is running and the Hub is reachable.", extra=0.3)
             title("You're set up!")
             say("Next, watch the tutorial to learn how to back up your code and get old versions back.",
                 extra=0.3)
