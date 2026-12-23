@@ -41,7 +41,7 @@ Open your robot code repo on github.com.
 | Every backup, newest first | **Commits** (the clock icon above the file list). Each line is one backup: `MecanumTeleOp: Slowed arm near the top - tested on bot`. |
 | What changed in one backup | Click that backup in **Commits**. Removed lines are red, added lines are green. |
 | The history of one program | Open its file (like `java/src/.../AutoBlue.java` or `blocks/MecanumTeleOp.blk`) and click **History**. |
-| Who made a backup | Each line in **Commits** shows the student's GitHub name and picture, because each student signs in as themselves. |
+| Who made a backup | Each line in **Commits** shows the student's GitHub username and picture, because each student signs in as themselves. |
 | Everything one student backed up | In **Commits**, open the **All users** menu and pick their name. |
 | The last backup that worked on the robot | In **Commits**, use your browser's find (Ctrl+F or ⌘F) and search for `tested on bot`. |
 | What changed between two backups | Go to `https://github.com/YOUR-TEAM/YOUR-ROBOT-CODE/compare/OLD...NEW`, with the short codes of the two backups (like `a1b2c3d`) in place of `OLD` and `NEW`. |
@@ -56,7 +56,7 @@ and when.
 2. Each student, logged in as themselves, does the
    [one-time setup](../README.md#-one-time-setup). When it asks for the robot
    code repo, they pick the **same** one, which arrives with every backup
-   anyone has pushed. Setup also labels their backups with their GitHub name.
+   anyone has pushed. Setup also labels their backups with their GitHub username.
 3. Each student ticks **Push to GitHub after each backup** in the popup.
 
 Now any laptop can restore any backup that was pushed, even one made on
@@ -104,6 +104,12 @@ push never loses code.
 ## Keeping things safe
 
 * Keep the robot code repo **Private** unless your team decides to share it.
+* Keep students' real names and emails out of the history. Setup labels each
+  backup with the student's GitHub username and GitHub's private no-reply
+  email. Each student should also turn on **Keep my email addresses private**
+  in [GitHub's email settings](https://github.com/settings/emails). Backups
+  made before this change keep the old name and email, so check the
+  **Commits** list before making a repo public.
 * `config.local.json` (with your helper token) lives in this tool's folder and
   is never committed or pushed. Don't paste the token into GitHub.
 * Each student signs in to GitHub with their own account, on their own laptop

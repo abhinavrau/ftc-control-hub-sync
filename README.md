@@ -134,7 +134,7 @@ before installing anything. Watch it on a Mac in the
 | Who | When | What |
 | --- | --- | --- |
 | A mentor | Once per team | [Make the robot code repo](#mentor-make-the-robot-code-repo) and invite everyone, and give each student their own account on each laptop. |
-| Each student | Once per laptop | Log in to the laptop **as yourself** and do [Steps 1 to 3](#step-1-get-this-tool) (about 10 minutes, mostly waiting). Your backups get your name, and your GitHub sign-in stays yours. |
+| Each student | Once per laptop | Log in to the laptop **as yourself** and do [Steps 1 to 3](#step-1-get-this-tool) (about 10 minutes, mostly waiting). Your backups get your GitHub username, and your GitHub sign-in stays yours. |
 
 > **Chromebook?** Not supported yet. It's on the list for later.
 
@@ -191,8 +191,12 @@ Answer its questions. It goes like this:
    installing Homebrew too), and dnf on Fedora. Your computer may ask for an
    admin password.
 2. **Signs you in to GitHub.** Your browser opens; log in there. It then
-   labels your backups with the name on your GitHub profile (and GitHub's
-   private no-reply email, so your real email stays out of the history).
+   labels your backups with your GitHub username and GitHub's private
+   no-reply email, so your real name and email stay out of the history. If
+   Git already has a name and email on this laptop, it shows them and keeps
+   them unless you choose to switch. Also turn on **Keep my email addresses
+   private** in [GitHub's email settings](https://github.com/settings/emails),
+   so edits you make on the GitHub website stay private too.
 3. **Asks which repo holds your team's robot code**, from a list of the repos
    you can reach, and downloads it next to this tool. Pick **local** if your
    team doesn't use GitHub.
@@ -395,7 +399,7 @@ can test the old one next to the new one.
    made on another laptop? Click **Get latest changes from GitHub** first (see
    [working as a team](#rules-for-working-as-a-team)).
 2. Pick a backup by its date, who made it, and its note (the last 15 are
-   listed), like `Sat, Dec 19, 10:34 AM by Maya Lee - MecanumTeleOp: Slowed
+   listed), like `Sat, Dec 19, 10:34 AM by maya-codes - MecanumTeleOp: Slowed
    arm (Works on robot)`. Its whole note shows in a big box under the list,
    so you can check it's the right one.
 3. Tick the programs you want. The one that's open is ticked for you.
@@ -678,7 +682,7 @@ ftc-control-hub-sync/
 ├── scripts/
 │   ├── setup.py            the setup steps after the tools are installed
 │   ├── local_helper.py     the helper (Python 3.10+, standard library only)
-│   ├── use_my_github_name.py  labels a student's backups with their GitHub name
+│   ├── use_my_github_name.py  labels a student's backups with their GitHub username
 │   ├── hub_smoke.py        real-Hub test session
 │   └── *_video.py          record the tutorial, setup and real-Hub check videos
 ├── extension/              Manifest V3 popup for Chrome and Firefox (logo, icons, fonts)
