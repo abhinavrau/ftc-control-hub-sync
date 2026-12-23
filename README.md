@@ -351,7 +351,12 @@ in your robot repo, so every laptop on the team agrees.
   **Same robot, new Hub** if it replaced a broken Hub, so the robot keeps its
   history.
 * **Rename a robot** under **More options** → **Robot name**. Its folder moves
-  in one backup, and its older backups stay in its list.
+  in one backup, and its older backups stay in its list. A new name must differ
+  by more than capital letters, because Windows and Mac folders can't tell
+  `Dumbo` from `dumbo`.
+* **Two laptops** that each added a robot before getting the other's changes
+  are fine: Salsanator combines both robot lists when it gets teammates'
+  changes.
 * **Get old code back** lists only the backups of the robot you're connected
   to, and won't put one robot's code on another robot's Hub.
 

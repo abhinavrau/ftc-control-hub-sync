@@ -175,24 +175,56 @@ class Robots:
         old = robot.folder
         if new == robot.name:
             return old
+        if new.casefold() == robot.name.casefold():
+            # macOS and Windows folders can't tell Dumbo from dumbo, so git can't move one to the other.
+            raise RobotsError("A new name must differ by more than capital letters: on Windows and Mac "
+                              "laptops they'd be the same folder. Rename it to another name first.")
         self._free(new, keep=robot)
-        if robot.name.casefold() != new.casefold() and robot.name not in robot.former_names:
+        if robot.name not in robot.former_names:
             robot.former_names.append(robot.name)
-        robot.former_names = [n for n in robot.former_names if n.casefold() != new.casefold()]
+        # Only an exact match goes: git's paths are case-sensitive, so robots/Dumbo's history stays Dumbo's.
+        robot.former_names = [n for n in robot.former_names if n != new]
         robot.name = new
         return old
 
     def same_robot(self, other: Robots, robot: Robot) -> Robot | None:
-        """robot as it was listed in other (robots.json at an older commit): same Hub, or same name."""
-        for hub in robot.hubs:
-            found = other.by_hub(hub)
-            if found is not None:
-                return found
-        for name in [robot.name, *robot.former_names]:
+        """robot as it was listed in other (robots.json at an older commit).
+
+        By name first: its names are its own (no robot may take another's current or
+        former name), while a Hub can move between robots. Then by Hub, for a
+        robots.json edited by hand.
+        """
+        for name in [robot.name, *reversed(robot.former_names)]:
             found = other.by_name(name)
             if found is not None:
                 return found
+        for hub in robot.hubs:
+            found = other.by_hub(hub)
+            if found is not None and self.owner_of(found.name) in (None, robot):
+                return found
         return None
+
+    def owner_of(self, name: str) -> Robot | None:
+        """The robot that has or had this name."""
+        return next((r for r in self.robots
+                     if any(n.casefold() == name.casefold() for n in [r.name, *r.former_names])), None)
+
+
+def merge(ours: Robots, theirs: Robots) -> Robots:
+    """Both laptops' robots.json, when two laptops changed it before either pushed.
+
+    A robot in both (same name) keeps every Hub and former name either had.
+    """
+    out = Robots.loads(ours.dumps())
+    for robot in theirs.robots:
+        mine = out.by_name(robot.name)
+        if mine is None:
+            out.robots.append(Robot(robot.name, [h for h in robot.hubs if out.by_hub(h) is None],
+                                    list(robot.former_names)))
+            continue
+        mine.hubs += [h for h in robot.hubs if h not in mine.hubs and out.by_hub(h) is None]
+        mine.former_names += [n for n in robot.former_names if n not in mine.former_names]
+    return out
 
 
 def index(robots: Robots, has_pages: dict[str, bool]) -> str:

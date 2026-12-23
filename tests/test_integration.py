@@ -334,6 +334,11 @@ def test_deletions_sync(client, hub, robot_repo):
 
 
 def test_empty_hub_sync(client, hub, robot_repo):
+    # The first backup of an empty Hub only records the robot (robots.json).
+    status, payload = client.sync()
+    assert status == 200 and payload["committed"] is True and payload["filesTransferred"] == 0
+    assert git(robot_repo, "show", "--name-only", "--format=", "HEAD").splitlines() == [
+        "robots.json", "robots/README.md"]
     status, payload = client.sync()
     assert status == 200 and payload["committed"] is False and payload["filesTransferred"] == 0
 

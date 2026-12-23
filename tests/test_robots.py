@@ -259,3 +259,104 @@ def test_status_says_which_robot_and_a_backup_stops_if_the_hub_changed(client, h
     assert "now on Mini's Hub, not FTC-TEST-RC's" in payload["error"]
     assert git(robot_repo, "rev-parse", "HEAD") == head
     assert client.sync(robot="mini")[0] == 200  # names match without caring about case
+
+
+# ---- after review ---------------------------------------------------------------------
+
+def test_a_case_only_rename_is_refused():
+    reg = rr.Robots()
+    dumbo = reg.add("Dumbo", "hub0001")
+    with pytest.raises(rr.RobotsError, match="more than capital letters"):
+        reg.rename(dumbo, "DUMBO")
+    reg.rename(dumbo, "Dumbo 2")
+    reg.rename(dumbo, "dumbo")  # by way of another name it works: different folders all along
+    assert dumbo.name == "dumbo" and dumbo.former_names == ["Dumbo", "Dumbo 2"]
+
+
+def test_an_older_backup_is_found_by_name_even_after_its_hub_moved():
+    then = rr.Robots.loads(json.dumps({"robots": [{"name": "C", "controlHubs": ["hubX0001"]},
+                                                  {"name": "A", "controlHubs": ["hubY0001"]}]}))
+    now = rr.Robots.loads(json.dumps({"robots": [{"name": "C", "controlHubs": []},
+                                                 {"name": "A", "controlHubs": ["hubY0001", "hubX0001"]}]}))
+    assert now.same_robot(then, now.robots[1]).name == "A"
+    # By Hub only when the name found isn't another robot's.
+    renamed_by_hand = rr.Robots.loads(json.dumps({"robots": [{"name": "Zed", "controlHubs": ["hubY0001"]}]}))
+    assert now.same_robot(renamed_by_hand, now.robots[1]).name == "Zed"
+    c_by_hub = rr.Robots.loads(json.dumps({"robots": [{"name": "C", "controlHubs": ["hubY0001"]}]}))
+    assert now.same_robot(c_by_hub, now.robots[1]) is None
+
+
+def test_merging_two_laptops_robots():
+    ours = rr.Robots.loads(json.dumps({"robots": [{"name": "Dumbo", "controlHubs": ["hub0001"]}]}))
+    theirs = rr.Robots.loads(json.dumps({"robots": [
+        {"name": "Dumbo", "controlHubs": ["hub0003"], "formerNames": ["Old"]},
+        {"name": "Mini", "controlHubs": ["hub0002", "hub0001"]}]}))
+    merged = rr.merge(ours, theirs)
+    assert [(r.name, r.hubs, r.former_names) for r in merged.robots] == [
+        ("Dumbo", ["hub0001", "hub0003"], ["Old"]), ("Mini", ["hub0002"], [])]
+
+
+def test_rename_refuses_case_only_and_an_existing_folder(client, hub, robot_repo):
+    seed(hub)
+    client.sync()
+    status, payload = client.post("/robots/rename", {"from": "FTC-TEST-RC", "to": "ftc-test-rc"})
+    assert status == 400 and "capital letters" in payload["error"]
+    (robot_repo / "robots" / "Taken").mkdir()
+    (robot_repo / "robots" / "Taken" / "x.txt").write_text("someone's\n")
+    status, payload = client.post("/robots/rename", {"from": "FTC-TEST-RC", "to": "Taken"})
+    assert status == 409 and payload["code"] == "bad_robot_name"
+    assert (robot_repo / ROBOT / "blocks" / "Drive.blk").is_file()
+
+
+def test_a_failed_rename_puts_everything_back(client, hub, robot_repo):
+    seed(hub)
+    client.sync()
+    head = git(robot_repo, "rev-parse", "HEAD")
+    registry = (robot_repo / "robots.json").read_text()
+    hook = robot_repo / ".git" / "hooks" / "pre-commit"
+    hook.write_text("#!/bin/sh\necho no commits today >&2\nexit 1\n")
+    hook.chmod(0o755)
+    status, payload = client.post("/robots/rename", {"from": "FTC-TEST-RC", "to": "Dumbo"})
+    assert status == 500 and payload["code"] == "git_failed", payload
+    assert git(robot_repo, "rev-parse", "HEAD") == head
+    assert (robot_repo / ROBOT / "blocks" / "Drive.blk").is_file() and not (robot_repo / "robots" / "Dumbo").exists()
+    assert (robot_repo / "robots.json").read_text() == registry
+    assert git(robot_repo, "status", "--porcelain") == ""
+
+
+def test_the_first_robot_is_committed_even_with_nothing_on_the_hub(client, hub, robot_repo):
+    status, payload = client.sync()  # a new Hub: no programs, no Java
+    assert status == 200 and payload["committed"] is True, payload
+    assert "robots.json" in git(robot_repo, "ls-files").splitlines()
+
+
+def test_files_of_a_backup_before_any_robot(client, robot_repo):
+    commit = git(robot_repo, "rev-parse", "--short", "HEAD")
+    assert client.get(f"/commits/{commit}/files") == (200, {"files": [], "robot": None})
+
+
+def test_two_laptops_each_add_a_robot_before_pulling(client, hub, robot_repo, tmp_path):
+    # The other laptop backed up its own robot first and pushed it.
+    import subprocess
+    mate = tmp_path / "mate"
+    subprocess.run(["git", "clone", "-q", str(tmp_path / "origin.git"), str(mate)], check=True)
+    git(mate, "config", "user.name", "Teammate")
+    git(mate, "config", "user.email", "mate@example.invalid")
+    reg = rr.Robots()
+    reg.add("Mini", HUB2)
+    (mate / "robots.json").write_text(reg.dumps())
+    (mate / "robots" / "Mini" / "blocks").mkdir(parents=True)
+    (mate / "robots" / "README.md").write_text(rr.index(reg, {}))
+    (mate / "robots" / "Mini" / "blocks" / "Arm.blk").write_text("<xml>arm</xml>")
+    git(mate, "add", "-A")
+    git(mate, "commit", "-q", "-m", "Mini: first backup")
+    git(mate, "push", "-q", "origin", "main")
+    # This laptop backs up its robot and pushes: both robots.json changes are kept.
+    seed(hub)
+    status, payload = client.sync(push=True)
+    assert status == 200 and payload["pushed"] is True, payload
+    merged = json.loads(git(tmp_path / "origin.git", "show", "main:robots.json"))
+    assert [r["name"] for r in merged["robots"]] == ["Mini", "FTC-TEST-RC"]
+    listing = git(tmp_path / "origin.git", "show", "main:robots/README.md")
+    assert "[Mini](Mini/)" in listing and "[FTC-TEST-RC](FTC-TEST-RC/)" in listing
+    assert git(robot_repo, "status", "--porcelain") == ""

@@ -122,6 +122,8 @@ const state = {
   hubStatus: null,      // POST /hub-status answer for state.editor's program
   robot: null,          // the connected Hub's robot: {name, known} or, for a new Hub, {known: false, suggestedName, robots}
   robotBusy: false,     // adding or renaming a robot
+  lastSeenRobot: null,  // /status's robot at the last poll, to notice a switch once
+  commitsRobot: null,   // whose backups the list shows: a restore is of that robot's backup
   hubStatusKey: null,   // which program hubStatus is for
   hubStatusSeq: 0,
   filesLoadSeq: 0,
@@ -834,12 +836,17 @@ async function refreshStatus() {
   if (state.hubReachable && !hubWas) log("Target acquired: Control Hub.");
   // The laptop can join another robot's Hub Wi-Fi when Hubs are switched on and off.
   const seen = s && s.robot;
-  if (seen && (seen.known ? seen.name !== robotName() : robotName() !== null || !state.robot)) {
+  const seenKey = seen ? JSON.stringify(seen) : null;
+  const canAct = state.editor !== undefined && !!state.token;
+  const seenChanged = seenKey !== state.lastSeenRobot;  // act once per change, not on every poll
+  if (seen && canAct) state.lastSeenRobot = seenKey;
+  if (seen && canAct && seenChanged &&
+      (seen.known ? seen.name !== robotName() : robotName() !== null || !state.robot)) {
     if (seen.known) {
       if (robotName()) log(`Now connected to ${seen.name}'s Hub (was ${robotName()}).`);
       setRobot(seen);
     }
-    if (state.editor !== undefined) refreshHubStatus();  // that robot's backup state, or new-Hub details
+    refreshHubStatus();  // that robot's backup state, or new-Hub details
   }
 
   if (needsSetup() && !state.autoOpened) {
@@ -1073,8 +1080,7 @@ async function doSync(all = false) {
 // ---------------------------------------------------------------- restore
 
 // The backup list and its files are the connected robot's, once the popup knows it.
-function robotQuery() {
-  const name = robotName();
+function robotQuery(name = robotName()) {
   return name ? `?robot=${encodeURIComponent(name)}` : "";
 }
 
@@ -1082,6 +1088,7 @@ async function loadCommits() {
   const previous = el.commitSelect.value;
   let res;
   try {
+    state.commitsRobot = robotName();
     res = await api("GET", "/commits" + robotQuery(), undefined, 10000);
   } catch (_) {
     log("Failed to load commits: the helper is not reachable.");
@@ -1240,7 +1247,7 @@ async function onCommitPicked() {
   updateControls();
   let res;
   try {
-    res = await api("GET", `/commits/${encodeURIComponent(hash)}/files${robotQuery()}`, undefined, 10000);
+    res = await api("GET", `/commits/${encodeURIComponent(hash)}/files${robotQuery(state.commitsRobot)}`, undefined, 10000);
   } catch (_) {
     res = null;
   }
@@ -1293,7 +1300,7 @@ async function doRestore() {
     commitHash,
     newName,
     files,
-    robot: robotName() || undefined,
+    robot: state.commitsRobot || undefined,  // the robot whose backup was picked
     hubSsid: el.hubSsidInput.value.trim(),
     autoWifi: el.autoWifiCheck.checked,
   });

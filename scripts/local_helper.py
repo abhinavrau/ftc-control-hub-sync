@@ -782,7 +782,7 @@ class Helper:
         None when it can't tell."""
         url = f"http://{self.cfg['hub_host']}:{self.cfg['hub_http_port']}/js/rcInfo.json"
         try:
-            with urlopen(url, timeout=1.5) as r:
+            with urlopen(url, timeout=0.7) as r:  # the popup waits 2.5 s for all of /status
                 info = json.loads(r.read(1_000_000).decode("utf-8", "replace"))
             serial = info.get("serialNumber") if isinstance(info, dict) else None
             if not isinstance(serial, str) or not robotreg.SERIAL_RE.fullmatch(serial):
@@ -887,22 +887,34 @@ class Helper:
             if robot.name == old_name:
                 return {"success": True, "robot": robot.name, "committed": False, "commitHash": None}
             paths = self._registry_paths()
-            if (self.repo / old).exists():
-                # Moved on disk; git add -A then records it as a rename (git mv would
-                # leave the old path matching nothing for git add).
-                try:
-                    if old.casefold() == robot.folder.casefold():  # Dumbo -> dumbo on macOS and Windows
-                        step = self.repo / f"{old}.renaming"
-                        (self.repo / old).rename(step)
-                        step.rename(self.repo / robot.folder)
-                    else:
-                        (self.repo / old).rename(self.repo / robot.folder)
-                except OSError as e:
-                    raise HelperError(500, "git_failed", f"Could not move {old}: {e}") from e
-                paths += [p for p in (old, robot.folder) if self._tracked(p) or (self.repo / p).exists()]
-            self._write_registry(reg)
-            paths = list(dict.fromkeys(paths + self._registry_paths()))
-            committed, commit_hash, _ = self._commit_paths(paths, f"Rename robot {old_name} to {robot.name}")
+            if (self.repo / robot.folder).exists():
+                raise HelperError(409, "bad_robot_name", f"{robot.folder} is already in the robot repo. "
+                                  "Pick another name, or move that folder away first.")
+            registry_before = {p: (self.repo / p).read_bytes() for p in self._registry_paths()
+                               if (self.repo / p).is_file()}
+            moved = False
+            try:
+                if (self.repo / old).exists():
+                    # Moved on disk; git add -A then records it as a rename (git mv would
+                    # leave the old path matching nothing for git add).
+                    (self.repo / old).rename(self.repo / robot.folder)
+                    moved = True
+                    paths += [p for p in (old, robot.folder) if self._tracked(p) or (self.repo / p).exists()]
+                self._write_registry(reg)
+                paths = list(dict.fromkeys(paths + self._registry_paths()))
+                committed, commit_hash, _ = self._commit_paths(paths, f"Rename robot {old_name} to {robot.name}")
+            except (HelperError, OSError) as e:
+                # Put everything back, so the repo still matches robots.json.
+                self.git("reset", "-q", "--", *paths)
+                if moved:
+                    with contextlib.suppress(OSError):
+                        (self.repo / robot.folder).rename(self.repo / old)
+                for p, data in registry_before.items():
+                    with contextlib.suppress(OSError):
+                        (self.repo / p).write_bytes(data)
+                if isinstance(e, HelperError):
+                    raise
+                raise HelperError(500, "git_failed", f"Could not rename the robot: {e}") from e
             self.log(f"Robots: renamed {old_name} to {robot.name}")
             record.update({"success": True, "robot": robot.name, "committed": committed, "commitHash": commit_hash})
             return dict(record)
@@ -975,6 +987,8 @@ class Helper:
         full = self.resolve_commit(value)
         reg = self._registry()
         if robot_name is None:
+            if not reg.robots:  # nothing backed up into a robot folder yet
+                return {"files": [], "robot": None}
             if len(reg.robots) != 1:
                 raise HelperError(400, "pick_robot", "Your team has more than one robot. Join the Hub Wi-Fi of the "
                                   "robot whose files you want, so Salsanator knows which one it is.")
@@ -1319,8 +1333,6 @@ class Helper:
                 continue  # the team's .gitignore leaves it out; git add would fail on it
             if has_files or was_tracked:
                 paths.append(name)
-        if not paths:
-            return False, None, None
         return self._commit_paths(paths + self._registry_paths(), message)
 
     def _push(self, auto_wifi: bool, hub_ssid: str, internet_ssid: str) -> tuple[bool, str | None]:
@@ -1367,6 +1379,10 @@ class Helper:
         if rc == 0:
             return True, None, fetched
         rc, out, err = self.git("rebase", "--autostash", fetched, env=env)
+        for _ in range(100):  # one round per replayed commit that changed robots.json
+            if rc == 0 or not self._merge_robots_files():
+                break
+            rc, out, err = self.git("rebase", "--continue", env={**env, "GIT_EDITOR": "true"})
         if rc == 0:
             self.log("Got teammates' backups from GitHub.")
             return True, None, fetched
@@ -1377,6 +1393,33 @@ class Helper:
             "this laptop. Ask a mentor to run 'git pull --rebase' in the robot "
             "code folder, fix the conflict, then 'git push'. "
             f"Git said: {_combined(out, err) or f'rebase exited {rc}'}"), fetched
+
+    def _merge_robots_files(self) -> bool:
+        """Mid-rebase: if robots.json and robots/README.md are the only conflicts, merge them.
+
+        Two laptops that each backed up a new robot (or a new Hub) before pulling
+        both changed robots.json. Returns False for any other conflict.
+        """
+        rc, out, _ = self.git("diff", "--name-only", "--diff-filter=U", "-z", binary=True)
+        conflicted = {p for p in out.decode("utf-8", "surrogateescape").split("\0") if p} if rc == 0 else set()
+        listing = f"{robotreg.ROBOTS_DIR}/{robotreg.INDEX_FILE}"
+        if not conflicted or not conflicted <= {robotreg.ROBOTS_FILE, listing}:
+            return False
+
+        def side(stage: int) -> robotreg.Robots:
+            rc, text, _ = self.git("show", f":{stage}:{robotreg.ROBOTS_FILE}")
+            return robotreg.Robots.loads(text if rc == 0 else None)
+
+        try:
+            # In a rebase, stage 2 is what's already on GitHub and stage 3 this laptop's commit.
+            merged = robotreg.merge(side(2), side(3)) if robotreg.ROBOTS_FILE in conflicted else self._registry()
+            self._write_registry(merged)
+        except (robotreg.RobotsError, HelperError) as e:
+            self.log(f"Robots: could not merge {robotreg.ROBOTS_FILE}: {e}")
+            return False
+        self.git_ok("add", "--", robotreg.ROBOTS_FILE, listing, what="git add")
+        self.log(f"Robots: combined this laptop's {robotreg.ROBOTS_FILE} with a teammate's")
+        return True
 
     @contextlib.contextmanager
     def _internet_wifi(self, auto_wifi: bool, hub_ssid: str, internet_ssid: str):
