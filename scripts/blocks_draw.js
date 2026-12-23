@@ -142,6 +142,10 @@
       .replace(/sans-serif/g, "Arial, Arimo, 'Liberation Sans', Helvetica, 'Nimbus Sans L', sans-serif");
     clone.insertBefore(style, clone.firstChild);
     let text = new XMLSerializer().serializeToString(clone);
+    // Blockly ends its filter and pattern ids with a random number, so the same blocks
+    // would make a different SVG every time and show as a change in git. Drop the number,
+    // from the ids and the url(#...) that use them alike.
+    text = text.replace(/\b(blockly[A-Za-z]*(?:Filter|Pattern))\d+/g, "$1");
     // Icons use xlink:href; a standalone SVG must declare that prefix.
     if (text.indexOf("xmlns:xlink") === -1) {
       text = text.replace("<svg ", '<svg xmlns:xlink="http://www.w3.org/1999/xlink" ');

@@ -1905,12 +1905,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def _dispatch(self, fn) -> None:
         try:
-            self._send(200, fn())
+            status, body = 200, fn()
         except HelperError as e:
-            self._send(e.status, e.body())
+            status, body = e.status, e.body()
         except Exception as e:  # report real errors instead of a dropped connection
             self.server.helper.log(f"Unexpected error: {e!r}")
-            self._fail(500, "internal_error", f"Unexpected error: {e}")
+            status, body = 500, error_body(f"Unexpected error: {e}", "internal_error")
+        try:
+            self._send(status, body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # the popup closed before the answer came; nothing to tell it
 
     # ---- methods --------------------------------------------------------
 

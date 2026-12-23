@@ -377,6 +377,8 @@ summary { font-weight: 600; cursor: pointer; user-select: none; }
   line-height: 1.35;
 }
 .confirm-row .row { margin-top: 8px; }
+button.sync-all { margin: 6px 0 4px; }
+.sync-all-label { margin-top: 16px; }
 
 /* Restore tab: getting teammates' backups is a real button, not a small link. */
 button.get-latest {

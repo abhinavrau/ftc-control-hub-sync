@@ -299,6 +299,35 @@ def test_full_sync_from_popup(helper_on_47821, hub, robot_repo, open_popup):
     expect(page.locator("#logConsole")).to_contain_text("Nothing changed since the last backup", timeout=20000)
 
 
+def test_back_up_all_blocks_programs(helper_on_47821, hub, robot_repo, open_popup):
+    """More options: every Blocks program on the Hub, after saying so and a confirm."""
+    helper_on_47821()
+    seed(hub)
+    for name in ("AutoRed", "TeleOpMain"):
+        hub.put(f"/sdcard/FIRST/blocks/{name}.blk", f"<xml>{name}</xml>")
+        hub.put(f"/sdcard/FIRST/blocks/{name}.js", f"// {name}")
+    page = open_popup()
+    set_token(page)  # opens More options
+    # No note yet: it says to write one first, and there's nothing to confirm.
+    page.click("#syncAllBtn")
+    expect(page.locator("#syncAllConfirm")).to_contain_text("First type what you changed")
+    expect(page.locator("#syncAllGoBtn")).to_be_hidden()
+    page.click("#syncAllCancelBtn")
+    expect(page.locator("#syncAllConfirm")).to_be_hidden()
+
+    page.fill("#noteInput", "Start of season")
+    page.click("#syncAllBtn")
+    expect(page.locator("#syncAllConfirm")).to_contain_text("every Blocks program on the Hub, even teammates' unfinished")
+    expect(page.locator("#syncAllConfirm")).to_contain_text('"Start of season" and "Works on robot"')
+    page.click("#syncAllGoBtn")
+    expect(page.locator("#logConsole")).to_contain_text("Sync complete at", timeout=20000)
+    expect(page.locator("#syncAllConfirm")).to_be_hidden()
+    expect(page.locator("#resultMsg")).to_contain_text(": All Blocks programs + all Java.")
+    assert git(robot_repo, "log", "-1", "--format=%s") == "Start of season - tested on bot"
+    files = git(robot_repo, "ls-files").splitlines()
+    assert {"blocks/AutoRed.blk", "blocks/AutoRed.js", "blocks/TeleOpMain.blk", "blocks/TeleOpMain.js"} <= set(files)
+
+
 def test_push_error_is_shown(helper_on_47821, hub, robot_repo, open_popup):
     helper_on_47821()
     git(robot_repo, "remote", "set-url", "origin", str(robot_repo.parent / "missing.git"))

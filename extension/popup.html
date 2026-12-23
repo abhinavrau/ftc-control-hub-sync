@@ -146,6 +146,17 @@
         </div>
       </div>
       <div id="settingsSaved" class="saved-msg" aria-live="polite"></div>
+      <div class="field-label sync-all-label">Back up every program</div>
+      <div class="wifi-help">Back Up saves only the program that's open. This saves every Blocks program on
+        the Hub at once, for example at the start of a season or before a competition.</div>
+      <button id="syncAllBtn" type="button" class="small sync-all">Back up all Blocks programs</button>
+      <div id="syncAllConfirm" class="confirm-row" hidden>
+        <div id="syncAllConfirmText"></div>
+        <div class="row">
+          <button id="syncAllGoBtn" type="button" class="danger">Back up all programs</button>
+          <button id="syncAllCancelBtn" type="button">Cancel</button>
+        </div>
+      </div>
       <div class="details-row">
         Helper: <span id="helperBadge" class="badge badge-offline">Offline</span>
         Hub: <span id="hubBadge" class="badge badge-offline">Offline</span>

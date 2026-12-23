@@ -632,6 +632,13 @@ def test_real_blocks_editor_draws_sdk_samples(start_helper, hub, robot_repo, tmp
     assert sorted(payload["pictures"]["drawn"]) == ["BasicOmniOpMode", "ConceptAprilTag"], payload["pictures"]
     svg = (robot_repo / "blocks-docs" / "BasicOmniOpMode.svg").read_bytes()
     assert svg.startswith(SVG_START) and len(svg) > 20_000
+    # Blockly's random id numbers are dropped, so drawing it again gives the same file
+    # and git sees no change.
+    assert re.search(rb"blockly\w*(Filter|Pattern)\d", svg) is None
+    (robot_repo / "blocks-docs" / "BasicOmniOpMode.svg").unlink()
+    status, payload = client.sync()
+    assert status == 200 and payload["pictures"]["drawn"] == ["BasicOmniOpMode"], payload
+    assert (robot_repo / "blocks-docs" / "BasicOmniOpMode.svg").read_bytes() == svg
     out = os.environ.get("FTC_PICTURES_OUT")
     if out:  # keep the pictures to look at
         shutil.copytree(robot_repo / "blocks-docs", out, dirs_exist_ok=True)
