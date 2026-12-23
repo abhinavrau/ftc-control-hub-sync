@@ -320,9 +320,9 @@ before you back up. Click **Save OpMode** first, then back up.
   Blocks programs** saves every program on the Hub, teammates' unfinished ones
   too, after you confirm. Use it at the start of a season or before a
   competition, so every program has a page.
-* **Pages:** every backup also updates `blocks-docs/` (a page and picture for
-  each Blocks program that has been backed up) and `robot-config/` (your robot
-  configurations). See
+* **Pages:** every backup also updates `blocks-docs/` (a page for each
+  Blocks program that has been backed up, with its picture in
+  `blocks-docs/pictures/`) and `robot-config/` (your robot configurations). See
   [Read Blocks code without the robot](#-read-blocks-code-without-the-robot).
 
 The popup shows what it will save and whether it changed since last time:

@@ -121,7 +121,7 @@ message.
 With `blocks_pictures` on (the default), every backup also keeps these in the
 robot repo, so anyone can read Blocks code on GitHub without a Control Hub:
 
-* `blocks-docs/<program>.svg`: the program's blocks, drawn like the
+* `blocks-docs/pictures/<program>.svg`: the program's blocks, drawn like the
   editor's **Download Image of Blocks** button draws them (`.webp` or `.png`
   with `picture_format`).
 * `blocks-docs/<program>.md`: the program's page. Its type (TeleOp,

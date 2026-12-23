@@ -1029,7 +1029,7 @@ class Helper:
         result: dict[str, Any] = {"drawn": [], "failed": {}, "skipped": None}
         try:
             blocks = self.repo / "blocks"
-            pics = self.repo / pictures.DOCS_DIR
+            pics = self.repo / pictures.PICTURES_DIR
             ext = pictures.PICTURE_FORMATS[self.cfg["picture_format"]]
             names = sorted(p.stem for p in blocks.glob("*.blk")) if blocks.is_dir() else []
 
@@ -1038,6 +1038,11 @@ class Helper:
                     with contextlib.suppress(FileNotFoundError):
                         (pics / f"{name}.{old}").unlink()
 
+            docs = self.repo / pictures.DOCS_DIR
+            if docs.is_dir():  # pictures used to sit next to the pages; they live in pictures/ now
+                for pic in docs.iterdir():
+                    if pic.is_file() and pic.suffix[1:] in pictures.PICTURE_EXTS:
+                        pic.unlink()
             if pics.is_dir():
                 # Deleted programs lose their picture; pictures in another format are
                 # redrawn in this one (after picture_format changes).
@@ -1059,7 +1064,7 @@ class Helper:
                 self.log(f"Pictures: drawing {len(todo)} program(s) with {browser[1]}")
                 job = self.drawer.draw(blocks, todo, browser, self.cfg["cache_dir"],
                                        self.cfg["picture_timeout_s"], self.cfg["picture_format"])
-                pics.mkdir(exist_ok=True)
+                pics.mkdir(parents=True, exist_ok=True)
                 for name, data in job.pictures.items():
                     (pics / f"{name}.{ext}").write_bytes(data)
                     result["drawn"].append(name)

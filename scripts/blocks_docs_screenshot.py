@@ -217,9 +217,9 @@ def draw(repo: Path, assets: Path, work: Path) -> None:
     job = bp.Drawer(editor).draw(repo / "blocks", names, browser, work / "cache", 120)
     if job.error or job.errors or len(job.pictures) != len(names):
         sys.exit(f"Drawing failed: {job.error or job.errors}")
-    (repo / bp.DOCS_DIR).mkdir(exist_ok=True)
+    (repo / bp.PICTURES_DIR).mkdir(parents=True, exist_ok=True)
     for name, svg in job.pictures.items():
-        (repo / bp.DOCS_DIR / f"{name}.svg").write_bytes(svg)
+        (repo / bp.PICTURES_DIR / f"{name}.svg").write_bytes(svg)
     bp.update_docs(repo)
 
 

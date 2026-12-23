@@ -37,7 +37,8 @@ from urllib.error import HTTPError
 from urllib.parse import quote, unquote, urlparse
 from urllib.request import Request, urlopen
 
-DOCS_DIR = "blocks-docs"        # one page and one picture per Blocks program, and README.md
+DOCS_DIR = "blocks-docs"        # one page per Blocks program, and README.md
+PICTURES_DIR = DOCS_DIR + "/pictures"  # one picture per program, kept apart so the pages are easy to see
 CONFIG_DIR = "robot-config"
 ACTIVE_CONFIG_FILE = "active-config.txt"
 CONTAINER_TAGS = {"Robot", "LynxUsbDevice", "LynxModule"}
@@ -667,9 +668,9 @@ def page_name(program: str) -> str:
 
 
 def picture_of(repo: Path, name: str) -> Path | None:
-    """The program's picture in blocks-docs/, in whichever format it was saved."""
+    """The program's picture in blocks-docs/pictures/, in whichever format it was saved."""
     for ext in PICTURE_EXTS:
-        p = repo / DOCS_DIR / f"{name}.{ext}"
+        p = repo / PICTURES_DIR / f"{name}.{ext}"
         if p.is_file():
             return p
     return None
@@ -760,7 +761,7 @@ def program_page(repo: Path, info: ProgramInfo, configured: set[str] | None, jav
         out.append("")
     pic = picture_of(repo, info.name)
     if pic is not None:
-        out += [f"![Blocks for {_md(info.name)}]({_link(pic.name)})", ""]
+        out += [f"![Blocks for {_md(info.name)}]({_link(pic.relative_to(repo / DOCS_DIR).as_posix())})", ""]
     else:
         out += ["_No picture yet. It is drawn at the next backup on a laptop with Chrome, "
                 "Edge or Firefox installed._", ""]
