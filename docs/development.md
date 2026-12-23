@@ -14,7 +14,11 @@ No Control Hub is needed. The tests fake the Hub at the three places the
 helper touches it: a fake `adb` backed by a temp folder playing `/sdcard`, a
 local TCP listener playing the Hub's port 8080, and fake `netsh`,
 `networksetup` and `nmcli` that log their arguments and turn the fake Hub on
-or off. Git is real, with a local bare repo as `origin`.
+or off. The fake adb answers `getprop ro.serialno` and the listener serves
+`js/rcInfo.json` (name, serial number and a made-up Wi-Fi password), so a test
+can swap in another Hub with `hub.set(serial=..., device_name=...)`. Backups
+land in `robots/FTC-TEST-RC/` (`ROBOT` in `tests/conftest.py`). Git is real,
+with a local bare repo as `origin`.
 
 ```mermaid
 flowchart LR
@@ -42,6 +46,9 @@ flowchart LR
   python3 -m playwright install chromium
   python3 -m pytest tests/test_extension.py
   ```
+* `tests/test_robots.py`: more than one robot: `robots.json` rules, a second
+  Hub (new robot or replacement Hub), renaming, and restores that refuse
+  another robot's backup.
 * `tests/test_setup.py`: the one-command setup (`scripts/setup.py`) with real
   Git and fake `gh`, `systemctl` and `launchctl`, including the Windows startup
   file and the macOS LaunchAgent. The starters themselves are checked with

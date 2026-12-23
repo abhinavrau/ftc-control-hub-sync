@@ -378,6 +378,12 @@ summary { font-weight: 600; cursor: pointer; user-select: none; }
 }
 .confirm-row .row { margin-top: 8px; }
 button.sync-all { margin: 6px 0 4px; }
+#connText { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.new-hub { border: 2px solid var(--warn-border); background: var(--warn-bg); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+.new-hub-title { font-weight: 800; margin-bottom: 4px; }
+.new-hub-text { font-size: 13px; margin-bottom: 4px; }
+.new-hub .row, #robotNameGroup .row { display: flex; gap: 6px; }
+.new-hub .row input, .new-hub .row select, #robotNameGroup .row input { flex: 1; min-width: 0; }
 .sync-all-label { margin-top: 16px; }
 
 /* Restore tab: getting teammates' backups is a real button, not a small link. */
@@ -468,3 +474,6 @@ button.get-latest:hover:not(:disabled) { background: #FFF0CC; }
 @media (prefers-reduced-motion: reduce) { .wifi-steps li.now::before { animation: none; } }
 .steps-note { margin-top: 6px; color: #6B4300; }
 .steps-why { margin-top: 6px; padding: 6px 8px; border-radius: 6px; background: #FFF0CC; }
+#renameMsg:empty { display: none; }
+.saved-msg.rename-error { color: var(--danger); font-weight: 600; }
+.saved-msg.rename-error::before { content: none; }

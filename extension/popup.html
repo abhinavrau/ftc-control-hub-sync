@@ -28,6 +28,24 @@
   <section id="backupPanel" class="panel" role="tabpanel" aria-labelledby="tabBackup">
     <div id="unsavedWarning" class="warning warning-unsaved" hidden></div>
 
+    <section id="newHubCard" class="new-hub" hidden>
+      <div class="new-hub-title">New Control Hub</div>
+      <div id="newHubText" class="new-hub-text"></div>
+      <label for="newRobotName" class="field-label">A new robot? Name it:</label>
+      <div class="row">
+        <input type="text" id="newRobotName" maxlength="40" spellcheck="false">
+        <button id="newRobotBtn" type="button" class="primary small">Add robot</button>
+      </div>
+      <div id="sameRobotGroup">
+        <label for="sameRobotSelect" class="field-label">Or a new Hub for a robot you have:</label>
+        <div class="row">
+          <select id="sameRobotSelect"></select>
+          <button id="sameRobotBtn" type="button" class="small">Same robot, new Hub</button>
+        </div>
+      </div>
+      <div id="newHubMsg" class="result error" hidden></div>
+    </section>
+
     <section id="scopeBox" class="scope">
       <div id="scopeText" class="scope-title">Looking for the Blocks editor...</div>
       <div id="blocksStatus" class="prog-status" hidden></div>
@@ -146,6 +164,16 @@
         </div>
       </div>
       <div id="settingsSaved" class="saved-msg" aria-live="polite"></div>
+      <div id="robotNameGroup" hidden>
+        <label for="robotNameInput" class="field-label sync-all-label">Robot name</label>
+        <div class="wifi-help">The robot this Hub belongs to. Its code is in robots/<span id="robotFolderName"></span>/
+          in your robot repo. Renaming moves the folder; its old backups stay in the list.</div>
+        <div class="row">
+          <input type="text" id="robotNameInput" maxlength="40" spellcheck="false">
+          <button id="renameRobotBtn" type="button" class="small">Rename</button>
+        </div>
+        <div id="renameMsg" class="saved-msg" aria-live="polite"></div>
+      </div>
       <div class="field-label sync-all-label">Back up every program</div>
       <div class="wifi-help">Back Up saves only the program that's open. This saves every Blocks program on
         the Hub at once, for example at the start of a season or before a competition.</div>

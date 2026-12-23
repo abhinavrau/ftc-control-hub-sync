@@ -69,19 +69,41 @@ the setup calls described above.
 | `GET /setup` | What the setup page shows: Git repos found on this laptop (`path`, `name`, `remote`, `robot` when it looks like robot code), whether Git and adb are installed, Git's `user.name`, the Wi-Fi network joined now (`wifiNow`), and the saved Wi-Fi and push choices. Open in setup mode or `--pair`; otherwise needs the token. |
 | `POST /setup` | `{"codeRepoPath"}` or `{"cloneUrl": "https://github.com/OWNER/REPO"}` (cloned next to this tool), plus optional `hubSsid`, `internetSsid`, `autoWifi`, `autoPush`. Writes the config and returns `{"token", "codeRepoPath"}`. Open in setup mode or `--pair`; otherwise needs the token. |
 | `POST /pair` | `{"token"}` for the pinned extension origin only; `403 not_paired` otherwise. |
-| `GET /commits` | Last 15 commits of the robot repo: `hash`, `time` (commit time in Unix seconds, shown in the popup as a date), `author` (the Git author name, shown as "by ...") and `message`. |
-| `GET /commits/<hash>/files` | The `.blk` and `.java` files that commit can restore (a program's `.js` is not listed; it travels with its `.blk`). |
-| `POST /sync` | Pull `blocks/` and `java/src/` from the Hub, commit, optionally push. `blocksPrograms` (a list of Blocks program names) picks which Blocks programs are committed; `[]` means Java only. The extension sends the program open in the Blocks editor and the commit message becomes `"<program>: <note> - <status>"` (`"Java: ..."` for none). Leaving `blocksPrograms` out commits every Blocks program. |
-| `POST /hub-status` | `{"blocksProgram": name or null}`. Compares that program and all of `java/src` on the Hub with the last commit, without committing: `onHub`, `matchesBackup` and `lastBackup` (`hash`, `time`). Also `github.unpushed`: how many commits on this branch are not on `origin` yet, counted against `origin/<branch>` as of the last push or fetch (no network); `null` when the branch was never pushed or there is no `origin`. The popup turns these into the heat level. Needs the token. A sync or restore waits for a running check instead of answering `busy`. |
+| `GET /commits` | Last 15 commits of the robot repo: `hash`, `time` (commit time in Unix seconds, shown in the popup as a date), `author` (the Git author name, shown as "by ...") and `message`. `?robot=<name>` lists only commits that changed that robot's folder, under its current or former names (404 `unknown_robot` for no such robot). |
+| `GET /commits/<hash>/files` | The `.blk` and `.java` files that commit can restore, as paths inside the robot's folder (`blocks/X.blk`, `java/src/...`); a program's `.js` is not listed, it travels with its `.blk`. `?robot=<name>` picks the robot; it can be left out only when the repo has one robot (400 `pick_robot` otherwise). The robot's folder at that commit comes from `robots.json` as it was then, so backups from before a rename still list. |
+| `POST /robots/assign` | The connected Hub (by its serial number) is `{"newRobot": name}`, a new robot, or `{"robot": name}`, a new Hub for a robot already in `robots.json`. Commits `robots.json` and `robots/README.md` only. 400 `bad_robot_name` for a name that's taken, was another robot's, or isn't a safe folder name. |
+| `POST /robots/rename` | `{"from", "to"}`. Renames the robot and moves its folder, in one commit. Needs no Hub. |
+| `POST /sync` | Pull `blocks/` and `java/src/` from the Hub into the connected Hub's robot folder, commit, optionally push. The first Hub ever backed up becomes a robot named after the Hub; any other Hub not in `robots.json` is 409 `new_hub` (with `suggestedName` and `robots`) until `/robots/assign` says which robot it is. With more than one robot, the commit message starts with `"<robot>: "`. Answers `robot`. `blocksPrograms` (a list of Blocks program names) picks which Blocks programs are committed; `[]` means Java only. The extension sends the program open in the Blocks editor and the commit message becomes `"<program>: <note> - <status>"` (`"Java: ..."` for none). Leaving `blocksPrograms` out commits every Blocks program. |
+| `POST /hub-status` | `{"blocksProgram": name or null}`. Compares that program and all of `java/src` on the Hub with the last commit, without committing: `onHub`, `matchesBackup` and `lastBackup` (`hash`, `time`). Also `robot`: `{"name", "known": true}`, or for a Hub not in `robots.json` `{"name": null, "known": false, "suggestedName", "robots"}` (and nothing matches a backup). Also `github.unpushed`: how many commits on this branch are not on `origin` yet, counted against `origin/<branch>` as of the last push or fetch (no network); `null` when the branch was never pushed or there is no `origin`. The popup turns these into the heat level. Needs the token. A sync or restore waits for a running check instead of answering `busy`. |
 | `POST /pull` | "Get latest changes from GitHub". `{"autoWifi", "hubSsid", "internetSsid"}` like `/sync`. Fetches the current branch from `origin` and rebases this laptop's unpushed commits onto it (switching to the internet Wi-Fi and back when `autoWifi` is on), then answers `newBackups`: how many commits came from `origin`. A conflict is aborted and leaves the repo as it was (502 `pull_failed`); no `origin` is 409 `pull_failed`. |
-| `POST /restore` | Push the picked files from a commit back to the Hub as `<prefix>_<name>`, renaming Java classes. An empty `newName` keeps the original names (for a new or wiped Hub). |
+| `POST /restore` | Push the picked files from a commit back to the Hub as `<prefix>_<name>`, renaming Java classes. An empty `newName` keeps the original names (for a new or wiped Hub). Files come from the connected Hub's robot folder at that commit. `robot` (the robot whose backup was picked) must be the connected Hub's robot (409 `wrong_robot` otherwise); a Hub not in `robots.json` is 409 `new_hub`. |
 
 Errors always look like
 `{"success": false, "error": "<what went wrong>", "code": "<code>"}` with codes
 `unauthorized`, `bad_origin`, `bad_request`, `busy`, `hub_unreachable`,
 `adb_failed`, `git_failed`, `unknown_commit`, `name_collision`, `push_failed`, `program_not_found`,
-`pull_failed`, `not_found` and `internal_error`. The `error` text carries the real adb or git
+`pull_failed`, `new_hub`, `wrong_robot`, `pick_robot`, `unknown_robot`, `bad_robot_name`,
+`bad_robots_file`, `not_found` and `internal_error`. The `error` text carries the real adb or git
 message.
+
+## Robot repo layout
+
+```text
+robots.json              which Control Hubs (by serial number) are which robot
+robots/
+  README.md              the list of robots
+  <robot name>/
+    blocks/              .blk and .js of each Blocks program
+    java/src/            OnBot Java
+    blocks-docs/         pages of Blocks programs (blocks_pictures)
+    robot-config/        robot configurations (robot_config)
+```
+
+A Hub is known by its serial number (`getprop ro.serialno`), which stays the
+same when the Hub is renamed. Its name, used for a new robot's name, is read
+from the Hub's `/js/rcInfo.json`; that file also holds the Hub's Wi-Fi
+password, so only its `deviceName` is kept. A robot keeps its `formerNames`,
+which no other robot may take, so its older backups can still be found.
 
 ## What sync guarantees
 
@@ -90,6 +112,8 @@ message.
   the commit; every other Blocks program stays as last committed. A named
   program that is not on the Hub stops the sync (404 `program_not_found`).
 * Files deleted on the Hub are deleted in the commit.
+* Only the connected Hub's robot folder, `robots.json` and
+  `robots/README.md` are committed. Other robots' folders are left alone.
 * Only programs (plus, with the options on, `robot-config/` and
   `blocks-docs/`) are committed: the `.blk` and `.js` files at the top of
   `blocks/`, and `java/src/` minus `*.tmp` files. The Hub's other files are
@@ -205,6 +229,7 @@ Pick `webp` if that matters to the team.
 
 ## What restore guarantees
 
+* Only the connected Hub's robot's files, never another robot's.
 * Only the picked files, only from `blocks/` and `java/src/`, each to its
   matching Hub folder. A picked `.blk` brings its `.js` from the same commit,
   under the same new name, because the Hub runs a Blocks program from its
@@ -226,7 +251,11 @@ Pick `webp` if that matters to the team.
 * The popup has two tabs, **Back up** and **Get old code back**, so each shows
   only its own fields; it opens on Back up (or on Get old code back when a
   restore was still running when it closed). Above them is one connection light
-  (Helper not running / Robot not connected / Connected to robot). Back up shows
+  (Helper not running / Robot not connected / Connected to <robot name>, or
+  Connected to a new Hub). The robot name comes from `/status`, which the popup
+  polls every 3 s, so it changes as soon as the laptop joins another robot's
+  Hub; a Back Up sends the robot it showed, and the helper refuses (409
+  `wrong_robot`) if the Hub is another robot's by then. Back up shows
   what will be backed up and its heat level,
   **What did you change?** (the commit note), **How well does it work?** (Works
   on robot, Not tested yet, In progress: sent as `tested on bot`,

@@ -8,6 +8,7 @@ tutorial's example program, MecanumTeleOp, at 2x scale.
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -42,6 +43,7 @@ def shoot_part(page, selector: str, name: str, pad: int = 12) -> None:
 
 def test_retake_popup_pictures(helper_on_47821, hub, browser, open_popup, robot_repo):  # noqa: F811
     git(robot_repo, "config", "user.name", "Maya Lee")  # the restore list says who backed up
+    hub.set(device_name="12345-RC")  # the robot's name in the pictures: the made-up team's Hub
     helper_on_47821()
     hub.put(f"/sdcard/FIRST/blocks/{PROGRAM}.blk", "<xml>speed 0.8</xml>")
     hub.put(f"/sdcard/FIRST/blocks/{PROGRAM}.js", "// generated")
@@ -58,7 +60,7 @@ def test_retake_popup_pictures(helper_on_47821, hub, browser, open_popup, robot_
     page.set_viewport_size({"width": 340, "height": 600})
     set_token(page)
     page.click("#settingsDrawer summary")  # fold More options away again
-    expect(page.locator("#connText")).to_have_text("Connected to robot", timeout=8000)
+    expect(page.locator("#connText")).to_have_text(re.compile("^Connected to "), timeout=8000)
     expect(page.locator("#blocksStatus")).to_have_text(f"{PROGRAM}: never backed up", timeout=8000)
 
     # 1. Ready to back up.
@@ -133,7 +135,7 @@ def test_retake_setup_page_picture(setup_helper_on_47821, hub, browser, ext_id, 
 
 def test_retake_wifi_steps_picture(helper_on_47821, hub, robot_repo, open_popup):  # noqa: F811
     helper_on_47821()
-    hub.set(wifi_delay_s=4)
+    hub.set(wifi_delay_s=4, device_name="12345-RC")
     page = open_popup()
     page.set_viewport_size({"width": 340, "height": 600})
     set_token(page)

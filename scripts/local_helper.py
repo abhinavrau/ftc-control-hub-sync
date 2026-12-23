@@ -34,11 +34,12 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 from urllib.request import Request, urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import blocks_pictures as pictures  # noqa: E402
+import robots as robotreg  # noqa: E402
 
 VERSION = "1.3.0"
 
@@ -723,6 +724,189 @@ class Helper:
                               "Join the Hub's Wi-Fi network and try again.")
         raise HelperError(502, "adb_failed", f"adb connect {self.adb_target} failed: {text}")
 
+    # ---- robots ---------------------------------------------------------
+
+    def _registry(self, commit: str | None = None) -> robotreg.Robots:
+        """robots.json now, or as it was at a commit (no robots when it isn't there)."""
+        if commit is None:
+            path = self.repo / robotreg.ROBOTS_FILE
+            try:
+                text = path.read_text(encoding="utf-8") if path.is_file() else None
+            except OSError as e:
+                raise HelperError(500, "git_failed", f"Could not read {path}: {e}") from e
+        else:
+            rc, text, _ = self.git("show", f"{commit}:{robotreg.ROBOTS_FILE}")
+            if rc != 0:
+                text = None
+        try:
+            return robotreg.Robots.loads(text)
+        except robotreg.RobotsError as e:
+            raise HelperError(500, "bad_robots_file", str(e)) from e
+
+    def _write_registry(self, reg: robotreg.Robots) -> None:
+        """Write robots.json and robots/README.md (the list GitHub shows)."""
+        try:
+            (self.repo / robotreg.ROBOTS_FILE).write_text(reg.dumps(), encoding="utf-8")
+            folder = self.repo / robotreg.ROBOTS_DIR
+            folder.mkdir(exist_ok=True)
+            pages = {r.name: (self.repo / r.folder / pictures.DOCS_DIR / pictures.INDEX_FILE).is_file()
+                     for r in reg.robots}
+            (folder / robotreg.INDEX_FILE).write_text(robotreg.index(reg, pages), encoding="utf-8")
+        except OSError as e:
+            raise HelperError(500, "git_failed", f"Could not update {robotreg.ROBOTS_FILE}: {e}") from e
+
+    def _hub_serial(self) -> str:
+        """The connected Hub's serial number. It never changes, unlike the Hub's name."""
+        rc, out, err = self.adb("shell", "getprop", "ro.serialno")
+        serial = out.strip()
+        if rc != 0 or not robotreg.SERIAL_RE.fullmatch(serial):
+            raise HelperError(502, "adb_failed", "Could not read the Control Hub's serial number: "
+                              f"{_combined(out, err) or f'exit {rc}'}")
+        return serial
+
+    def _hub_name(self) -> str | None:
+        """The Hub's name (its Wi-Fi name too). The file also holds the Wi-Fi password: only the name is kept."""
+        url = f"http://{self.cfg['hub_host']}:{self.cfg['hub_http_port']}/js/rcInfo.json"
+        try:
+            with urlopen(url, timeout=5) as r:
+                info = json.loads(r.read(1_000_000).decode("utf-8", "replace"))
+        except Exception as e:  # http.client errors aren't OSErrors
+            self.log(f"Robots: could not read the Hub's name: {type(e).__name__}")
+            return None
+        name = info.get("deviceName") if isinstance(info, dict) else None
+        return name if isinstance(name, str) else None
+
+    def _quick_robot(self) -> dict | None:
+        """Which robot the Hub on the Wi-Fi now is, for /status: the popup polls it, so it
+        notices when the laptop joins another robot's Hub. One small web request, no adb.
+        None when it can't tell."""
+        url = f"http://{self.cfg['hub_host']}:{self.cfg['hub_http_port']}/js/rcInfo.json"
+        try:
+            with urlopen(url, timeout=1.5) as r:
+                info = json.loads(r.read(1_000_000).decode("utf-8", "replace"))
+            serial = info.get("serialNumber") if isinstance(info, dict) else None
+            if not isinstance(serial, str) or not robotreg.SERIAL_RE.fullmatch(serial):
+                return None
+            robot = self._registry().by_hub(serial)
+        except Exception:  # unreachable, odd reply, robots.json mid-write: say nothing this time
+            return None
+        return {"name": robot.name, "known": True} if robot else {"name": None, "known": False}
+
+    def _hub_robot(self, register_first: bool) -> tuple[robotreg.Robots, robotreg.Robot]:
+        """The robot whose Hub is connected (adb must be connected).
+
+        The first Hub ever becomes a robot named after the Hub. Another Hub the
+        repo doesn't know raises new_hub, so the popup can ask whether it's a
+        new robot or a new Hub for a robot the team already has.
+        """
+        serial = self._hub_serial()
+        reg = self._registry()
+        robot = reg.by_hub(serial)
+        if robot is not None:
+            return reg, robot
+        suggested = reg.unique_name(robotreg.name_from_hub(self._hub_name(), serial))
+        if not reg.robots and register_first:
+            robot = reg.add(suggested, serial)
+            self._write_registry(reg)
+            self.log(f"Robots: this Hub is now the robot {robot.name}")
+            return reg, robot
+        raise HelperError(
+            409, "new_hub",
+            "This Control Hub hasn't been backed up before. Is it a new robot, or a new Hub for "
+            + (" or ".join(reg.names()) if reg.robots else "a robot you have") + "? Pick in the popup. "
+            "Nothing was backed up.",
+            suggestedName=suggested, robots=reg.names())
+
+    def _robot_named(self, reg: robotreg.Robots, name: Any) -> robotreg.Robot:
+        robot = reg.by_name(name) if isinstance(name, str) else None
+        if robot is None:
+            raise HelperError(404, "unknown_robot", f"No robot named {name!r} in {robotreg.ROBOTS_FILE}.")
+        return robot
+
+    def _folder_at(self, commit: str, robot: robotreg.Robot) -> str | None:
+        """robot's folder at an older commit (it may have had another name), or None if it had none."""
+        then = self._registry().same_robot(self._registry(commit), robot)
+        return then.folder if then is not None else None
+
+    def _commit_paths(self, paths: list[str], message: str) -> tuple[bool, str | None, str | None]:
+        """Commit only these paths, when they changed."""
+        if not paths:
+            return False, None, None
+        self.git_ok("add", "-A", "--", *paths, what="git add")
+        rc, out, err = self.git("diff", "--cached", "--quiet", "--", *paths)
+        if rc == 0:
+            return False, None, None
+        if rc != 1:
+            raise HelperError(500, "git_failed", f"git diff failed: {_combined(out, err)}")
+        self.git_ok("commit", "-q", "-m", message, "--", *paths, what="git commit")
+        short = self.git_ok("rev-parse", "--short", "HEAD", what="git rev-parse")
+        return True, short, message
+
+    def _registry_paths(self) -> list[str]:
+        return [p for p in (robotreg.ROBOTS_FILE, f"{robotreg.ROBOTS_DIR}/{robotreg.INDEX_FILE}")
+                if (self.repo / p).is_file() or self._tracked(p)]
+
+    def _tracked(self, path: str) -> bool:
+        return bool(self.git("ls-files", "--", path)[1].strip())
+
+    def assign_hub(self, body: dict) -> dict:
+        """The connected Hub is a new robot ({"newRobot": name}) or a new Hub for one ({"robot": name})."""
+        new_name, existing = body.get("newRobot"), body.get("robot")
+        if (new_name is None) == (existing is None):
+            raise HelperError(400, "bad_request", "Send newRobot (a new robot's name) or robot (an existing robot).")
+        with self.operation("robots") as record:
+            self.connect_adb()
+            serial = self._hub_serial()
+            reg = self._registry()
+            try:
+                if new_name is not None:
+                    robot = reg.add(new_name, serial)
+                    message = f"Add robot {robot.name}"
+                else:
+                    robot = self._robot_named(reg, existing)
+                    reg.add_hub(robot, serial)
+                    message = f"{robot.name} has a new Control Hub"
+            except robotreg.RobotsError as e:
+                raise HelperError(400, "bad_robot_name", str(e)) from e
+            self._write_registry(reg)
+            committed, commit_hash, _ = self._commit_paths(self._registry_paths(), message)
+            self.log(f"Robots: {message}")
+            record.update({"success": True, "robot": robot.name, "committed": committed, "commitHash": commit_hash})
+            return dict(record)
+
+    def rename_robot(self, body: dict) -> dict:
+        """Rename a robot and move its folder, in one commit. Needs no Hub."""
+        with self.operation("robots") as record:
+            reg = self._registry()
+            robot = self._robot_named(reg, body.get("from"))
+            old_name = robot.name
+            try:
+                old = reg.rename(robot, body.get("to"))
+            except robotreg.RobotsError as e:
+                raise HelperError(400, "bad_robot_name", str(e)) from e
+            if robot.name == old_name:
+                return {"success": True, "robot": robot.name, "committed": False, "commitHash": None}
+            paths = self._registry_paths()
+            if (self.repo / old).exists():
+                # Moved on disk; git add -A then records it as a rename (git mv would
+                # leave the old path matching nothing for git add).
+                try:
+                    if old.casefold() == robot.folder.casefold():  # Dumbo -> dumbo on macOS and Windows
+                        step = self.repo / f"{old}.renaming"
+                        (self.repo / old).rename(step)
+                        step.rename(self.repo / robot.folder)
+                    else:
+                        (self.repo / old).rename(self.repo / robot.folder)
+                except OSError as e:
+                    raise HelperError(500, "git_failed", f"Could not move {old}: {e}") from e
+                paths += [p for p in (old, robot.folder) if self._tracked(p) or (self.repo / p).exists()]
+            self._write_registry(reg)
+            paths = list(dict.fromkeys(paths + self._registry_paths()))
+            committed, commit_hash, _ = self._commit_paths(paths, f"Rename robot {old_name} to {robot.name}")
+            self.log(f"Robots: renamed {old_name} to {robot.name}")
+            record.update({"success": True, "robot": robot.name, "committed": committed, "commitHash": commit_hash})
+            return dict(record)
+
     # ---- read-only endpoints -------------------------------------------
 
     def status(self) -> dict:
@@ -731,21 +915,26 @@ class Helper:
         return {
             "helper": "online",
             "version": VERSION,
-            "hubReachable": self.hub_reachable(0.8),
+            "hubReachable": (reachable := self.hub_reachable(0.8)),
+            "robot": self._quick_robot() if reachable else None,
             "busy": self.lock.locked() and self._busy_kind != "hub-status",
             "tokenConfigured": True,
             "lastOperation": last,
             "progress": self.progress(),
         }
 
-    def commits(self) -> dict:
+    def commits(self, robot_name: str | None = None) -> dict:
+        """The last backups: robot_name's only, when given."""
         rc, out, err = self.git("rev-parse", "--verify", "-q", "HEAD")
         if rc != 0:
             rc2, _, err2 = self.git("rev-parse", "--git-dir")
             if rc2 != 0:
                 raise HelperError(500, "git_failed", f"Robot repo is not readable: {err2}")
             return {"commits": []}
-        out = self.git_ok("log", "-n", "15", "--pretty=format:%h%x1f%ct%x1f%an%x1f%s",
+        paths = []
+        if robot_name is not None:
+            paths = ["--", *self._robot_named(self._registry(), robot_name).folders()]
+        out = self.git_ok("log", "-n", "15", "--pretty=format:%h%x1f%ct%x1f%an%x1f%s", *paths,
                           what="git log")
         commits = []
         for line in out.splitlines():
@@ -763,25 +952,37 @@ class Helper:
             raise HelperError(404, "unknown_commit", f"No commit {h} in the robot repo.")
         return out.strip()
 
-    def _tree_paths(self, full_hash: str) -> list[str]:
+    def _tree_paths(self, full_hash: str, folder: str | None) -> list[str]:
+        """Programs and Java in a robot's folder at a commit, as paths inside that folder."""
+        if folder is None:
+            return []
         rc, out, err = self.git("ls-tree", "-r", "-z", "--name-only", full_hash,
-                                "--", "blocks", "java/src", "src/src", binary=True)
+                                "--", f"{folder}/blocks", f"{folder}/java/src", binary=True)
         if rc != 0:
             raise HelperError(500, "git_failed", f"git ls-tree failed: {err}")
-        return [p for p in out.decode("utf-8", "surrogateescape").split("\0") if p]
+        cut = len(folder) + 1
+        return [p[cut:] for p in out.decode("utf-8", "surrogateescape").split("\0") if p]
 
-    def restorable_files(self, full_hash: str, paths: list[str] | None = None) -> list[dict]:
-        if paths is None:
-            paths = self._tree_paths(full_hash)
+    @staticmethod
+    def restorable_files(paths: list[str]) -> list[dict]:
         blocks = [p for p in paths if p.startswith("blocks/") and p.endswith(".blk")]
         java = [p for p in paths if p.startswith("java/src/") and p.endswith(".java")]
-        if not java:  # commits made before v1.1 kept /sdcard/FIRST/java under src/
-            java = [p for p in paths if p.startswith("src/src/") and p.endswith(".java")]
         return ([{"path": p, "kind": "blk"} for p in sorted(blocks)]
                 + [{"path": p, "kind": "java"} for p in sorted(java)])
 
-    def commit_files(self, value: str) -> dict:
-        return {"files": self.restorable_files(self.resolve_commit(value))}
+    def commit_files(self, value: str, robot_name: str | None = None) -> dict:
+        """What can be restored from a backup: robot_name's programs and Java, as they were then."""
+        full = self.resolve_commit(value)
+        reg = self._registry()
+        if robot_name is None:
+            if len(reg.robots) != 1:
+                raise HelperError(400, "pick_robot", "Your team has more than one robot. Join the Hub Wi-Fi of the "
+                                  "robot whose files you want, so Salsanator knows which one it is.")
+            robot = reg.robots[0]
+        else:
+            robot = self._robot_named(reg, robot_name)
+        return {"files": self.restorable_files(self._tree_paths(full, self._folder_at(full, robot))),
+                "robot": robot.name}
 
     # ---- sync -----------------------------------------------------------
 
@@ -807,6 +1008,9 @@ class Helper:
         hub_ssid = self._req_str(body, "hubSsid", self.cfg["hub_ssid"])
         internet_ssid = self._req_str(body, "internetSsid", self.cfg["internet_ssid"])
         programs = validate_blocks_programs(body.get("blocksPrograms"))
+        expected = body.get("robot")  # the robot the popup showed when the student clicked
+        if expected is not None and not isinstance(expected, str):
+            raise HelperError(400, "bad_request", "robot must be a robot's name.")
         if programs is not None:
             label = ", ".join(programs) or "Java"
             note = f"{label}: {note}"
@@ -821,6 +1025,15 @@ class Helper:
             self.ensure_hub(auto_wifi, hub_ssid)
             self.step("copying")
             self.connect_adb()
+            reg, robot = self._hub_robot(register_first=True)
+            if expected is not None and expected.casefold() != robot.name.casefold():
+                raise HelperError(
+                    409, "wrong_robot",
+                    f"The laptop is now on {robot.name}'s Hub, not {expected}'s. Check which robot your "
+                    "note is about, then click Back Up again. Nothing was backed up.", robot=robot.name)
+            base = self.repo / robot.folder
+            if len(reg.robots) > 1:  # say whose backup it is in the team's history
+                note = f"{robot.name}: {note}"
             self.backups.mkdir(parents=True, exist_ok=True)
             ts = make_timestamp()
             dest = unique_backup_dir(self.backups, ts)
@@ -845,14 +1058,15 @@ class Helper:
                             + ". Save it in the Blocks editor first. Nothing was committed.")
                 configs = self._pull_robot_config(dest) if self.cfg["robot_config"] else None
                 browser = self._copy_editor_files() if draw else None
-                files = self._mirror_into_repo(dest, programs)
+                files = self._mirror_into_repo(dest, base, programs)
                 if configs is not None:
-                    files += self._mirror_robot_config(dest / "config", configs)
+                    files += self._mirror_robot_config(dest / "config", base, configs)
                 if draw:
                     self.step("drawing")
-                    picture_result = self._update_pictures(programs, browser)
+                    picture_result = self._update_pictures(robot.folder, programs, browser)
                 self.step("saving")
-                committed, commit_hash, message = self._commit(f"{note} - {status}")
+                self._write_registry(reg)  # robots/README.md links the pages once they exist
+                committed, commit_hash, message = self._commit(robot.folder, f"{note} - {status}")
                 pushed, push_error = False, None
                 if push:
                     pushed, push_error = self._push(auto_wifi, hub_ssid, internet_ssid)
@@ -876,12 +1090,13 @@ class Helper:
                 "pushError": push_error,
                 "blocksPrograms": programs,
                 "pictures": picture_result if draw else None,
+                "robot": robot.name,
             })
             self.log(f"Sync done: {files} files, committed={committed}, pushed={pushed}")
             return dict(record)
 
-    def _mirror_into_repo(self, pulled: Path, programs: list[str] | None = None) -> int:
-        """Copy the kept pulled files into the robot repo.
+    def _mirror_into_repo(self, pulled: Path, base: Path, programs: list[str] | None = None) -> int:
+        """Copy the kept pulled files into the robot's folder (base) in the robot repo.
 
         java/ is always replaced as a whole. blocks/ is replaced as a whole when
         programs is None; otherwise only those programs' .blk and .js change and
@@ -891,11 +1106,11 @@ class Helper:
         copied = 0
         if programs is not None:
             try:
-                (self.repo / "blocks").mkdir(exist_ok=True)
+                (base / "blocks").mkdir(parents=True, exist_ok=True)
                 for prog in programs:
                     for suffix in BLOCKS_KEEP_SUFFIXES:
                         src = pulled / "blocks" / f"{prog}{suffix}"
-                        dst = self.repo / "blocks" / f"{prog}{suffix}"
+                        dst = base / "blocks" / f"{prog}{suffix}"
                         if src.is_file():
                             shutil.copy2(src, dst)
                             copied += 1
@@ -904,14 +1119,14 @@ class Helper:
             except OSError as e:
                 raise HelperError(500, "git_failed", f"Could not update blocks/ in the robot repo: {e}") from e
         for name in ("blocks", "java") if programs is None else ("java",):
-            target = self.repo / name
+            target = base / name
             try:
                 _rmtree(target)
-                target.mkdir()
+                target.mkdir(parents=True)
                 for src in sorted((pulled / name).rglob("*")):
                     rel = src.relative_to(pulled).as_posix()
                     if src.is_file() and keep_in_repo(rel):
-                        dst = self.repo / rel
+                        dst = base / rel
                         dst.parent.mkdir(parents=True, exist_ok=True)
                         shutil.copy2(src, dst)
                         copied += 1
@@ -970,15 +1185,15 @@ class Helper:
             return None
         return name if name and "\n" not in name and "<" not in name else None
 
-    def _mirror_robot_config(self, pulled: Path, names: list[str]) -> int:
-        target = self.repo / pictures.CONFIG_DIR
+    def _mirror_robot_config(self, pulled: Path, base: Path, names: list[str]) -> int:
+        target = base / pictures.CONFIG_DIR
         try:
             if target.is_dir():
                 for old in target.glob("*.xml"):
                     if old.name not in names:
                         old.unlink()
             if names:
-                target.mkdir(exist_ok=True)
+                target.mkdir(parents=True, exist_ok=True)
             for name in names:
                 shutil.copy2(pulled / name, target / name)
             active = pulled / pictures.ACTIVE_CONFIG_FILE
@@ -1010,26 +1225,31 @@ class Helper:
             self.log(f"Pictures: could not copy the Blocks editor files from the Hub ({e}); {note}")
         return browser
 
-    def _changed_blocks(self) -> set[str]:
-        """Programs whose .blk differs from the last commit (new ones included)."""
+    def _changed_blocks(self, folder: str) -> set[str]:
+        """The robot's programs whose .blk differs from the last commit (new ones included)."""
         # binary: the text form is stripped, which would cut the leading space of " M blocks/A.blk".
-        rc, out, _ = self.git("status", "--porcelain", "-z", "--untracked-files=all", "--", "blocks",
+        blocks = f"{folder}/blocks/"
+        rc, out, _ = self.git("status", "--porcelain", "-z", "--untracked-files=all", "--", blocks,
                               binary=True)
         if rc != 0:
             return set()
         changed = set()
         for entry in out.decode("utf-8", "replace").split("\0"):
             path = entry[3:] if len(entry) > 3 else ""
-            if path.startswith("blocks/") and path.endswith(".blk") and path.count("/") == 1:
-                changed.add(path[len("blocks/"):-len(".blk")])
+            if path.startswith(blocks) and path.endswith(".blk") and "/" not in path[len(blocks):]:
+                changed.add(path[len(blocks):-len(".blk")])
         return changed
 
-    def _update_pictures(self, programs: list[str] | None, browser: tuple[str, str] | None) -> dict:
-        """Draw pictures for new or changed Blocks programs and rewrite blocks-docs/. Never fails the backup."""
+    def _update_pictures(self, folder: str, programs: list[str] | None, browser: tuple[str, str] | None) -> dict:
+        """Draw pictures for the robot's new or changed Blocks programs and rewrite its blocks-docs/.
+
+        Never fails the backup.
+        """
         result: dict[str, Any] = {"drawn": [], "failed": {}, "skipped": None}
+        base = self.repo / folder
         try:
-            blocks = self.repo / "blocks"
-            pics = self.repo / pictures.PICTURES_DIR
+            blocks = base / "blocks"
+            pics = base / pictures.PICTURES_DIR
             ext = pictures.PICTURE_FORMATS[self.cfg["picture_format"]]
             names = sorted(p.stem for p in blocks.glob("*.blk")) if blocks.is_dir() else []
 
@@ -1038,11 +1258,6 @@ class Helper:
                     with contextlib.suppress(FileNotFoundError):
                         (pics / f"{name}.{old}").unlink()
 
-            docs = self.repo / pictures.DOCS_DIR
-            if docs.is_dir():  # pictures used to sit next to the pages; they live in pictures/ now
-                for pic in docs.iterdir():
-                    if pic.is_file() and pic.suffix[1:] in pictures.PICTURE_EXTS:
-                        pic.unlink()
             if pics.is_dir():
                 # Deleted programs lose their picture; pictures in another format are
                 # redrawn in this one (after picture_format changes).
@@ -1050,7 +1265,7 @@ class Helper:
                     if pic.suffix[1:] in pictures.PICTURE_EXTS and (pic.stem not in names or pic.suffix != f".{ext}"):
                         pic.unlink()
             candidates = names if programs is None else [n for n in programs if n in names]
-            changed = self._changed_blocks()
+            changed = self._changed_blocks(folder)
             todo = [n for n in candidates if n in changed or not (pics / f"{n}.{ext}").is_file()]
             if todo and (browser is None or not self.editor.ready()):
                 for name in todo:
@@ -1080,39 +1295,33 @@ class Helper:
             self.log(f"Pictures: {e!r}")
             result["skipped"] = f"Pictures failed: {e}"
         try:  # the pages still show everything else when pictures fail
-            pictures.update_docs(self.repo)
+            pictures.update_docs(base)
         except Exception as e:
             self.log(f"Pages of Blocks programs: {e!r}")
         return result
 
-    def _commit(self, message: str) -> tuple[bool, str | None, str | None]:
-        names = ["blocks", "java"]
+    def _commit(self, folder: str, message: str) -> tuple[bool, str | None, str | None]:
+        """Commit the robot's folder (its programs, Java, pages, configurations) and robots.json."""
+        core = [f"{folder}/blocks", f"{folder}/java"]
+        names = list(core)
         if self.cfg["robot_config"]:
-            names.append(pictures.CONFIG_DIR)
+            names.append(f"{folder}/{pictures.CONFIG_DIR}")
         if self.cfg["blocks_pictures"]:
-            names.append(pictures.DOCS_DIR)
+            names.append(f"{folder}/{pictures.DOCS_DIR}")
         tracked = self.git_ok("ls-files", "-z", "--", *names, what="git ls-files")
         paths = []
         for name in names:
             target = self.repo / name
-            has_files = target.is_file() or any(p.is_file() for p in target.rglob("*"))
+            has_files = target.is_file() or (target.is_dir() and any(p.is_file() for p in target.rglob("*")))
             was_tracked = any(t == name or t.startswith(name + "/") for t in tracked.split("\0") if t)
-            if not was_tracked and name not in ("blocks", "java") and has_files and \
+            if not was_tracked and name not in core and has_files and \
                     self.git("check-ignore", "-q", "--", name)[0] == 0:
                 continue  # the team's .gitignore leaves it out; git add would fail on it
             if has_files or was_tracked:
                 paths.append(name)
         if not paths:
             return False, None, None
-        self.git_ok("add", "-A", "--", *paths, what="git add")
-        rc, out, err = self.git("diff", "--cached", "--quiet", "--", *paths)
-        if rc == 0:
-            return False, None, None
-        if rc != 1:
-            raise HelperError(500, "git_failed", f"git diff failed: {_combined(out, err)}")
-        self.git_ok("commit", "-q", "-m", message, "--", *paths, what="git commit")
-        short = self.git_ok("rev-parse", "--short", "HEAD", what="git rev-parse")
-        return True, short, message
+        return self._commit_paths(paths + self._registry_paths(), message)
 
     def _push(self, auto_wifi: bool, hub_ssid: str, internet_ssid: str) -> tuple[bool, str | None]:
         branch = self._current_branch()
@@ -1256,11 +1465,31 @@ class Helper:
         files = list(dict.fromkeys(files))
         auto_wifi = self._req_bool(body, "autoWifi", self.cfg["auto_wifi"])
         hub_ssid = self._req_str(body, "hubSsid", self.cfg["hub_ssid"])
+        picked_robot = body.get("robot")
+        if picked_robot is not None and not isinstance(picked_robot, str):
+            raise HelperError(400, "bad_request", "robot must be a robot's name.")
 
         with self.operation("restore") as record:
             full = self.resolve_commit(raw_hash)
-            tree = self._tree_paths(full)
-            available = {f["path"] for f in self.restorable_files(full, tree)}
+            self.ensure_hub(auto_wifi, hub_ssid)
+            self.connect_adb()
+            try:
+                _, robot = self._hub_robot(register_first=False)
+            except HelperError as e:
+                if e.code != "new_hub":
+                    raise
+                raise HelperError(409, "new_hub",
+                                  "This Control Hub hasn't been backed up yet, so Salsanator doesn't know "
+                                  "which robot it is. Back it up once first. Nothing was changed.", **e.extra)
+            if picked_robot is not None and picked_robot.casefold() != robot.name.casefold():
+                raise HelperError(
+                    409, "wrong_robot",
+                    f"This is {robot.name}'s Control Hub, but you picked a backup of {picked_robot}. "
+                    f"Join {picked_robot}'s Hub Wi-Fi, or pick a backup of {robot.name}. Nothing was changed.",
+                    robot=robot.name)
+            folder = self._folder_at(full, robot)
+            tree = self._tree_paths(full, folder)
+            available = {f["path"] for f in self.restorable_files(tree)}
             bad = [f for f in files if f not in available]
             if bad:
                 raise HelperError(400, "bad_request",
@@ -1288,7 +1517,7 @@ class Helper:
 
             contents: dict[str, bytes] = {}
             for path, *_ in plan:
-                rc, data, err = self.git("cat-file", "blob", f"{full}:{path}", binary=True)
+                rc, data, err = self.git("cat-file", "blob", f"{full}:{folder}/{path}", binary=True)
                 if rc != 0:
                     raise HelperError(500, "git_failed", f"Could not read {path}: {err}")
                 contents[path] = data
@@ -1301,9 +1530,6 @@ class Helper:
                 if path in renamed and renamed[path] != java_src[path]:
                     contents[path] = renamed[path].encode("utf-8", "surrogateescape")
                     java_rewritten.append(new)
-
-            self.ensure_hub(auto_wifi, hub_ssid)
-            self.connect_adb()
 
             missing_dirs = set()
             clashes = []
@@ -1347,6 +1573,7 @@ class Helper:
 
             record.update({
                 "success": True,
+                "robot": robot.name,
                 "restoredCount": len(restored),
                 "restoredFiles": restored,
                 "javaRenamed": java_rewritten,
@@ -1357,6 +1584,8 @@ class Helper:
     # ---- hub status -----------------------------------------------------
 
     def _last_backup(self, *paths: str) -> dict | None:
+        if not paths:
+            return None
         rc, out, _ = self.git("log", "-1", "--format=%h|%ct", "--", *paths)
         if rc != 0 or "|" not in out:
             return None
@@ -1365,7 +1594,7 @@ class Helper:
 
     def _head_blobs(self, *paths: str) -> dict[str, str]:
         rc, _, _ = self.git("rev-parse", "--verify", "-q", "HEAD")
-        if rc != 0:
+        if rc != 0 or not paths:
             return {}
         rc, out, err = self.git("ls-tree", "-r", "-z", "HEAD", "--", *paths, binary=True)
         if rc != 0:
@@ -1394,6 +1623,24 @@ class Helper:
             raise HelperError(400, "bad_request", "blocksProgram must be a Blocks program name.")
         with self.operation("hub-status", record_result=False):
             self.connect_adb()
+            try:
+                reg, robot = self._hub_robot(register_first=False)
+                folder: str | None = robot.folder
+                robot_info: dict = {"name": robot.name, "known": True}
+            except HelperError as e:
+                if e.code != "new_hub":
+                    raise
+                folder = None  # nothing of this Hub's is backed up yet
+                robot_info = {"name": None, "known": False, "suggestedName": e.extra["suggestedName"],
+                              "robots": e.extra["robots"]}
+
+            def inside(*rel: str) -> list[str]:  # paths in the robot's folder
+                return [f"{folder}/{r}" for r in rel] if folder else []
+
+            def blobs(*rel: str) -> dict[str, str]:  # last commit's blobs, by path in the folder
+                cut = len(folder) + 1 if folder else 0
+                return {p[cut:]: b for p, b in self._head_blobs(*inside(*rel)).items()}
+
             with tempfile.TemporaryDirectory(prefix="ftc-status-") as tmp:
                 tmp_path = Path(tmp)
                 (tmp_path / "java").mkdir()
@@ -1407,8 +1654,8 @@ class Helper:
                         java_local[rel] = f.read_bytes()
                 result: dict = {
                     "java": {
-                        "matchesBackup": self._matches(java_local, self._head_blobs("java")),
-                        "lastBackup": self._last_backup("java"),
+                        "matchesBackup": self._matches(java_local, blobs("java")),
+                        "lastBackup": self._last_backup(*inside("java")),
                     },
                     "blocks": None,
                 }
@@ -1422,14 +1669,15 @@ class Helper:
                         if rc == 0 and f.is_file():
                             local[f"blocks/{prog}{suffix}"] = f.read_bytes()
                     paths = [f"blocks/{prog}{s}" for s in BLOCKS_KEEP_SUFFIXES]
-                    committed = {p: b for p, b in self._head_blobs(*paths).items() if p in paths}
+                    committed = {p: b for p, b in blobs(*paths).items() if p in paths}
                     result["blocks"] = {
                         "name": prog,
                         "onHub": f"blocks/{prog}.blk" in local,
                         "matchesBackup": bool(local) and self._matches(local, committed),
-                        "lastBackup": self._last_backup(*paths),
+                        "lastBackup": self._last_backup(*inside(*paths)),
                     }
                 result["github"] = self._github_state()
+                result["robot"] = robot_info
         return result
 
     def _github_state(self) -> dict:
@@ -1947,11 +2195,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._dispatch(lambda: setup.info(helper))
         if helper is None:
             return self._fail(503, "setup_needed", "The helper isn't set up yet. Open the extension to set it up.")
+        query = parse_qs(urlparse(self.path).query)
+        robot = query.get("robot", [None])[0]
         if path == "/commits":
-            return self._dispatch(helper.commits)
+            return self._dispatch(lambda: helper.commits(robot))
         m = re.fullmatch(r"/commits/([^/]+)/files", path)
         if m:
-            return self._dispatch(lambda: helper.commit_files(unquote(m.group(1))))
+            return self._dispatch(lambda: helper.commit_files(unquote(m.group(1)), robot))
         self._fail(404, "not_found", f"No endpoint GET {path}")
 
     def do_POST(self):
@@ -1970,7 +2220,7 @@ class Handler(BaseHTTPRequestHandler):
         if helper is None:
             return self._fail(503, "setup_needed", "The helper isn't set up yet. Open the extension to set it up.")
         routes = {"/sync": helper.sync, "/restore": helper.restore, "/hub-status": helper.hub_status,
-                  "/pull": helper.pull}
+                  "/pull": helper.pull, "/robots/assign": helper.assign_hub, "/robots/rename": helper.rename_robot}
         if path not in routes:
             self._fail(404, "not_found", f"No endpoint POST {path}")
             return

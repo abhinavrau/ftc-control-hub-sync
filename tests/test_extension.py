@@ -24,7 +24,8 @@ sync_api = pytest.importorskip("playwright.sync_api")
 from playwright.sync_api import expect  # noqa: E402
 
 import local_helper as lh  # noqa: E402
-from conftest import TEAMCODE, TOKEN, git  # noqa: E402
+from conftest import ROBOT, TEAMCODE, TOKEN, git  # noqa: E402
+from fakehub import FAKE_SERIAL  # noqa: E402
 
 EXT_DIR = Path(__file__).resolve().parent.parent / "extension"
 HELPER_PORT = 47821
@@ -258,7 +259,7 @@ def test_badges_token_field_and_note_validation(helper_on_47821, hub, open_popup
 
     set_token(page)
     expect(page.locator("#setupCard")).to_be_hidden()
-    expect(page.locator("#connText")).to_have_text("Connected to robot")
+    expect(page.locator("#connText")).to_have_text("Connected to FTC-TEST-RC")
     page.fill("#noteInput", "Tuned intake")
     expect(page.locator("#tokenInput")).to_have_attribute("type", "password")
     expect(page.locator("#syncBtn")).to_be_enabled()
@@ -324,8 +325,67 @@ def test_back_up_all_blocks_programs(helper_on_47821, hub, robot_repo, open_popu
     expect(page.locator("#syncAllConfirm")).to_be_hidden()
     expect(page.locator("#resultMsg")).to_contain_text(": All Blocks programs + all Java.")
     assert git(robot_repo, "log", "-1", "--format=%s") == "Start of season - tested on bot"
-    files = git(robot_repo, "ls-files").splitlines()
-    assert {"blocks/AutoRed.blk", "blocks/AutoRed.js", "blocks/TeleOpMain.blk", "blocks/TeleOpMain.js"} <= set(files)
+    files = git(robot_repo, "ls-files", ROBOT).splitlines()
+    assert {f"{ROBOT}/blocks/{n}" for n in ("AutoRed.blk", "AutoRed.js", "TeleOpMain.blk", "TeleOpMain.js")} <= set(files)
+
+
+def test_second_robot_from_the_popup(helper_on_47821, hub, robot_repo, open_popup):
+    """A second Hub: the popup asks which robot it is, then backs it up into its own folder."""
+    helper_on_47821()
+    seed(hub)
+    page = open_popup()
+    set_token(page)
+    page.fill("#noteInput", "First robot")
+    page.click("#syncBtn")
+    expect(page.locator("#logConsole")).to_contain_text("Sync complete at", timeout=20000)
+    expect(page.locator("#connText")).to_have_text("Connected to FTC-TEST-RC", timeout=8000)
+    page.close()
+
+    hub.set(serial="secondhub0000002", device_name="17346-RC-B")
+    page = open_popup()
+    set_token(page)
+    expect(page.locator("#newHubCard")).to_be_visible(timeout=8000)
+    expect(page.locator("#connText")).to_have_text("Connected to a new Hub")
+    expect(page.locator("#newRobotName")).to_have_value("17346-RC-B")
+    expect(page.locator("#sameRobotSelect option")).to_have_text(["FTC-TEST-RC"])
+    page.fill("#noteInput", "Mini's first backup")
+    expect(page.locator("#syncBtn")).to_be_disabled()
+    expect(page.locator("#syncHint")).to_have_text("First tell Salsanator which robot this Hub is, above.")
+    page.fill("#newRobotName", "Mini")
+    page.click("#newRobotBtn")
+    expect(page.locator("#newHubCard")).to_be_hidden(timeout=8000)
+    expect(page.locator("#connText")).to_have_text("Connected to Mini")
+    expect(page.locator("#syncBtn")).to_be_enabled()
+    page.click("#syncBtn")
+    expect(page.locator("#logConsole")).to_contain_text("Sync complete at", timeout=20000)
+    assert git(robot_repo, "log", "-1", "--format=%s") == "Mini: Java: Mini's first backup - tested on bot"
+    assert "robots/Mini/java/src/org/firstinspires/ftc/teamcode/AutoBlue.java" in git(robot_repo, "ls-files")
+
+    # The backup list is Mini's own.
+    page.click("#tabRestore")
+    expect(page.locator("#commitSelect option")).to_have_count(2)  # placeholder and Mini's backup
+    expect(page.locator("#commitSelect option").nth(1)).to_contain_text("Mini's first backup")
+    page.click("#tabBackup")
+
+    # Rename under More options: the folder moves.
+    expect(page.locator("#robotNameInput")).to_have_value("Mini")
+    expect(page.locator("#renameRobotBtn")).to_be_disabled()
+    page.fill("#robotNameInput", "Mini Bot")
+    page.click("#renameRobotBtn")
+    expect(page.locator("#renameMsg")).to_have_text("Renamed to Mini Bot", timeout=8000)
+    expect(page.locator("#connText")).to_have_text("Connected to Mini Bot")
+    assert git(robot_repo, "log", "-1", "--format=%s") == "Rename robot Mini to Mini Bot"
+    assert "robots/Mini Bot/java/" in git(robot_repo, "ls-files")
+    page.fill("#robotNameInput", "FTC-TEST-RC")
+    page.click("#renameRobotBtn")
+    expect(page.locator("#renameMsg")).to_contain_text('There is already a robot named "FTC-TEST-RC"')
+    expect(page.locator("#renameMsg")).to_have_class("saved-msg rename-error")
+
+    # The laptop joins the other robot's Hub while the popup is open: the header follows it.
+    hub.set(serial=FAKE_SERIAL)
+    expect(page.locator("#connText")).to_have_text("Connected to FTC-TEST-RC", timeout=10000)
+    expect(page.locator("#logConsole")).to_contain_text("Now connected to FTC-TEST-RC's Hub (was Mini Bot).")
+    expect(page.locator("#robotNameInput")).to_have_value("FTC-TEST-RC")
 
 
 def test_push_error_is_shown(helper_on_47821, hub, robot_repo, open_popup):
@@ -362,7 +422,7 @@ def test_stuck_hub_says_to_restart_it(helper_on_47821, hub, robot_repo, open_pop
     hub.set(offline_sticky=False)
     page.click("#syncBtn")
     expect(page.locator("#resultMsg")).to_contain_text("Backed up at", timeout=20000)
-    expect(page.locator("#connText")).to_have_text("Connected to robot", timeout=20000)
+    expect(page.locator("#connText")).to_have_text("Connected to FTC-TEST-RC", timeout=20000)
 
 
 def test_wrong_token_shows_mismatch(helper_on_47821, hub, robot_repo, open_popup):
@@ -387,7 +447,7 @@ def test_restore_picker_inline_confirm_and_collision(helper_on_47821, hub, robot
     page = open_popup()
     set_token(page)
     page.click("#tabRestore")
-    expect(page.locator("#commitSelect option")).to_have_count(3)  # placeholder + 2 commits
+    expect(page.locator("#commitSelect option")).to_have_count(2)  # placeholder + the robot's backup
     expect(page.locator("#restoreBtn")).to_be_disabled()
     page.select_option("#commitSelect", short)
     expect(page.locator("#restorePrefixInput")).to_have_value(re.compile(r"^[A-Z][a-z]{2}\d{1,2}_\d{3,4}[ap]m$"))
@@ -553,9 +613,9 @@ def test_open_blocks_program_unsaved_warning_and_sync(helper_on_47821, hub, robo
     expect(page.locator("#logConsole")).to_contain_text("Sync complete at", timeout=20000)
     assert "unsaved changes in the Blocks editor" in log_text(page)
     assert git(robot_repo, "log", "-1", "--format=%s") == "LogGamepad: Logged triggers - tested on bot"
-    files = git(robot_repo, "ls-files").splitlines()
-    assert "blocks/LogGamepad.blk" in files and "blocks/LogGamepad.js" in files
-    assert "blocks/BlueClose.blk" not in files
+    files = git(robot_repo, "ls-files", ROBOT).splitlines()
+    assert f"{ROBOT}/blocks/LogGamepad.blk" in files and f"{ROBOT}/blocks/LogGamepad.js" in files
+    assert f"{ROBOT}/blocks/BlueClose.blk" not in files
     expect(page.locator("#blocksStatus")).to_contain_text("LogGamepad: backed up ", timeout=8000)
     expect(page.locator("#javaStatus")).to_contain_text("All Java: backed up ")
     # Push is off, so the backup is on this laptop only.
@@ -574,7 +634,7 @@ def test_open_blocks_program_unsaved_warning_and_sync(helper_on_47821, hub, robo
 
     # Getting an old version back starts with the open program already ticked.
     page.click("#tabRestore")
-    expect(page.locator("#commitSelect option")).to_have_count(3)  # placeholder, sync, repo init
+    expect(page.locator("#commitSelect option")).to_have_count(2)  # placeholder and the robot's backup
     page.select_option("#commitSelect", index=1)
     expect(page.locator("#fileList input[value='blocks/LogGamepad.blk']")).to_be_checked()
     expect(page.locator("#fileCount")).to_have_text("1 of 2 picked")
@@ -593,7 +653,7 @@ def test_restore_with_original_names_onto_empty_hub(helper_on_47821, hub, robot_
     page = open_popup()
     set_token(page)
     page.click("#tabRestore")
-    expect(page.locator("#commitSelect option")).to_have_count(3)  # placeholder + 2 commits
+    expect(page.locator("#commitSelect option")).to_have_count(2)  # placeholder + the robot's backup
     label = page.locator(f"#commitSelect option[value='{short}']").inner_text()
     assert re.match(r"^\w{3}, \w{3} \d{1,2}, \d{1,2}:\d{2}\s?[AP]M by Test Student - Baseline \(Works on robot\)$", label), label
     page.select_option("#commitSelect", short)

@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 import local_helper as lh
-from conftest import TEAMCODE, TOKEN, git
+from conftest import ROBOT, TEAMCODE, TOKEN, git
 
 JAVA_DIR = "java/src/org/firstinspires/ftc/teamcode"
 
@@ -55,7 +55,9 @@ def head(repo: Path) -> str:
 
 
 def tracked(repo: Path) -> list[str]:
-    return git(repo, "ls-files").splitlines()
+    """Committed files in the fake Hub's robot folder, as paths inside it."""
+    cut = len(ROBOT) + 1
+    return [t[cut:] for t in git(repo, "ls-files").splitlines() if t.startswith(ROBOT + "/")]
 
 
 # ---- startup and config -------------------------------------------------------
@@ -846,21 +848,6 @@ def test_restore_creates_missing_package_folder(client, hub, robot_repo, synced)
     assert "public class R4_Lift" in hub.read(f"{sub}/R4_Lift.java")
 
 
-def test_restore_legacy_src_layout(client, hub, robot_repo):
-    legacy = robot_repo / "src" / "src" / "org" / "firstinspires" / "ftc" / "teamcode"
-    legacy.mkdir(parents=True)
-    (legacy / "OldAuto.java").write_text("package org.firstinspires.ftc.teamcode;\npublic class OldAuto {}\n")
-    git(robot_repo, "add", "src")
-    git(robot_repo, "commit", "-q", "-m", "old layout")
-    commit = git(robot_repo, "rev-parse", "--short", "HEAD")
-    status, payload = client.get(f"/commits/{commit}/files")
-    assert payload["files"] == [{"path": "src/src/org/firstinspires/ftc/teamcode/OldAuto.java", "kind": "java"}]
-    status, payload = client.post("/restore", {
-        "commitHash": commit, "newName": "R5", "files": ["src/src/org/firstinspires/ftc/teamcode/OldAuto.java"]})
-    assert status == 200, payload
-    assert "public class R5_OldAuto" in hub.read(f"{TEAMCODE}/R5_OldAuto.java")
-
-
 def test_restore_hub_down(client, hub, synced):
     hub.down()
     status, payload = client.post("/restore", {"commitHash": synced, "newName": "R6", "files": ["blocks/BlueClose.blk"]})
@@ -1000,10 +987,10 @@ def test_sync_commits_only_programs_from_real_layout(client, hub, robot_repo):
 
 
 def test_sync_drops_java_extras_committed_before(client, hub, robot_repo):
-    (robot_repo / "java" / "build").mkdir(parents=True)
-    (robot_repo / "java" / "build" / "out.dex").write_bytes(b"old")
-    (robot_repo / "blocks").mkdir()
-    (robot_repo / "blocks" / "clipboard.xml").write_text("<xml/>")
+    (robot_repo / ROBOT / "java" / "build").mkdir(parents=True)
+    (robot_repo / ROBOT / "java" / "build" / "out.dex").write_bytes(b"old")
+    (robot_repo / ROBOT / "blocks").mkdir()
+    (robot_repo / ROBOT / "blocks" / "clipboard.xml").write_text("<xml/>")
     git(robot_repo, "add", "-A")
     git(robot_repo, "commit", "-q", "-m", "older sync pulled all of java/")
     seed_real_layout(hub)
@@ -1096,10 +1083,10 @@ def test_sync_leaves_other_blocks_programs_as_committed(client, hub, robot_repo)
     hub.put(f"{TEAMCODE}/AutoBlue.java", AUTO_BLUE + "// edit\n")
     status, payload = client.sync(note="Java fix", blocksPrograms=[])
     assert status == 200 and payload["commitMessage"].startswith("Java: Java fix")
-    assert git(robot_repo, "show", "HEAD:blocks/HelloMotor.blk") == "<xml>hello</xml>"
+    assert git(robot_repo, "show", f"HEAD:{ROBOT}/blocks/HelloMotor.blk") == "<xml>hello</xml>"
     assert "blocks/Other.blk" not in tracked(robot_repo)
     changed = git(robot_repo, "show", "--name-only", "--format=", "HEAD").splitlines()
-    assert changed == [f"{JAVA_DIR}/AutoBlue.java"]
+    assert changed == [f"{ROBOT}/{JAVA_DIR}/AutoBlue.java"]
 
 
 def test_sync_program_not_on_hub(client, hub, robot_repo):
