@@ -17,7 +17,7 @@
 ### 💾 Back up in one click
 
 Type what you changed, pick how well it works, click **Back Up**. Your code is
-saved on the laptop, and with **Push to GitHub** ticked it goes to your team's
+saved on the laptop, and with **Push to GitHub** option checked it goes to your team's
 GitHub too.
 
 <img src="docs/videos/preview-backup.gif" alt="Clip: the popup knows MecanumTeleOp is open; typing a note, picking Works on robot, clicking Back Up, the live steps as the laptop hops to the internet Wi-Fi to send it to GitHub and back, and Ghost Pepper: backed up here and on GitHub" width="100%">
