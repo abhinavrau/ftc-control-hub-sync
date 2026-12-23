@@ -70,6 +70,11 @@ def make_config(tmp_path, hub, robot_repo):
             "hub_poll_interval_s": 0.02,
             "push_wait_s": 0,
             "command_timeout_s": 30,
+            "cache_dir": str(tmp_path / "cache"),
+            # Pictures need a browser and the Hub's editor files; tests in
+            # test_pictures.py turn them on.
+            "blocks_pictures": False,
+            "robot_config": False,
         }
         raw.update(overrides)
         return raw

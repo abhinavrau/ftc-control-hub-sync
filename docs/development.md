@@ -48,6 +48,17 @@ flowchart LR
   `shellcheck setup.sh` and by parsing `scripts/setup_windows.ps1` in `pwsh`;
   they were run against fake `winget` and `dnf`, but not yet on a real Windows,
   Mac or Fedora laptop.
+* `tests/test_pictures.py`: pages and pictures of Blocks code (`blocks-docs/`). It draws
+  with a small fake Blockly (`tests/fake_editor/`) that FakeHub serves on its
+  port 8080, in a real headless Chrome or Chromium (`FTC_CHROMIUM_PATH`, or one
+  on the `PATH`); those tests skip without one. To draw the SDK's own samples
+  with the real Blocks editor files, download `Blocks-<version>.aar` from Maven
+  Central (`org/firstinspires/ftc/Blocks`) and run:
+
+  ```
+  FTC_BLOCKS_AAR=path/to/Blocks-12.0.0.aar FTC_PICTURES_OUT=/tmp/pictures \
+    python3 -m pytest tests/test_pictures.py
+  ```
 * `tests/test_recordings.py`: checks the fake adb against output recorded from
   a real Hub (skips until the first real-Hub session).
 
@@ -107,7 +118,25 @@ Each SVG carries only the letters it uses from Fredoka and Nunito, embedded
 as base64, because GitHub shows README SVGs as images, which can't load
 outside fonts. Open the SVGs in a browser to check them before committing.
 If you change a diagram's wording, update its `alt` text in the README too
-(the script's alt text for each one is a good start).
+(the script's alt text for each one is a good start). Rebuilding with a newer
+`fonttools` can rewrite the embedded fonts of diagrams you didn't change; keep
+only the ones you meant to change (`git checkout -- docs/diagrams/<name>.svg`).
+
+## The Blocks page screenshot
+
+`docs/images/blocks-docs-page.png` (in the README) is a program's page in
+`blocks-docs/`, made the way a backup makes it, from a made-up team's robot repo:
+some of the FTC SDK's sample programs, an "Arm Auto" program that calls the
+team's `@ExportToBlocks` Java, and a robot configuration. No Hub is needed, and
+nothing comes from a real team. The pictures are drawn with the SDK's real
+Blocks editor from the Blocks `.aar` on Maven Central, and GitHub's Markdown API
+turns the page into HTML:
+
+```bash
+python3 scripts/blocks_docs_screenshot.py   # --aar Blocks-12.0.0.aar to skip the download
+```
+
+It needs Chrome (or Edge, Chromium, Brave), Playwright, `gh` and the internet.
 
 ## Videos
 

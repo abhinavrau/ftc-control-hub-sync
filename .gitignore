@@ -23,3 +23,6 @@ env/
 Thumbs.db
 *.swp
 *~
+
+# Copies of the Hub's Blocks editor files, used to draw pictures of Blocks code
+cache/

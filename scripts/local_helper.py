@@ -35,13 +35,18 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlparse
+from urllib.request import Request, urlopen
 
-VERSION = "1.2.0"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import blocks_pictures as pictures  # noqa: E402
+
+VERSION = "1.3.0"
 
 TOOL_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG_PATH = TOOL_ROOT / "config.local.json"
 
 STATUSES = ("tested on bot", "compiles only", "untested draft")
+HUB_FIRST = "/sdcard/FIRST"
 HUB_BLOCKS = "/sdcard/FIRST/blocks"
 HUB_JAVA = "/sdcard/FIRST/java"
 HUB_JAVA_SRC = HUB_JAVA + "/src"
@@ -92,6 +97,13 @@ DEFAULTS: dict[str, Any] = {
     "hub_poll_interval_s": 1.0,
     "push_wait_s": 5.0,
     "command_timeout_s": 120.0,
+    # Pages and pictures of Blocks programs (blocks-docs/ and robot-config/README.md in the robot repo).
+    "blocks_pictures": True,
+    "robot_config": True,        # back up the Hub's robot configurations into robot-config/
+    "picture_browser": "",       # a browser to draw with; empty finds Chrome, Edge, Brave or Firefox
+    "picture_timeout_s": 180.0,
+    "picture_format": "svg",     # svg (small in git, even after edits), webp or png
+    "cache_dir": "",             # copies of the Hub's Blocks editor files; default cache/ in the tool folder
 }
 
 
@@ -353,11 +365,11 @@ def build_config(raw: dict, tool_root: Path = TOOL_ROOT) -> dict:
     if len(token) < TOKEN_MIN:
         raise ConfigError(f"helper_token must be at least {TOKEN_MIN} characters.")
 
-    for key in ("auto_wifi", "auto_push"):
+    for key in ("auto_wifi", "auto_push", "blocks_pictures", "robot_config"):
         if not isinstance(cfg[key], bool):
             raise ConfigError(f"{key} must be true or false.")
     for key in ("hub_ssid", "internet_ssid", "macos_wifi_device", "hub_host",
-                "adb_path", "git_path", "wifi_tool_dir", "backups_dir"):
+                "adb_path", "git_path", "wifi_tool_dir", "backups_dir", "picture_browser", "cache_dir"):
         if not isinstance(cfg[key], str):
             raise ConfigError(f"{key} must be a string.")
     for key in ("backup_keep", "helper_port", "hub_http_port", "hub_adb_port", "hub_poll_tries"):
@@ -365,9 +377,12 @@ def build_config(raw: dict, tool_root: Path = TOOL_ROOT) -> dict:
             raise ConfigError(f"{key} must be a whole number.")
     if cfg["backup_keep"] < 1:
         raise ConfigError("backup_keep must be at least 1.")
-    for key in ("wifi_settle_s", "hub_poll_interval_s", "push_wait_s", "command_timeout_s"):
+    for key in ("wifi_settle_s", "hub_poll_interval_s", "push_wait_s", "command_timeout_s",
+                "picture_timeout_s"):
         if not isinstance(cfg[key], (int, float)) or isinstance(cfg[key], bool) or cfg[key] < 0:
             raise ConfigError(f"{key} must be a number of seconds.")
+    if cfg["picture_format"] not in pictures.PICTURE_FORMATS:
+        raise ConfigError("picture_format must be " + ", ".join(pictures.PICTURE_FORMATS) + ".")
     pw = cfg["wifi_passwords"]
     if not isinstance(pw, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in pw.items()):
         raise ConfigError("wifi_passwords must map Wi-Fi names to passwords.")
@@ -404,6 +419,13 @@ def build_config(raw: dict, tool_root: Path = TOOL_ROOT) -> dict:
             f"backups_dir ({backups}) is inside the robot repo. It must live outside it "
             "so backups are never committed.")
     cfg["backups_dir"] = backups
+
+    cache = Path(cfg["cache_dir"]).expanduser() if cfg["cache_dir"] else Path("cache")
+    if not cache.is_absolute():
+        cache = tool_root / cache
+    if _is_within(cache, top):
+        raise ConfigError(f"cache_dir ({cache}) is inside the robot repo. It must live outside it.")
+    cfg["cache_dir"] = cache
     return cfg
 
 
@@ -536,6 +558,8 @@ class Helper:
         self._plan: list[str] = []
         self._step: str | None = None
         self._log = log or (lambda msg: print(msg, file=sys.stderr, flush=True))
+        self.editor = pictures.EditorFiles(cfg["cache_dir"] / "blocks-editor", log=self.log)
+        self.drawer = pictures.Drawer(self.editor, log=self.log)
 
     # ---- plumbing -------------------------------------------------------
 
@@ -791,7 +815,9 @@ class Helper:
             self.log(f"Sync started: {note} - {status}")
             push_steps = (["joining_internet_wifi", "pushing", "back_to_robot_wifi"]
                           if auto_wifi and internet_ssid else ["pushing"])
-            self.plan(["copying", "saving"] + (push_steps if push else []))
+            draw = self.cfg["blocks_pictures"]
+            self.plan(["copying"] + (["drawing"] if draw else []) + ["saving"]
+                      + (push_steps if push else []))
             self.ensure_hub(auto_wifi, hub_ssid)
             self.step("copying")
             self.connect_adb()
@@ -817,8 +843,15 @@ class Helper:
                             404, "program_not_found",
                             "Not on the Hub: " + ", ".join(missing)
                             + ". Save it in the Blocks editor first. Nothing was committed.")
-                self.step("saving")
+                configs = self._pull_robot_config(dest) if self.cfg["robot_config"] else None
+                browser = self._copy_editor_files() if draw else None
                 files = self._mirror_into_repo(dest, programs)
+                if configs is not None:
+                    files += self._mirror_robot_config(dest / "config", configs)
+                if draw:
+                    self.step("drawing")
+                    picture_result = self._update_pictures(programs, browser)
+                self.step("saving")
                 committed, commit_hash, message = self._commit(f"{note} - {status}")
                 pushed, push_error = False, None
                 if push:
@@ -842,6 +875,7 @@ class Helper:
                 "pushed": pushed,
                 "pushError": push_error,
                 "blocksPrograms": programs,
+                "pictures": picture_result if draw else None,
             })
             self.log(f"Sync done: {files} files, committed={committed}, pushed={pushed}")
             return dict(record)
@@ -886,12 +920,186 @@ class Helper:
                                   f"Could not update {target} in the robot repo: {e}") from e
         return copied
 
+    # ---- robot configurations ------------------------------------------
+
+    def _pull_robot_config(self, dest: Path) -> list[str] | None:
+        try:
+            return self._pull_robot_config_files(dest)
+        except Exception as e:  # never cost the student their backup
+            self.log(f"Robot configuration: {e!r}")
+            return None
+
+    def _pull_robot_config_files(self, dest: Path) -> list[str] | None:
+        """Copy the Hub's robot configurations (/sdcard/FIRST/*.xml with a <Robot> root) into dest/config.
+
+        Returns the configuration file names, or None when they couldn't be
+        read (the repo's copies are then left as they were). Never fails the backup.
+        """
+        try:
+            names = self._list_remote_dir(HUB_FIRST)
+        except HelperError as e:
+            self.log(f"Robot configuration: {e.message}")
+            return None
+        folder = dest / "config"
+        folder.mkdir(exist_ok=True)
+        kept = []
+        for name in sorted(names or ()):
+            if not name.lower().endswith(".xml") or "/" in name:
+                continue
+            rc, out, err = self.adb("pull", f"{HUB_FIRST}/{name}", str(folder / name))
+            if rc != 0 or not (folder / name).is_file():
+                self.log(f"Robot configuration: could not copy {name}: {_combined(out, err) or f'exit {rc}'}")
+                return None
+            if pictures.is_robot_config((folder / name).read_bytes()):
+                kept.append(name)
+        active = self._active_config_name()
+        if active is not None:
+            (folder / pictures.ACTIVE_CONFIG_FILE).write_text(active + "\n", encoding="utf-8")
+        return kept
+
+    def _active_config_name(self) -> str | None:
+        """The Hub's active configuration name (the Blocks editor asks the Hub the same way)."""
+        url = f"http://{self.cfg['hub_host']}:{self.cfg['hub_http_port']}/get_config_name"
+        try:
+            req = Request(url, data=b"", method="POST",
+                          headers={"Content-Type": "application/x-www-form-urlencoded"})
+            with urlopen(req, timeout=5) as r:
+                name = r.read(512).decode("utf-8", "replace").strip()
+        except Exception as e:  # http.client errors aren't OSErrors
+            self.log(f"Robot configuration: could not ask the Hub which configuration is active: {e}")
+            return None
+        return name if name and "\n" not in name and "<" not in name else None
+
+    def _mirror_robot_config(self, pulled: Path, names: list[str]) -> int:
+        target = self.repo / pictures.CONFIG_DIR
+        try:
+            if target.is_dir():
+                for old in target.glob("*.xml"):
+                    if old.name not in names:
+                        old.unlink()
+            if names:
+                target.mkdir(exist_ok=True)
+            for name in names:
+                shutil.copy2(pulled / name, target / name)
+            active = pulled / pictures.ACTIVE_CONFIG_FILE
+            if names and active.is_file():
+                shutil.copy2(active, target / pictures.ACTIVE_CONFIG_FILE)
+            elif not names:
+                with contextlib.suppress(FileNotFoundError):
+                    (target / pictures.ACTIVE_CONFIG_FILE).unlink()
+        except OSError as e:
+            self.log(f"Robot configuration: could not update {target}: {e}")
+            return 0
+        return len(names)
+
+    # ---- pictures of Blocks programs ------------------------------------
+
+    def _copy_editor_files(self) -> tuple[str, str] | None:
+        """While on the Hub's Wi-Fi, refresh the cached Blocks editor files used to draw pictures.
+
+        Returns the browser to draw with, or None. Never fails the backup.
+        """
+        browser = pictures.find_browser(self.cfg["picture_browser"])
+        if browser is None:
+            self.log("Pictures: no Chrome, Edge, Brave or Firefox found, so no pictures this time")
+            return None
+        try:
+            self.editor.fetch(self.cfg["hub_host"], self.cfg["hub_http_port"])
+        except Exception as e:  # a bad reply from the Hub too (http.client.IncompleteRead)
+            note = "using the copy from last time" if self.editor.ready() else "no pictures this time"
+            self.log(f"Pictures: could not copy the Blocks editor files from the Hub ({e}); {note}")
+        return browser
+
+    def _changed_blocks(self) -> set[str]:
+        """Programs whose .blk differs from the last commit (new ones included)."""
+        # binary: the text form is stripped, which would cut the leading space of " M blocks/A.blk".
+        rc, out, _ = self.git("status", "--porcelain", "-z", "--untracked-files=all", "--", "blocks",
+                              binary=True)
+        if rc != 0:
+            return set()
+        changed = set()
+        for entry in out.decode("utf-8", "replace").split("\0"):
+            path = entry[3:] if len(entry) > 3 else ""
+            if path.startswith("blocks/") and path.endswith(".blk") and path.count("/") == 1:
+                changed.add(path[len("blocks/"):-len(".blk")])
+        return changed
+
+    def _update_pictures(self, programs: list[str] | None, browser: tuple[str, str] | None) -> dict:
+        """Draw pictures for new or changed Blocks programs and rewrite blocks-docs/. Never fails the backup."""
+        result: dict[str, Any] = {"drawn": [], "failed": {}, "skipped": None}
+        try:
+            blocks = self.repo / "blocks"
+            pics = self.repo / pictures.PICTURES_DIR
+            ext = pictures.PICTURE_FORMATS[self.cfg["picture_format"]]
+            names = sorted(p.stem for p in blocks.glob("*.blk")) if blocks.is_dir() else []
+
+            def drop(name: str) -> None:  # an old picture would show code that has changed
+                for old in pictures.PICTURE_EXTS:
+                    with contextlib.suppress(FileNotFoundError):
+                        (pics / f"{name}.{old}").unlink()
+
+            docs = self.repo / pictures.DOCS_DIR
+            if docs.is_dir():  # pictures used to sit next to the pages; they live in pictures/ now
+                for pic in docs.iterdir():
+                    if pic.is_file() and pic.suffix[1:] in pictures.PICTURE_EXTS:
+                        pic.unlink()
+            if pics.is_dir():
+                # Deleted programs lose their picture; pictures in another format are
+                # redrawn in this one (after picture_format changes).
+                for pic in pics.iterdir():
+                    if pic.suffix[1:] in pictures.PICTURE_EXTS and (pic.stem not in names or pic.suffix != f".{ext}"):
+                        pic.unlink()
+            candidates = names if programs is None else [n for n in programs if n in names]
+            changed = self._changed_blocks()
+            todo = [n for n in candidates if n in changed or not (pics / f"{n}.{ext}").is_file()]
+            if todo and (browser is None or not self.editor.ready()):
+                for name in todo:
+                    drop(name)
+            if todo and browser is None:
+                result["skipped"] = "No Chrome, Edge, Brave or Firefox was found to draw with."
+            elif todo and not self.editor.ready():
+                result["skipped"] = ("The Blocks editor files haven't been copied from the Hub yet. "
+                                     "Pictures are drawn at the next backup made on the Hub's Wi-Fi.")
+            elif todo:
+                self.log(f"Pictures: drawing {len(todo)} program(s) with {browser[1]}")
+                job = self.drawer.draw(blocks, todo, browser, self.cfg["cache_dir"],
+                                       self.cfg["picture_timeout_s"], self.cfg["picture_format"])
+                pics.mkdir(parents=True, exist_ok=True)
+                for name, data in job.pictures.items():
+                    (pics / f"{name}.{ext}").write_bytes(data)
+                    result["drawn"].append(name)
+                result["failed"] = {n: job.errors.get(n) or job.error or "not drawn"
+                                    for n in todo if n not in job.pictures}
+                for name in result["failed"]:
+                    drop(name)
+                if job.error:
+                    result["skipped"] = f"Drawing stopped: {job.error}"
+                for name, why in result["failed"].items():
+                    self.log(f"Pictures: {name} not drawn: {why}")
+        except Exception as e:  # a picture problem must never cost the student their backup
+            self.log(f"Pictures: {e!r}")
+            result["skipped"] = f"Pictures failed: {e}"
+        try:  # the pages still show everything else when pictures fail
+            pictures.update_docs(self.repo)
+        except Exception as e:
+            self.log(f"Pages of Blocks programs: {e!r}")
+        return result
+
     def _commit(self, message: str) -> tuple[bool, str | None, str | None]:
-        tracked = self.git_ok("ls-files", "-z", "--", "blocks", "java", what="git ls-files")
+        names = ["blocks", "java"]
+        if self.cfg["robot_config"]:
+            names.append(pictures.CONFIG_DIR)
+        if self.cfg["blocks_pictures"]:
+            names.append(pictures.DOCS_DIR)
+        tracked = self.git_ok("ls-files", "-z", "--", *names, what="git ls-files")
         paths = []
-        for name in ("blocks", "java"):
-            has_files = any(p.is_file() for p in (self.repo / name).rglob("*"))
-            was_tracked = any(t.startswith(name + "/") for t in tracked.split("\0") if t)
+        for name in names:
+            target = self.repo / name
+            has_files = target.is_file() or any(p.is_file() for p in target.rglob("*"))
+            was_tracked = any(t == name or t.startswith(name + "/") for t in tracked.split("\0") if t)
+            if not was_tracked and name not in ("blocks", "java") and has_files and \
+                    self.git("check-ignore", "-q", "--", name)[0] == 0:
+                continue  # the team's .gitignore leaves it out; git add would fail on it
             if has_files or was_tracked:
                 paths.append(name)
         if not paths:
@@ -1702,12 +1910,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def _dispatch(self, fn) -> None:
         try:
-            self._send(200, fn())
+            status, body = 200, fn()
         except HelperError as e:
-            self._send(e.status, e.body())
+            status, body = e.status, e.body()
         except Exception as e:  # report real errors instead of a dropped connection
             self.server.helper.log(f"Unexpected error: {e!r}")
-            self._fail(500, "internal_error", f"Unexpected error: {e}")
+            status, body = 500, error_body(f"Unexpected error: {e}", "internal_error")
+        try:
+            self._send(status, body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # the popup closed before the answer came; nothing to tell it
 
     # ---- methods --------------------------------------------------------
 
@@ -1791,6 +2003,8 @@ class Handler(BaseHTTPRequestHandler):
                 if old is not None and cfg["helper_port"] != old.cfg["helper_port"]:
                     cfg["helper_port"] = old.cfg["helper_port"]  # takes effect on restart
                 new = Helper(cfg, log=old._log if old else setup._log)
+                if old is not None:
+                    new.editor.refreshed = old.editor.refreshed
                 if old is not None:
                     new._last_op = old._last_op
                 server.helper = new

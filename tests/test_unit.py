@@ -209,3 +209,22 @@ def test_git_blob_ids_match_git():
     lf = subprocess.run(["git", "hash-object", "--stdin", "--no-filters"], input=data.replace(b"\r\n", b"\n"),
                         capture_output=True, check=True).stdout.decode().strip()
     assert lh.git_blob_ids(data) == {real, lf}
+
+
+def test_a_popup_closed_before_the_answer_is_quiet():
+    """Closing the popup mid-request must not print a traceback or log a fake error."""
+    logged, sent = [], []
+
+    class FakeHandler:
+        server = type("S", (), {"helper": type("H", (), {"log": staticmethod(logged.append)})()})()
+
+        def _send(self, status, body):
+            sent.append(status)
+            raise BrokenPipeError(32, "Broken pipe")
+
+    lh.Handler._dispatch(FakeHandler(), lambda: {"ok": True})
+    assert sent == [200] and logged == []
+    # A real error is still logged, and its answer tried once.
+    sent.clear()
+    lh.Handler._dispatch(FakeHandler(), lambda: 1 / 0)
+    assert sent == [500] and logged == ["Unexpected error: ZeroDivisionError('division by zero')"]

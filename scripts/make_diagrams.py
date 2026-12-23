@@ -410,14 +410,15 @@ def backup_steps():
     _panels(o, [
         ("You click", "Write what you changed,\npick how well it works,\nthen click Back Up.", p1),
         ("Copy", "The helper copies your open\nBlocks program and all Java\noff the Hub with adb.", p2),
-        ("Save", "Git saves it as one commit.\nIf any copy failed, nothing\nis saved. No half backups!", p3),
+        ("Save", "It updates your Blocks pages,\nthen Git saves one commit.\nNo half backups!", p3),
         ("Done!", "Push to GitHub ticked?\nThe helper gets teammates'\nchanges, then pushes.", p4),
     ], 150, 262, 370, 34, 30, 160)
     return w, h, o, ("What happens when you click Back Up, in 4 steps. 1: You write "
                      "what you changed, pick how well it works and click Back Up. "
                      "2: The helper copies your open Blocks program and all your Java "
-                     "off the Hub with adb. 3: Git saves it as one commit with your "
-                     "note; if any copy failed, nothing is saved. 4: A green box says "
+                     "off the Hub with adb. 3: It updates the pages of your Blocks "
+                     "programs, then Git saves it all as one commit with your note; if "
+                     "any copy failed, nothing is saved. 4: A green box says "
                      "Backed up. If Push to GitHub is ticked, the helper gets "
                      "teammates' changes, then pushes.")
 
@@ -476,6 +477,65 @@ def restore_steps():
                      "date too so it still builds.")
 
 
+def blocks_pages():
+    w, h = 1200, 600
+
+    def files(cx, cy):
+        s = ""
+        for i, (name, bg) in enumerate([("AutoRed.blk", YELLOW_BG), ("RobotParts.java", SKY),
+                                        ("robot configuration", GREEN_BG)]):
+            y = cy - 66 + i * 46
+            s += (f'<rect x="{cx - 110}" y="{y}" width="220" height="36" rx="8" fill="{bg}" '
+                  f'stroke="{CHAR}" stroke-width="2.5"/>'
+                  f'<path d="M{cx - 96} {y + 9} h14 l6 6 v13 h-20 Z" fill="#fff" stroke="{CHAR}" '
+                  f'stroke-width="2" stroke-linejoin="round"/>'
+                  + text(cx - 66, y + 24, name, "nun", 15, anchor="start"))
+        return s
+
+    def makers(cx, cy):
+        s = ""
+        for i, (label, sub, bg, border) in enumerate([
+                ("Fixed rules", "write the words", GREEN_BG, GUAC),
+                ("Hub's Blocks editor", "draws the picture, hidden", SKY, "#5B8DB8")]):
+            y = cy - 64 + i * 70
+            s += (f'<rect x="{cx - 120}" y="{y}" width="240" height="58" rx="12" fill="{bg}" '
+                  f'stroke="{border}" stroke-width="2.5"/>'
+                  + text(cx, y + 25, label, "fred", 17) + text(cx, y + 46, sub, "nun", 14, MUTED))
+        return s
+
+    def page(cx, cy):
+        x, y = cx - 100, cy - 78
+        s = (f'<rect x="{x}" y="{y}" width="200" height="156" rx="10" fill="#fff" '
+             f'stroke="{CHAR}" stroke-width="3"/>' + text(x + 14, y + 26, "AutoRed", "fred", 17, anchor="start"))
+        for i, wd in enumerate((150, 120, 140)):
+            s += f'<rect x="{x + 14}" y="{y + 40 + i * 14}" width="{wd}" height="7" rx="3.5" fill="{CHROME}"/>'
+        s += f'<rect x="{x + 52}" y="{y + 54}" width="70" height="7" rx="3.5" fill="#0969da"/>'
+        purple = "#9A5BA6"
+        s += (f'<rect x="{x + 14}" y="{y + 90}" width="16" height="56" rx="3" fill="{purple}"/>'
+              f'<rect x="{x + 14}" y="{y + 90}" width="96" height="14" rx="3" fill="{purple}"/>'
+              f'<rect x="{x + 30}" y="{y + 108}" width="120" height="14" rx="3" fill="#5B80A5"/>'
+              f'<rect x="{x + 30}" y="{y + 126}" width="80" height="14" rx="3" fill="{purple}"/>')
+        return s
+
+    o = [frame(w, h, "How the Blocks pages are made",
+               "Every backup, on your laptop. Your page is only as good as your notes.")]
+    _panels(o, [
+        ("Your files", "Your Blocks programs, Java\nand robot configuration,\nfresh from this backup.", files),
+        ("Made on your laptop", "Only programs that changed\nare drawn again. The page\nlinks the Java each one calls.", makers),
+        ("On GitHub", "One page per program in\nblocks-docs, pushed with\nyour code. No robot needed.", page),
+    ], 150, 346, 318, 41, 40, 150)
+    o.append(card(40, 500, 1120, 64, GREEN_BG, GUAC, 32, False))
+    o.append(text(600, 541, "No AI: the notes on the page are exactly what you typed in your blocks.",
+                  "fred", 20, GUAC))
+    return w, h, o, ("How the Blocks pages are made, in 3 steps. 1: Your files: your Blocks "
+                     "programs, Java and robot configuration, fresh from this backup. 2: Made on "
+                     "your laptop: fixed rules write the words, and the Hub's own Blocks editor "
+                     "draws the picture in a hidden browser. Only programs that changed are drawn "
+                     "again, and the page links the Java each one calls. 3: On GitHub: one page per "
+                     "program in blocks-docs, pushed with your code, so no robot is needed to "
+                     "read it. No AI: the notes on the page are exactly what you typed in your blocks.")
+
+
 def wifi_switch():
     w, h = 1200, 440
 
@@ -530,6 +590,7 @@ DIAGRAMS = {
     "parts": parts,
     "backup-steps": backup_steps,
     "restore-steps": restore_steps,
+    "blocks-pages": blocks_pages,
     "wifi-switch": wifi_switch,
 }
 

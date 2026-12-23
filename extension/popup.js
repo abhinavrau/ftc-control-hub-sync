@@ -48,6 +48,11 @@ const el = {
   pullConfirm: $("pullConfirm"),
   pullConfirmText: $("pullConfirmText"),
   pullGoBtn: $("pullGoBtn"),
+  syncAllBtn: $("syncAllBtn"),
+  syncAllConfirm: $("syncAllConfirm"),
+  syncAllConfirmText: $("syncAllConfirmText"),
+  syncAllGoBtn: $("syncAllGoBtn"),
+  syncAllCancelBtn: $("syncAllCancelBtn"),
   pullCancelBtn: $("pullCancelBtn"),
   syncSteps: $("syncSteps"),
   pullSteps: $("pullSteps"),
@@ -336,8 +341,9 @@ function describeError(status, data) {
 
 function showSyncResult(d) {
   const files = plural(d.filesTransferred ?? 0, "file");
-  const what = d.blocksPrograms && d.blocksPrograms.length
-    ? `${d.blocksPrograms.join(", ")} + all Java` : "All Java";
+  // blocksPrograms is null when every Blocks program was backed up (Back up all Blocks programs).
+  const what = d.blocksPrograms === null ? "All Blocks programs + all Java"
+    : d.blocksPrograms && d.blocksPrograms.length ? `${d.blocksPrograms.join(", ")} + all Java` : "All Java";
   let text;
   let kind = "ok";
   // "I'll be back(ed up)." is the README's tagline; a plain success needs no headline.
@@ -349,6 +355,7 @@ function showSyncResult(d) {
     log(`Nothing changed since the last backup (${files} checked).`);
     text = "Already backed up. Nothing changed since last time.";
   }
+  logPictures(d.pictures);
   if (d.pushed) {
     log("Pushed to GitHub.");
     text += " Also sent to GitHub.";
@@ -359,6 +366,15 @@ function showSyncResult(d) {
     kind = "warn";
   }
   showMessage(el.resultMsg, text, kind, quip);
+}
+
+// Pictures of Blocks code (blocks-docs/ in the robot repo). They never stop a
+// backup, so a problem only goes in the log.
+function logPictures(p) {
+  if (!p) return;
+  if (p.drawn && p.drawn.length) log(`Drew pictures of ${p.drawn.join(", ")} for blocks-docs.`);
+  for (const [name, why] of Object.entries(p.failed || {})) log(`No picture for ${name}: ${why}`);
+  if (p.skipped) log(`Pictures: ${p.skipped}`);
 }
 
 function showRestoreResult(d) {
@@ -397,6 +413,7 @@ function showResult(kind, status, data, prefix = "") {
 const STEP_TEXT = {  // [while running, when done]
   joining_robot_wifi: ["Joining Robot Wi-Fi", "On Robot Wi-Fi"],
   copying: ["Copying code from the robot", "Copied code from the robot"],
+  drawing: ["Drawing pictures of Blocks code", "Drew pictures of Blocks code"],
   saving: ["Saving the backup", "Saved the backup"],
   joining_internet_wifi: ["Switching to Internet Wi-Fi", "Switched to Internet Wi-Fi"],
   getting_changes: ["Getting changes from GitHub", "Got changes from GitHub"],
@@ -780,6 +797,8 @@ function updateControls() {
   const noteOk = el.noteInput.value.trim().length > 0;
 
   el.syncBtn.disabled = !noteOk || opBusy || !tokenSet || !online || state.setupNeeded;
+  el.syncAllBtn.disabled = opBusy || !tokenSet || !online || state.setupNeeded;
+  el.syncAllGoBtn.disabled = el.syncBtn.disabled;
   let hint = "";
   if (state.helperOnline === false) hint = "Start the helper on this laptop: double-click start-helper in the tool's folder.";
   else if (!tokenSet || state.setupNeeded) hint = "Finish setup first.";
@@ -871,19 +890,42 @@ async function runOperation(kind, path, payload) {
   return res;
 }
 
-async function doSync() {
+// "Back up all Blocks programs" (More options): every Blocks program on the Hub, not just the
+// open one, so teammates' unfinished programs too. Say so, and let them confirm.
+function askSyncAll() {
+  const note = el.noteInput.value.trim();
+  el.syncAllConfirmText.textContent = note
+    ? `This backs up every Blocks program on the Hub, even teammates' unfinished ones, plus all ` +
+      `Java, with your note "${note}" and "${STATUS_LABELS[getStatus()] || getStatus()}".`
+    : "First type what you changed in the note box above (like \"Start of season\"), then come back here.";
+  el.syncAllGoBtn.hidden = !note;
+  el.syncAllConfirm.hidden = false;
+}
+
+function hideSyncAll() {
+  el.syncAllConfirm.hidden = true;
+}
+
+async function doSyncAll() {
+  hideSyncAll();
+  await doSync(true);
+}
+
+async function doSync(all = false) {
   const note = el.noteInput.value.trim();
   if (!note) return;  // the button is disabled anyway
   await refreshEditor();
   const program = state.editor ? state.editor.program : null;
-  log(`Starting sync of ${program ? program + " + " : ""}all Java: ${note} - ${getStatus()}`);
+  const what = all ? "all Blocks programs + " : program ? program + " + " : "";
+  log(`Starting sync of ${what}all Java: ${note} - ${getStatus()}`);
   el.resultMsg.hidden = true;
   if (state.editor && state.editor.dirty === true) {
     log(`Note: ${program} has unsaved changes in the Blocks editor; they are not in this backup.`);
   }
   const res = await runOperation("sync", "/sync", {
     note,
-    blocksPrograms: program ? [program] : [],
+    // Left out, the helper backs up every Blocks program.
+    blocksPrograms: all ? undefined : program ? [program] : [],
     status: getStatus(),
     push: el.pushCheck.checked,
     hubSsid: el.hubSsidInput.value.trim(),
@@ -1145,7 +1187,10 @@ el.noteInput.addEventListener("keydown", (e) => {
 });
 el.statusChips.addEventListener("change", saveDraft);
 el.pushCheck.addEventListener("change", async () => { await saveDraft(); flashSaved(); });
-el.syncBtn.addEventListener("click", doSync);
+el.syncBtn.addEventListener("click", () => doSync());
+el.syncAllBtn.addEventListener("click", askSyncAll);
+el.syncAllGoBtn.addEventListener("click", doSyncAll);
+el.syncAllCancelBtn.addEventListener("click", hideSyncAll);
 
 // ---------------------------------------------------------------- tabs
 // Back up and Get old code back each show only their own fields.

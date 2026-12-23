@@ -1,0 +1,9 @@
+// Stand-in for the Hub's /hardware: the devices in the active configuration.
+var FAKE_DEVICES = [["arm", "armAsDcMotor"]];
+
+// Like the editor's createFieldDropdown (blocks/vars.js): a device type with
+// nothing configured gets a plain text field that shows the whole identifier.
+function createFieldDropdown(choices) {
+  if (choices.length == 0) return new Blockly.FieldTextInput("");
+  return new Blockly.FieldDropdown(choices);
+}
