@@ -9,7 +9,8 @@ adb and GitHub's gh tool and asks before installing any that are missing:
 
 Then this script, step by step:
   1. signs you in to GitHub (your browser opens) and labels your backups with
-     your GitHub name,
+     your GitHub username and private noreply email (keeping a Git name and
+     email you already set, unless you choose to switch),
   2. makes sure this tool is a Git checkout (the extension loads from it),
   3. lets you pick your team's robot code repo and clones it,
   4. writes config.local.json (the robot repo and where Git and adb are),
@@ -134,7 +135,7 @@ def check_tools(env: Env) -> dict[str, str]:
     return found
 
 
-# ---- step 1: GitHub sign-in and Git name ---------------------------------------------
+# ---- step 1: GitHub sign-in and Git identity------------------------------------------
 
 def github_sign_in(env: Env, tools: dict[str, str]) -> dict:
     gh = tools["gh"]
@@ -151,15 +152,53 @@ def github_sign_in(env: Env, tools: dict[str, str]) -> dict:
     if not ok(cp):
         raise SetupError(f"Couldn't read your GitHub profile: {detail(cp)}")
     profile = json.loads(cp.stdout)
+    set_git_identity(env, tools["git"], profile)
+    return profile
+
+
+PRIVATE_EMAIL_SETTINGS = "https://github.com/settings/emails"
+
+
+def git_identity(profile: dict) -> tuple[str, str]:
+    """(name, email) for Git: the GitHub username and GitHub's private noreply address.
+
+    Not the profile's real name, so a public repo's history shows no student's
+    name or email, only usernames that GitHub already shows on the team page."""
     login = profile["login"]
-    name = (profile.get("name") or "").strip() or login
-    email = f"{profile['id']}+{login}@users.noreply.github.com"
-    git = tools["git"]
-    for key, value in (("user.name", name), ("user.email", email), ("pull.rebase", "true")):
+    return login, f"{profile['id']}+{login}@users.noreply.github.com"
+
+
+def set_git_identity(env: Env, git: str, profile: dict) -> None:
+    """Label backups with the GitHub username, keeping a name/email the student already set
+    unless they choose to switch."""
+    def current(key: str) -> str:
+        cp = env.run([git, "config", "--global", "--get", key])
+        return cp.stdout.strip() if ok(cp) else ""
+
+    name, email = git_identity(profile)
+    old_name, old_email = current("user.name"), current("user.email")
+    wanted = {"user.name": name, "user.email": email}
+    if old_name and old_email and (old_name, old_email) != (name, email):
+        env.say(f"Git already labels your work as: {old_name} <{old_email}>")
+        env.say(f"Your GitHub username and private email would be: {name} <{email}>")
+        env.say("With those, your real name and email stay out of the team's history,")
+        env.say("which matters if the robot code repo is ever made public.")
+        if not env.ask_yes("Switch to your GitHub username and private email?", default=False):
+            wanted = {}
+            name = old_name
+    else:  # fill in only what isn't set yet
+        if old_name:
+            wanted.pop("user.name")
+            name = old_name
+        if old_email:
+            wanted.pop("user.email")
+    for key, value in (*wanted.items(), ("pull.rebase", "true")):
         cp = env.run([git, "config", "--global", key, value])
         if not ok(cp):
             raise SetupError(f"Couldn't set Git's {key}: {detail(cp)}")
-    env.say(f"Signed in to GitHub as {login}. Your backups will say: by {name}")
+    env.say(f"Signed in to GitHub as {profile['login']}. Your backups will say: by {name}")
+    env.say("To keep your email private on GitHub's website too, turn on")
+    env.say(f'"Keep my email addresses private" at {PRIVATE_EMAIL_SETTINGS}')
     return profile
 
 

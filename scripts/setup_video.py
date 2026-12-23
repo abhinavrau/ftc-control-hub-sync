@@ -529,7 +529,7 @@ def main() -> int:
             finish_sign_in_off_camera()
             wait_for(r"Your backups will say: by", since=start, timeout=60)
             pause(0.5)
-            say("Signed in. Your backups will be labelled with the name on your GitHub profile.")
+            say("Signed in. Your backups will be labelled with your GitHub username, not your real name.")
             wait_for(r"Type a number", since=start, timeout=60)
             pause(0.5)
             say("Pick your team's robot code repo from the list. Ours is number 1, so press Enter.",

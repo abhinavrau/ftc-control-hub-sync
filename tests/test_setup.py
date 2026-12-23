@@ -117,7 +117,7 @@ def test_first_run_end_to_end_on_linux(tmp_path, tool_root):
 
     assert ["/usr/bin/gh", "auth", "login", "--hostname", "github.com",
             "--git-protocol", "https", "--web"] in env.calls
-    assert gitconfig(env) == {"user.name": "Maya Lee",
+    assert gitconfig(env) == {"user.name": "maya-codes",
                               "user.email": "42+maya-codes@users.noreply.github.com",
                               "pull.rebase": "true"}
 
@@ -235,6 +235,51 @@ def test_mac_launch_agent_is_valid_plist(tmp_path, tool_root):
     assert plist["RunAtLoad"] is True
     assert plist["EnvironmentVariables"]["PATH"].startswith("/usr/bin:/opt/homebrew/bin:")
     assert "/usr/sbin" in plist["EnvironmentVariables"]["PATH"]  # networksetup lives there
+
+
+def set_identity(env, name, email):
+    env.gitconfig.parent.mkdir(parents=True, exist_ok=True)
+    for key, value in (("user.name", name), ("user.email", email)):
+        subprocess.run(["git", "config", "--file", str(env.gitconfig), key, value], check=True)
+
+
+def test_existing_identity_is_kept_unless_the_student_switches(tmp_path):
+    env = FakeEnv(tmp_path, answers=[""])  # Enter = keep
+    set_identity(env, "Maya Lee", "maya@example.com")
+    su.set_git_identity(env, "/usr/bin/git", PROFILE)
+    assert gitconfig(env) == {"user.name": "Maya Lee", "user.email": "maya@example.com",
+                              "pull.rebase": "true"}
+    text = "\n".join(env.output)
+    assert "Maya Lee <maya@example.com>" in text and "by Maya Lee" in text
+    assert "github.com/settings/emails" in text
+
+    env = FakeEnv(tmp_path, answers=["y"])
+    su.set_git_identity(env, "/usr/bin/git", PROFILE)
+    assert gitconfig(env)["user.name"] == "maya-codes"
+    assert gitconfig(env)["user.email"] == "42+maya-codes@users.noreply.github.com"
+
+
+def test_yes_mode_keeps_existing_identity(tmp_path):
+    env = FakeEnv(tmp_path)
+    env.answers_yes = True
+    set_identity(env, "Maya Lee", "maya@example.com")
+    su.set_git_identity(env, "/usr/bin/git", PROFILE)
+    assert gitconfig(env)["user.email"] == "maya@example.com"
+
+
+def test_identity_already_matching_asks_nothing(tmp_path):
+    env = FakeEnv(tmp_path)  # no answers: any question fails the test
+    set_identity(env, "maya-codes", "42+maya-codes@users.noreply.github.com")
+    su.set_git_identity(env, "/usr/bin/git", PROFILE)
+    assert "by maya-codes" in "\n".join(env.output)
+
+
+def test_only_missing_identity_parts_are_filled_in(tmp_path):
+    env = FakeEnv(tmp_path)
+    subprocess.run(["git", "config", "--file", str(env.gitconfig), "user.name", "Maya Lee"], check=True)
+    su.set_git_identity(env, "/usr/bin/git", PROFILE)
+    assert gitconfig(env)["user.name"] == "Maya Lee"
+    assert gitconfig(env)["user.email"] == "42+maya-codes@users.noreply.github.com"
 
 
 def test_sign_in_that_does_not_finish(tmp_path, tool_root):

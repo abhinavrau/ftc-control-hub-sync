@@ -79,21 +79,23 @@ git config --global pull.rebase true
 * The two `git clone` lines download this tool and your team's robot code
   repo into the `robotics` folder. Use your own team's address for the second
   one (the green **Code** button on the repo's GitHub page).
-* `use_my_github_name.py` copies the name on your GitHub profile into Git, so
-  your backups say **by** you. It uses GitHub's private no-reply email, so
-  your real email is never in the history.
+* `use_my_github_name.py` puts your GitHub username into Git, so your backups
+  say **by** you. It uses GitHub's private no-reply email, so your real name
+  and email are never in the history. Also turn on **Keep my email addresses
+  private** in [GitHub's email settings](https://github.com/settings/emails).
 * `pull.rebase true` makes `git pull` simple when you pull by hand.
 
 <details>
 <summary>Not using GitHub at all?</summary>
 
 Skip `gh auth login` and the robot code clone. In the `robotics` folder, make
-an empty local repo instead, and tell Git your name yourself:
+an empty local repo instead, and tell Git a nickname yourself (not your
+real name or email, in case the code is shared later):
 
 ```bash
 git init team-12345-robot-code
-git config --global user.name "Your Name"
-git config --global user.email "you@example.com"
+git config --global user.name "maya-codes"
+git config --global user.email "maya-codes@example.invalid"
 ```
 
 </details>
