@@ -92,8 +92,9 @@ Stuck? See [Troubleshooting](#-troubleshooting). New to words like *repo*,
 **▶️ How to use it** · 4½ min · for students
 
 
-https://github.com/user-attachments/assets/98b92b17-9020-404a-8dfd-8b94e73eee5a
 
+
+https://github.com/user-attachments/assets/c108a7d6-047d-4e85-be0e-73eefe673206
 
 
 
